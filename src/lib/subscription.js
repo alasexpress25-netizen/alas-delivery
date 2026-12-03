@@ -34,7 +34,7 @@ export const MP_CONFIG = {
   },
   BR: {
     CHECKOUT_URL: 'https://www.mercadopago.com.br/subscriptions/checkout',
-    PLAN_ID: 'e3094dececfb4a0bab40dd30403da3ca',
+    PLAN_ID: 'f08b6ef6ecca40649c990cce56b40580',
     CURRENCY: 'BRL',
     LABEL: 'Mercado Pago Brasil',
   },
