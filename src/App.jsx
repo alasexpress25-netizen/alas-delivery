@@ -1,0 +1,169 @@
+import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { Helmet } from 'react-helmet';
+import { useSearchParams, Routes, Route, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from '@/contexts/SupabaseAuthContext';
+import { SettingsProvider } from '@/contexts/SettingsContext';
+import { Toaster } from '@/components/ui/toaster';
+import Login from '@/components/Login';
+import { Loader2 } from 'lucide-react';
+import SubscriptionBlocker from '@/components/SubscriptionBlocker';
+import UpdatePassword from '@/components/UpdatePassword';
+import { supabase } from '@/lib/customSupabaseClient';
+
+// Lazy load heavy components for better initial load performance
+const AdminPanel = lazy(() => import('@/components/AdminPanel'));
+const KitchenPanel = lazy(() => import('@/components/KitchenPanel'));
+const CashierPanel = lazy(() => import('@/components/CashierPanel'));
+const DeliveryPanel = lazy(() => import('@/components/DeliveryPanel'));
+const DriverPanel = lazy(() => import('@/components/DriverPanel'));
+
+const LoadingFallback = () => (
+  <div className="h-screen flex items-center justify-center bg-slate-900 text-white">
+    <div className="flex flex-col items-center gap-4">
+      <Loader2 className="w-10 h-10 animate-spin text-orange-500"/>
+      <p className="text-sm text-slate-400 animate-pulse">Cargando...</p>
+    </div>
+  </div>
+);
+
+// Component to listen for Password Recovery events globally
+const PasswordResetListener = () => {
+  const navigate = useNavigate();
+  
+  useEffect(() => {
+    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        navigate('/update-password');
+      }
+    });
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, [navigate]);
+
+  return null;
+};
+
+const AppContent = () => {
+  const { restaurant, setClientRestaurant, loading, user, signOut } = useAuth();
+  const [activeRole, setActiveRole] = useState(null);
+  const [pendingRole, setPendingRole] = useState(null);
+  const isStaffSession = user?.app_metadata?.staff === true;
+  const staffSessionRole = isStaffSession ? user.app_metadata.role : null;
+  const [searchParams] = useSearchParams();
+
+  // Handle Deep Linking via URL Parameters
+  useEffect(() => {
+    const roleParam = searchParams.get('role');
+    const restaurantParam = searchParams.get('r') || searchParams.get('restaurantId');
+    const mesaParam = searchParams.get('mesa');
+    
+    if (restaurantParam) {
+       const loadAndSetRole = async () => {
+         if (!restaurant || restaurant.id !== restaurantParam) {
+           await setClientRestaurant(restaurantParam);
+         }
+         // El acceso de staff ahora exige PIN: el deep link solo preselecciona el perfil
+         if (['kitchen', 'cashier', 'delivery', 'driver'].includes(roleParam)) {
+             setPendingRole(roleParam);
+         }
+       };
+       loadAndSetRole();
+
+       // Handle mesa/table QR deep link
+       if (mesaParam) {
+           sessionStorage.setItem('qr_mesa', mesaParam);
+           sessionStorage.setItem('qr_restaurant_id', restaurantParam);
+       }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
+  const handleRoleSelect = (roleData) => {
+    setActiveRole(roleData);
+  };
+
+  // Una sesion staff (PIN) abre su panel automaticamente; al terminar la sesion, vuelve al login
+  useEffect(() => {
+    if (staffSessionRole) {
+      setActiveRole((prev) => (prev?.role === staffSessionRole ? prev : { role: staffSessionRole }));
+    } else {
+      setActiveRole((prev) => (prev && prev.role !== 'owner' ? null : prev));
+    }
+  }, [staffSessionRole]);
+
+  const handleLogoutRole = async () => {
+    if (isStaffSession) await signOut();
+    setActiveRole(null);
+  };
+
+  if (loading) return <LoadingFallback />;
+
+  const content = (
+      <div className="min-h-screen bg-slate-900 text-slate-900 font-sans">
+        <div className="container mx-auto px-2 sm:px-4 py-6">
+          <Suspense fallback={<LoadingFallback />}>
+            {!activeRole ? (
+              <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} />
+            ) : (
+              <>
+                {activeRole.role === 'owner' && <AdminPanel onLogout={handleLogoutRole} restaurant={restaurant} />}
+                
+                {activeRole.role === 'kitchen' && (
+                    restaurant ? <KitchenPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
+                )}
+                
+                {activeRole.role === 'cashier' && (
+                    restaurant ? <CashierPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
+                )}
+                
+                {activeRole.role === 'delivery' && (
+                    restaurant ? <DeliveryPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
+                )}
+                
+                {activeRole.role === 'driver' && (
+                    restaurant ? <DriverPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
+                )}
+              </>
+            )}
+          </Suspense>
+        </div>
+      </div>
+  );
+
+  // Staff roles accessed via QR skip subscription check
+  const isStaffRole = activeRole && ['kitchen', 'cashier', 'delivery', 'driver'].includes(activeRole.role);
+
+  return restaurant && !isStaffRole ? (
+      <SubscriptionBlocker>
+          {content}
+      </SubscriptionBlocker>
+  ) : (
+      content
+  );
+};
+
+function App() {
+  return (
+    <AuthProvider>
+      <SettingsProvider>
+        <Helmet>
+          <title>Alas Delivery</title>
+          <meta name="description" content="Sistema de gestión para negocios de envío y retiro" />
+          <meta name="theme-color" content="#0f172a" />
+        </Helmet>
+        
+        <PasswordResetListener />
+        
+        <Routes>
+          <Route path="/update-password" element={<UpdatePassword />} />
+          <Route path="*" element={<AppContent />} />
+        </Routes>
+        
+        <Toaster />
+      </SettingsProvider>
+    </AuthProvider>
+  );
+}
+
+export default App;

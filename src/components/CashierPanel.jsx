@@ -1,0 +1,308 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useSettings } from '@/contexts/SettingsContext';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { supabase } from '@/lib/customSupabaseClient';
+import { useToast } from '@/components/ui/use-toast';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import AdminQuickSale from './AdminQuickSale';
+import AdminCashbox from './AdminCashbox';
+
+const CashierPanel = ({ onLogout, restaurant }) => {
+  const { t } = useSettings();
+  const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState('quick_sale');
+  const [notifications, setNotifications] = useState([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  
+  // PIN Change Dialog States
+  const [showPinDialog, setShowPinDialog] = useState(false);
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const lastFetchRef = useRef(Date.now());
+
+  const fetchNotifications = useCallback(async () => {
+    if (!restaurant) return;
+    const { data } = await supabase
+      .from('notifications')
+      .select('*')
+      .eq('restaurant_id', restaurant.id)
+      .eq('status', 'sent')
+      .order('created_at', { ascending: false })
+      .limit(20);
+    
+    if (data) setNotifications(data);
+    lastFetchRef.current = Date.now();
+  }, [restaurant]);
+
+  // Realtime subscription
+  useEffect(() => {
+    if (!restaurant) return;
+    
+    fetchNotifications();
+    
+    const channel = supabase
+      .channel(`cashier_notifications_${restaurant.id}`)
+      .on('postgres_changes', 
+        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` },
+        (payload) => {
+          setNotifications(prev => [payload.new, ...prev]);
+          playNotificationSound();
+          toast({
+            title: t('notif_new'),
+            description: payload.new.message,
+          });
+        }
+      )
+      .subscribe();
+    
+    return () => { supabase.removeChannel(channel); };
+  }, [restaurant, t, toast, fetchNotifications]);
+
+  // Polling de respaldo cada 30s
+  useEffect(() => {
+    if (!restaurant) return;
+    const interval = setInterval(() => { fetchNotifications(); }, 30000);
+    return () => clearInterval(interval);
+  }, [restaurant, fetchNotifications]);
+
+  // Refetch al volver a primer plano
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchRef.current > 5000) {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [fetchNotifications]);
+
+  // Wake Lock (mantener pantalla encendida para panel de staff)
+  useEffect(() => {
+    let wakeLock = null;
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) { console.log('Wake Lock no disponible:', e); }
+    };
+    requestWakeLock();
+    const handleVis = () => { if (document.visibilityState === 'visible') requestWakeLock(); };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVis);
+      if (wakeLock) wakeLock.release().catch(() => {});
+    };
+  }, []);
+
+  const handleMarkAsRead = async (notificationId) => {
+    await supabase
+      .from('notifications')
+      .update({ status: 'read' })
+      .eq('id', notificationId);
+    
+    setNotifications(prev => prev.filter(n => n.id !== notificationId));
+  };
+
+  const playNotificationSound = () => {
+    try {
+      const audio = new Audio('/notification.mp3');
+      audio.volume = 0.5;
+      audio.play();
+    } catch (e) {
+      console.log('Could not play notification sound');
+    }
+  };
+
+  // Handle PIN change
+  const handlePinChange = async () => {
+    if (!/^\d{4,8}$/.test(newPin)) {
+      toast({ variant: "destructive", title: t('error'), description: t('pin_must_be_4_digits') });
+      return;
+    }
+
+    if (newPin !== confirmPin) {
+      toast({ variant: "destructive", title: t('error'), description: t('pins_do_not_match') });
+      return;
+    }
+
+    // La verificacion del PIN actual y el cambio se hacen en el servidor (el PIN esta hasheado)
+    const { error } = await supabase.rpc('staff_change_own_pin', {
+      p_current: String(currentPin || '').trim(),
+      p_new: newPin,
+    });
+
+    if (error) {
+      const wrong = /pin_wrong/.test(error.message);
+      const locked = /pin_locked/.test(error.message);
+      toast({
+        variant: "destructive",
+        title: t('error'),
+        description: wrong ? t('current_pin_incorrect') : locked ? 'Demasiados intentos. Espera 15 minutos.' : (error.message || t('pin_update_failed')),
+      });
+      return;
+    }
+
+    toast({ title: t('success'), description: t('pin_updated_successfully') });
+    closePinDialog();
+  };
+
+  const closePinDialog = () => {
+    setShowPinDialog(false);
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50">
+      {/* Header */}
+      <div className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-cyan-100 rounded-full flex items-center justify-center">
+                <Wallet className="w-6 h-6 text-cyan-600" />
+              </div>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">{restaurant?.name}</h1>
+                <p className="text-sm text-slate-500">{t('cashier')} — Mostrador</p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-2">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="relative"
+                onClick={() => setShowNotifications(!showNotifications)}
+              >
+                <Bell className="w-5 h-5" />
+                {notifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs rounded-full flex items-center justify-center">
+                    {notifications.length}
+                  </span>
+                )}
+              </Button>
+              
+              <Button 
+                variant="ghost" 
+                size="icon"
+                onClick={() => setShowPinDialog(true)}
+                title={t('settings')}
+              >
+                <Settings className="w-5 h-5" />
+              </Button>
+              
+              {showNotifications && (
+                <div className="absolute top-16 right-4 w-80 bg-white rounded-xl shadow-2xl border border-slate-200 z-50 max-h-96 overflow-y-auto">
+                  <div className="p-4 border-b border-slate-100">
+                    <h3 className="font-bold text-slate-900">{t('notifications_center')}</h3>
+                  </div>
+                  {notifications.length === 0 ? (
+                    <div className="p-4 text-center text-slate-400">{t('no_alerts')}</div>
+                  ) : (
+                    notifications.map(notif => (
+                      <div key={notif.id} className="p-4 border-b border-slate-50 hover:bg-slate-50">
+                        <div className="flex justify-between items-start">
+                          <div>
+                            <p className="font-medium text-slate-900">{notif.message}</p>
+                            <p className="text-xs text-slate-400">{notif.group_name || 'Pedido'}</p>
+                          </div>
+                          <Button size="sm" variant="ghost" onClick={() => handleMarkAsRead(notif.id)}>
+                            <Check className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+              
+              <Button variant="outline" onClick={onLogout} className="text-slate-600 hover:text-slate-900">
+                <LogOut className="w-4 h-4 mr-2" />
+                {t('logout')}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="container mx-auto px-4 py-6">
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <TabsList className="grid w-full grid-cols-3 bg-white shadow-sm p-2 rounded-xl">
+            <TabsTrigger 
+              value="quick_sale" 
+              className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
+            >
+              <DollarSign className="w-4 h-4" />
+              <span>{t('tab_quick_sale')}</span>
+            </TabsTrigger>
+            <TabsTrigger 
+              value="cashbox" 
+              className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
+            >
+              <Wallet className="w-4 h-4" />
+              <span>{t('tab_cashbox')}</span>
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="quick_sale">
+            <AdminQuickSale restaurant={restaurant} />
+          </TabsContent>
+          <TabsContent value="cashbox">
+            <AdminCashbox restaurant={restaurant} />
+          </TabsContent>
+        </Tabs>
+      </div>
+
+      {/* PIN Change Dialog */}
+      <Dialog open={showPinDialog} onOpenChange={setShowPinDialog}>
+        <DialogContent className="sm:max-w-md bg-white">
+          <DialogHeader>
+            <DialogTitle className="text-slate-900">{t('change_cashier_pin')}</DialogTitle>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('current_pin')}</label>
+              <input 
+                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
+                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                maxLength={4}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('new_pin')}</label>
+              <input 
+                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
+                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                maxLength={4}
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('confirm_new_pin')}</label>
+              <input 
+                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
+                maxLength={4}
+              />
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={closePinDialog} className="text-slate-900">{t('cancel')}</Button>
+            <Button onClick={handlePinChange} className="bg-cyan-600 hover:bg-cyan-700 text-white">{t('save')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+};
+
+export default CashierPanel;

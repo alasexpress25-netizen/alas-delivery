@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Bot de Voz Accesible</title>
+
+    <!-- No external dependencies needed — uses REST API + native Web Speech -->
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.4);
+            --accent-amber: #f59e0b;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --bg-deep: #0f172a;
+            --bg-surface: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --glass-border: rgba(255, 255, 255, 0.08);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(145deg, #0f172a 0%, #1a1a2e 50%, #1e293b 100%);
+            color: var(--text-primary);
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* ==================== DISCLAIMER SCREEN ==================== */
+        .disclaimer-screen {
+            max-width: 420px;
+            width: 90%;
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 32px 24px;
+            text-align: center;
+            animation: fadeSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+        }
+
+        .disclaimer-screen.hidden { display: none; }
+
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(30px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .disclaimer-icon {
+            font-size: 60px;
+            margin-bottom: 16px;
+            display: block;
+        }
+
+        .disclaimer-title {
+            font-size: 22px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            background: linear-gradient(135deg, var(--accent-amber), #f97316);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .disclaimer-subtitle {
+            font-size: 14px;
+            color: var(--accent-amber);
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        .disclaimer-text {
+            font-size: 14px;
+            line-height: 1.7;
+            color: var(--text-secondary);
+            text-align: left;
+            margin-bottom: 24px;
+        }
+
+        .disclaimer-text strong {
+            color: var(--text-primary);
+        }
+
+        .disclaimer-highlight {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin: 16px 0;
+            font-size: 13px;
+            color: var(--accent-amber);
+            text-align: center;
+        }
+
+        .disclaimer-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn-accept {
+            padding: 16px 24px;
+            border-radius: 16px;
+            border: none;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            background: linear-gradient(135deg, var(--accent-amber), #d97706);
+            color: white;
+            box-shadow: 0 4px 20px rgba(245, 158, 11, 0.3);
+        }
+        .btn-accept:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px rgba(245, 158, 11, 0.4);
+        }
+
+        .btn-exit {
+            padding: 14px 24px;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-secondary);
+            transition: all 0.3s;
+        }
+        .btn-exit:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text-primary);
+        }
+
+        /* ==================== VOICE CHAT SCREEN ==================== */
+        .voice-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            height: 100dvh;
+            padding: 0;
+            position: relative;
+        }
+
+        .voice-screen.active { display: flex; }
+
+        /* Header */
+        .voice-header {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        .voice-header-avatar {
+            width: 42px;
+            height: 42px;
+            background: linear-gradient(135deg, var(--accent-amber), #d97706);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
+        }
+
+        .voice-header-info h1 {
+            font-size: 17px;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+        .voice-header-info p {
+            font-size: 12px;
+            color: var(--accent-amber);
+        }
+
+        .voice-header-actions {
+            margin-left: auto;
+            display: flex;
+            gap: 8px;
+        }
+
+        .voice-header-btn {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            transition: all 0.3s;
+        }
+        .voice-header-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        /* Response area */
+        .voice-response-area {
+            flex: 1;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow-y: auto;
+        }
+
+        .voice-status-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .voice-response-bubble {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 24px;
+            max-width: 100%;
+            width: 100%;
+            text-align: center;
+            min-height: 80px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+        }
+
+        .voice-response-text {
+            font-size: 20px;
+            line-height: 1.6;
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        .voice-response-text.listening-text {
+            color: var(--accent-amber);
+            font-style: italic;
+        }
+
+        /* Waveform visualizer */
+        .voice-waveform {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            height: 50px;
+            margin: 20px 0;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .voice-waveform.active { opacity: 1; }
+
+        .wave-bar {
+            width: 4px;
+            height: 10px;
+            background: var(--accent-amber);
+            border-radius: 4px;
+            animation: waveAnim 1.2s ease-in-out infinite;
+        }
+        .wave-bar:nth-child(1) { animation-delay: 0s; }
+        .wave-bar:nth-child(2) { animation-delay: 0.1s; }
+        .wave-bar:nth-child(3) { animation-delay: 0.2s; }
+        .wave-bar:nth-child(4) { animation-delay: 0.3s; }
+        .wave-bar:nth-child(5) { animation-delay: 0.4s; }
+        .wave-bar:nth-child(6) { animation-delay: 0.3s; }
+        .wave-bar:nth-child(7) { animation-delay: 0.2s; }
+        .wave-bar:nth-child(8) { animation-delay: 0.1s; }
+        .wave-bar:nth-child(9) { animation-delay: 0s; }
+
+        @keyframes waveAnim {
+            0%, 100% { height: 8px; opacity: 0.4; }
+            50% { height: 40px; opacity: 1; }
+        }
+
+        /* Speaking waveform (green when bot speaks) */
+        .voice-waveform.speaking .wave-bar {
+            background: var(--accent-green);
+        }
+
+        /* Mic button area */
+        .voice-mic-area {
+            width: 100%;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(20px);
+            border-top: 1px solid var(--glass-border);
+        }
+
+        .mic-btn {
+            width: 90px;
+            height: 90px;
+            border-radius: 50%;
+            border: none;
+            background: linear-gradient(135deg, var(--accent-amber), #d97706);
+            color: white;
+            font-size: 36px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 8px 30px rgba(245, 158, 11, 0.3);
+            position: relative;
+        }
+
+        .mic-btn:hover {
+            transform: scale(1.05);
+            box-shadow: 0 12px 40px rgba(245, 158, 11, 0.4);
+        }
+
+        .mic-btn:active {
+            transform: scale(0.95);
+        }
+
+        .mic-btn.recording {
+            background: linear-gradient(135deg, var(--accent-red), #dc2626);
+            box-shadow: 0 8px 30px rgba(239, 68, 68, 0.4);
+            animation: micPulse 1.5s infinite;
+        }
+
+        .mic-btn.speaking-active {
+            background: linear-gradient(135deg, var(--accent-green), #16a34a);
+            box-shadow: 0 8px 30px rgba(34, 197, 94, 0.4);
+        }
+
+        @keyframes micPulse {
+            0%, 100% { box-shadow: 0 8px 30px rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 8px 50px rgba(239, 68, 68, 0.6), 0 0 80px rgba(239, 68, 68, 0.2); }
+        }
+
+        /* Ring animation around mic */
+        .mic-btn::before {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            transition: border-color 0.3s;
+        }
+        .mic-btn.recording::before {
+            border-color: rgba(239, 68, 68, 0.3);
+            animation: micRing 1.5s infinite;
+        }
+        @keyframes micRing {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.4); opacity: 0; }
+        }
+
+        .mic-label {
+            font-size: 14px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .voice-bottom-btns {
+            display: flex;
+            gap: 12px;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .voice-action-btn {
+            flex: 1;
+            padding: 12px;
+            border-radius: 14px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+        .voice-action-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+        }
+
+        /* ==================== AUTO-LISTEN TOGGLE ==================== */
+        .auto-listen-toggle {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 16px;
+            border-radius: 20px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--glass-border);
+            cursor: pointer;
+            transition: all 0.3s;
+            user-select: none;
+            margin-bottom: 4px;
+        }
+        .auto-listen-toggle:hover {
+            background: rgba(255, 255, 255, 0.10);
+        }
+        .auto-listen-toggle.active {
+            background: rgba(34, 197, 94, 0.15);
+            border-color: rgba(34, 197, 94, 0.4);
+        }
+        .auto-listen-toggle-switch {
+            width: 40px;
+            height: 22px;
+            border-radius: 11px;
+            background: rgba(255, 255, 255, 0.15);
+            position: relative;
+            transition: background 0.3s;
+            flex-shrink: 0;
+        }
+        .auto-listen-toggle.active .auto-listen-toggle-switch {
+            background: var(--accent-green);
+        }
+        .auto-listen-toggle-switch::after {
+            content: '';
+            position: absolute;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: white;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.3s;
+        }
+        .auto-listen-toggle.active .auto-listen-toggle-switch::after {
+            transform: translateX(18px);
+        }
+        .auto-listen-toggle-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+        .auto-listen-toggle.active .auto-listen-toggle-label {
+            color: var(--accent-green);
+        }
+        .auto-listen-indicator {
+            display: none;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            color: var(--accent-green);
+            font-weight: 500;
+            animation: autoListenPulse 2s infinite;
+        }
+        .auto-listen-indicator.visible {
+            display: flex;
+        }
+        @keyframes autoListenPulse {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+        }
+
+        /* ==================== NO SUPPORT NOTICE ==================== */
+        .no-support {
+            display: none;
+            text-align: center;
+            padding: 40px 20px;
+        }
+        .no-support.show { display: block; }
+        .no-support-icon { font-size: 60px; margin-bottom: 16px; }
+        .no-support h2 { color: var(--accent-red); margin-bottom: 8px; }
+        .no-support p { color: var(--text-secondary); max-width: 300px; margin: 0 auto; }
+
+        /* ==================== ALIAS TRANSFER PANEL ==================== */
+        .alias-panel {
+            display: none;
+            width: 100%;
+            max-width: 380px;
+            background: rgba(99, 102, 241, 0.08);
+            backdrop-filter: blur(16px);
+            border: 2px solid rgba(99, 102, 241, 0.3);
+            border-radius: 20px;
+            padding: 20px;
+            margin-top: 16px;
+            text-align: center;
+            animation: aliasSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .alias-panel.visible { display: block; }
+
+        @keyframes aliasSlideIn {
+            from { opacity: 0; transform: translateY(20px) scale(0.95); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .alias-panel-icon {
+            font-size: 36px;
+            margin-bottom: 8px;
+        }
+
+        .alias-panel-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+
+        .alias-panel-value {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--accent-amber);
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 14px;
+            letter-spacing: 1.5px;
+            word-break: break-all;
+            user-select: all;
+        }
+
+        .alias-speed-btns {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+        }
+
+        .alias-speed-btn {
+            padding: 10px 14px;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-primary);
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+        .alias-speed-btn:hover {
+            background: rgba(255, 255, 255, 0.12);
+            transform: translateY(-1px);
+        }
+        .alias-speed-btn:active {
+            transform: scale(0.95);
+        }
+        .alias-speed-btn.speed-normal {
+            border-color: rgba(34, 197, 94, 0.4);
+            color: var(--accent-green);
+        }
+        .alias-speed-btn.speed-slow {
+            border-color: rgba(245, 158, 11, 0.4);
+            color: var(--accent-amber);
+        }
+        .alias-speed-btn.speed-very-slow {
+            border-color: rgba(239, 68, 68, 0.4);
+            color: var(--accent-red);
+        }
+
+        /* ==================== RESPONSIVE ==================== */
+        @media (min-width: 768px) {
+            body {
+                padding: 20px;
+            }
+            .voice-screen {
+                max-height: 700px;
+                border-radius: 24px;
+                overflow: hidden;
+                box-shadow: 0 20px 80px rgba(0, 0, 0, 0.5);
+                border: 1px solid var(--glass-border);
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- ==================== DISCLAIMER SCREEN ==================== -->
+    <div class="disclaimer-screen" id="disclaimerScreen">
+        <span class="disclaimer-icon">♿🎙️</span>
+        <h2 class="disclaimer-title" id="disclaimerTitle">Bot de Voz Accesible</h2>
+        <p class="disclaimer-subtitle" id="disclaimerSubtitle">Diseñado con ❤️ para la inclusión</p>
+
+        <div class="disclaimer-text" id="disclaimerText">
+            Este bot de voz fue diseñado especialmente para <strong>incluir a personas con discapacidad visual, adultos mayores</strong> y personas que no pueden utilizar el teclado táctil.<br><br>
+
+            Si usted <strong>no tiene una discapacidad</strong>, le pedimos por favor que utilice el <strong>bot de chat web estándar</strong>, que es igual de completo y funcional.<br><br>
+
+            Este servicio de voz <strong>consume muchos recursos</strong> y tiene un <strong>límite diario</strong> que está pensado para cubrir a las personas que realmente lo necesitan. Si usted no tiene una discapacidad, estaría ocupando recursos destinados a quienes sí la tienen.
+        </div>
+
+        <div class="disclaimer-highlight" id="disclaimerHighlight">
+            🙏 Agradecemos su comprensión y solidaridad
+        </div>
+
+        <!-- Selectors de idioma y moneda -->
+        <div style="display: flex; gap: 8px; margin: 16px 0; width: 100%;">
+            <div style="flex: 1;">
+                <label style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 3px;" id="voiceLangLabel">🌐 Idioma</label>
+                <select id="voiceLangSelect" onchange="changeVoiceLanguage(this.value)" style="
+                    width: 100%; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px;
+                    font-size: 13px; background: rgba(255,255,255,0.06); color: var(--text-primary);
+                    cursor: pointer; outline: none; appearance: auto;
+                ">
+                    <option value="es" style="background:#1e293b;color:#f1f5f9;">🇪🇸 Español</option>
+                    <option value="en" style="background:#1e293b;color:#f1f5f9;">🇺🇸 English</option>
+                    <option value="pt" style="background:#1e293b;color:#f1f5f9;">🇧🇷 Português</option>
+                </select>
+            </div>
+            <div style="flex: 1;">
+                <label style="display: block; font-size: 11px; color: var(--text-secondary); margin-bottom: 3px;" id="voiceCurrencyLabel">💲 Moneda</label>
+                <select id="voiceCurrencySelect" onchange="changeCurrency(this.value)" style="
+                    width: 100%; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 8px;
+                    font-size: 13px; background: rgba(255,255,255,0.06); color: var(--text-primary);
+                    cursor: pointer; outline: none; appearance: auto;
+                ">
+                </select>
+            </div>
+        </div>
+
+        <div class="disclaimer-buttons">
+            <button class="btn-accept" id="btnAccept" onclick="acceptDisclaimer()">
+                ♿ Sí, necesito este servicio — Aceptar
+            </button>
+            <button class="btn-exit" id="btnExit" onclick="exitToChat()">
+                🔙 No tengo discapacidad — Volver al chat
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== VOICE CHAT SCREEN ==================== -->
+    <div class="voice-screen" id="voiceScreen">
+        <!-- Header -->
+        <div class="voice-header">
+            <div class="voice-header-avatar">🎙️</div>
+            <div class="voice-header-info">
+                <h1 id="voiceSalonName">Bot de Voz</h1>
+                <p id="voiceStatusLabel">🟢 Listo para escucharte</p>
+            </div>
+            <div class="voice-header-actions">
+                <button class="voice-header-btn" onclick="exitToChat()" title="Volver al chat">🔙</button>
+            </div>
+        </div>
+
+        <!-- Response Area -->
+        <div class="voice-response-area">
+            <div class="voice-status-icon" id="voiceStatusIcon">🤖</div>
+
+            <div class="voice-response-bubble">
+                <p class="voice-response-text" id="voiceResponseText">
+                    ¡Hola! Soy tu asistente de voz. Presioná el botón del micrófono y decime qué necesitás.
+                </p>
+            </div>
+
+            <!-- Waveform -->
+            <div class="voice-waveform" id="voiceWaveform">
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+                <div class="wave-bar"></div>
+            </div>
+
+            <!-- Alias Transfer Panel (shown when bot says the alias) -->
+            <div class="alias-panel" id="aliasPanel">
+                <div class="alias-panel-icon">💳</div>
+                <div class="alias-panel-label" id="aliasPanelLabel">ALIAS PARA TRANSFERIR</div>
+                <div class="alias-panel-value" id="aliasPanelValue">---</div>
+                <div class="alias-speed-btns">
+                    <button class="alias-speed-btn speed-normal" onclick="speakAlias(0.95)" id="aliasBtnNormal">🔄 Repetir</button>
+                    <button class="alias-speed-btn speed-slow" onclick="speakAlias(0.6)" id="aliasBtnSlow">🐢 Lento</button>
+                    <button class="alias-speed-btn speed-very-slow" onclick="speakAlias(0.35)" id="aliasBtnVerySlow">🦥 Súper lento</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mic Area -->
+        <div class="voice-mic-area">
+            <div class="auto-listen-toggle active" id="autoListenToggle" onclick="toggleAutoListen()" role="switch" aria-checked="true">
+                <div class="auto-listen-toggle-switch"></div>
+                <span class="auto-listen-toggle-label" id="autoListenLabel">♿ Modo manos libres</span>
+            </div>
+            <button class="mic-btn" id="micBtn" onclick="toggleRecording()">🎤</button>
+            <p class="mic-label" id="micLabel">Tocá para hablar</p>
+            <div class="auto-listen-indicator" id="autoListenIndicator">
+                <span>🔄</span> <span id="autoListenStatusText">Micrófono se activa automáticamente</span>
+            </div>
+
+            <div class="voice-bottom-btns">
+                <button class="voice-action-btn" onclick="sendTextFallback()">⌨️ <span id="btnTextLabel">Texto</span></button>
+                <button class="voice-action-btn" id="voiceTrackBtn" onclick="openVoiceTracking()">📦 <span id="btnTrackLabel">Seguimiento</span></button>
+                <button class="voice-action-btn" onclick="exitToChat()">🔙 <span id="btnBackLabel">Volver</span></button>
+            </div>
+        </div>
+
+        <!-- No support notice -->
+        <div class="no-support" id="noSupportNotice">
+            <div class="no-support-icon">🚫🎤</div>
+            <h2 id="noSupportTitle">Micrófono no disponible</h2>
+            <p id="noSupportText">Tu navegador no soporta reconocimiento de voz. Probá con Google Chrome.</p>
+        </div>
+    </div>
+
+    <script>
+        // ==================== CONFIG ====================
+        const pathParts = window.location.pathname.split('/');
+        const urlParams = new URLSearchParams(window.location.search);
+        // Restaurante: ?salon=<slug> (lo pone index.html al abrir /voice-chat/<slug>) o el último tramo de la ruta
+        const SALON_ID = urlParams.get('salon') || pathParts[pathParts.length - 1] || '';
+        const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1'; // Edge Functions de Supabase (backend)
+        let restaurantUuid = SALON_ID;
+        let currentLanguage = urlParams.get('lang') || localStorage.getItem('chat_language') || 'es';
+
+        // ---- Client name: persist in localStorage ----
+        const nameFromUrl = decodeURIComponent(urlParams.get('name') || '');
+        const storedName = localStorage.getItem(`voice_name_${SALON_ID}`) || '';
+        let clientName = nameFromUrl || storedName;
+        if (clientName) {
+            localStorage.setItem(`voice_name_${SALON_ID}`, clientName);
+        }
+
+        let businessName = '';
+        let contactPhone = '';
+        let currentAlias = ''; // Store the current transfer alias for repeating
+
+        // ==================== MONEDA / CURRENCY ====================
+        const CURRENCIES = [
+            { code: 'ARS', symbol: '$', label: '🇦🇷 $ ARS', spoken: 'pesos' },
+            { code: 'USD', symbol: 'US$', label: '🇺🇸 US$ USD', spoken: 'dólares' },
+            { code: 'BRL', symbol: 'R$', label: '🇧🇷 R$ BRL', spoken: 'reales' },
+            { code: 'EUR', symbol: '€', label: '🇪🇺 € EUR', spoken: 'euros' },
+            { code: 'MXN', symbol: 'MX$', label: '🇲🇽 MX$ MXN', spoken: 'pesos mexicanos' },
+            { code: 'COP', symbol: 'COL$', label: '🇨🇴 COL$ COP', spoken: 'pesos colombianos' },
+            { code: 'CLP', symbol: 'CL$', label: '🇨🇱 CL$ CLP', spoken: 'pesos chilenos' },
+            { code: 'PEN', symbol: 'S/', label: '🇵🇪 S/ PEN', spoken: 'soles' },
+            { code: 'UYU', symbol: '$U', label: '🇺🇾 $U UYU', spoken: 'pesos uruguayos' },
+            { code: 'VES', symbol: 'Bs', label: '🇻🇪 Bs VES', spoken: 'bolívares' },
+            { code: 'PYG', symbol: '₲', label: '🇵🇾 ₲ PYG', spoken: 'guaraníes' },
+            { code: 'GBP', symbol: '£', label: '🇬🇧 £ GBP', spoken: 'libras' },
+        ];
+        let selectedCurrencySpoken = (CURRENCIES.find(c => c.code === (localStorage.getItem('currency_preference') || 'ARS')) || CURRENCIES[0]).spoken;
+        let selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
+        let selectedCurrencySymbol = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).symbol;
+
+        function changeCurrency(code) {
+            const currency = CURRENCIES.find(c => c.code === code);
+            if (currency) {
+                selectedCurrencyCode = currency.code;
+                selectedCurrencySymbol = currency.symbol;
+                selectedCurrencySpoken = currency.spoken;
+                localStorage.setItem('currency_preference', code);
+            }
+        }
+
+        function applyCurrencyToText(text) {
+            if (!text || selectedCurrencySymbol === '$') return text;
+            return text.replace(/\$(\d)/g, selectedCurrencySymbol + '$1');
+        }
+
+        // Para TTS: reemplaza símbolos de moneda por su nombre hablado
+        function applyCurrencyForSpeech(text) {
+            if (!text) return text;
+            return text
+                .replace(/US\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/R\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$U\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/Bs\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/S\/\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/₲\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/£\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/€\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken);
+        }
+
+        // ---- Client key: persist so conversation memory survives page reloads ----
+        const STORAGE_KEY_CLIENT = `voice_key_${SALON_ID}`;
+        let clientKey = localStorage.getItem(STORAGE_KEY_CLIENT);
+        if (!clientKey || !/^[A-Za-z0-9_-]{8,80}$/.test(clientKey)) {
+            clientKey = (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 12)));
+            localStorage.setItem(STORAGE_KEY_CLIENT, clientKey);
+        }
+        let isRecording = false;
+        let isSpeaking = false;
+        let recognition = null;
+        let synthesis = window.speechSynthesis;
+        let autoListenEnabled = localStorage.getItem('voice_auto_listen') !== 'false'; // default ON
+        let noSpeechTimer = null;           // Timer for absolute silence after mic auto-opens
+        const NO_SPEECH_TIMEOUT = 5000;     // 5 seconds of total silence → stop mic
+
+        // ==================== i18n ====================
+        const i18n = {
+            es: {
+                title: 'Bot de Voz Accesible',
+                subtitle: 'Diseñado con ❤️ para la inclusión',
+                disclaimerText: 'Este bot de voz fue diseñado especialmente para <strong>incluir a personas con discapacidad visual, adultos mayores</strong> y personas que no pueden utilizar el teclado táctil.<br><br>Si usted <strong>no tiene una discapacidad</strong>, le pedimos por favor que utilice el <strong>bot de chat web estándar</strong>, que es igual de completo y funcional.<br><br>Este servicio de voz <strong>consume muchos recursos</strong> y tiene un <strong>límite diario</strong> pensado para cubrir a las personas que realmente lo necesitan.',
+                highlight: '🙏 Agradecemos su comprensión y solidaridad',
+                btnAccept: '♿ Sí, necesito este servicio — Aceptar',
+                btnExit: '🔙 No tengo discapacidad — Volver al chat',
+                ready: '🟢 Listo para escucharte',
+                listening: '🔴 Escuchando...',
+                processing: '⏳ Procesando...',
+                speaking: '🔊 Hablando...',
+                tapToTalk: 'Tocá para hablar',
+                tapToStop: 'Tocá para detener',
+                welcome: '¡Hola! Soy tu asistente de voz. El modo manos libres está activado. Cuando yo termine de hablar, el micrófono se activa solo. Solo hablá y yo te escucho.',
+                autoListen: '♿ Modo manos libres',
+                autoListenStatus: 'Micrófono se activa automáticamente',
+                autoListenStarting: '👂 Escuchando automáticamente...',
+                noSupport: 'Tu navegador no soporta reconocimiento de voz. Probá con Google Chrome.',
+                noSupportTitle: 'Micrófono no disponible',
+                btnText: 'Texto',
+                btnBack: 'Volver',
+                textPrompt: '¿Qué querés decir?',
+                errorListening: 'No pude escucharte. ¿Podés repetir?',
+                aliasLabel: 'ALIAS PARA TRANSFERIR',
+                aliasRepeat: '🔄 Repetir',
+                aliasSlow: '🐢 Lento',
+                aliasVerySlow: '🦥 Súper lento',
+                aliasSpelling: 'El alias es: ',
+            },
+            en: {
+                title: 'Accessible Voice Bot',
+                subtitle: 'Designed with ❤️ for inclusion',
+                disclaimerText: 'This voice bot was specially designed to <strong>include people with visual disabilities, elderly people</strong> and those who cannot use the touchscreen keyboard.<br><br>If you <strong>do not have a disability</strong>, please use the <strong>standard web chat bot</strong> which is equally complete and functional.<br><br>This voice service <strong>uses many resources</strong> and has a <strong>daily limit</strong> designed to cover people who truly need it.',
+                highlight: '🙏 Thank you for your understanding and solidarity',
+                btnAccept: '♿ Yes, I need this service — Accept',
+                btnExit: '🔙 I don\'t have a disability — Back to chat',
+                ready: '🟢 Ready to listen',
+                listening: '🔴 Listening...',
+                processing: '⏳ Processing...',
+                speaking: '🔊 Speaking...',
+                tapToTalk: 'Tap to talk',
+                tapToStop: 'Tap to stop',
+                welcome: 'Hello! I\'m your voice assistant. Hands-free mode is on. When I finish speaking, the microphone turns on automatically. Just talk and I\'ll listen.',
+                autoListen: '♿ Hands-free mode',
+                autoListenStatus: 'Microphone activates automatically',
+                autoListenStarting: '👂 Listening automatically...',
+                noSupport: 'Your browser doesn\'t support speech recognition. Try Google Chrome.',
+                noSupportTitle: 'Microphone not available',
+                btnText: 'Text',
+                btnBack: 'Back',
+                textPrompt: 'What would you like to say?',
+                errorListening: 'I couldn\'t hear you. Can you repeat?',
+                aliasLabel: 'ALIAS FOR TRANSFER',
+                aliasRepeat: '🔄 Repeat',
+                aliasSlow: '🐢 Slow',
+                aliasVerySlow: '🦥 Super slow',
+                aliasSpelling: 'The alias is: ',
+            },
+            pt: {
+                title: 'Bot de Voz Acessível',
+                subtitle: 'Projetado com ❤️ para a inclusão',
+                disclaimerText: 'Este bot de voz foi projetado especialmente para <strong>incluir pessoas com deficiência visual, idosos</strong> e pessoas que não podem usar o teclado touch.<br><br>Se você <strong>não tem uma deficiência</strong>, pedimos que use o <strong>bot de chat web padrão</strong>, que é igualmente completo e funcional.<br><br>Este serviço de voz <strong>consome muitos recursos</strong> e tem um <strong>limite diário</strong> pensado para atender quem realmente precisa.',
+                highlight: '🙏 Agradecemos sua compreensão e solidariedade',
+                btnAccept: '♿ Sim, preciso deste serviço — Aceitar',
+                btnExit: '🔙 Não tenho deficiência — Voltar ao chat',
+                ready: '🟢 Pronto para ouvir',
+                listening: '🔴 Ouvindo...',
+                processing: '⏳ Processando...',
+                speaking: '🔊 Falando...',
+                tapToTalk: 'Toque para falar',
+                tapToStop: 'Toque para parar',
+                welcome: 'Olá! Sou seu assistente de voz. O modo mãos livres está ativado. Quando eu terminar de falar, o microfone liga sozinho. Só fale e eu escuto.',
+                autoListen: '♿ Modo mãos livres',
+                autoListenStatus: 'Microfone ativa automaticamente',
+                autoListenStarting: '👂 Ouvindo automaticamente...',
+                noSupport: 'Seu navegador não suporta reconhecimento de voz. Tente o Google Chrome.',
+                noSupportTitle: 'Microfone não disponível',
+                btnText: 'Texto',
+                btnBack: 'Voltar',
+                textPrompt: 'O que você quer dizer?',
+                errorListening: 'Não consegui ouvir. Pode repetir?',
+                aliasLabel: 'ALIAS PARA TRANSFERÊNCIA',
+                aliasRepeat: '🔄 Repetir',
+                aliasSlow: '🐢 Devagar',
+                aliasVerySlow: '🦥 Super devagar',
+                aliasSpelling: 'O alias é: ',
+            }
+        };
+
+        function t(key) {
+            return (i18n[currentLanguage] || i18n.es)[key] || i18n.es[key] || key;
+        }
+
+        // ==================== INIT ====================
+        async function init() {
+            applyLanguage();
+
+            // Poblar dropdown de moneda
+            const vcSelect = document.getElementById('voiceCurrencySelect');
+            if (vcSelect) {
+                vcSelect.innerHTML = CURRENCIES.map(c =>
+                    `<option value="${c.code}" ${c.code === selectedCurrencyCode ? 'selected' : ''} style="color:#0f172a;background:#fff;">${c.label}</option>`
+                ).join('');
+            }
+            // Set language dropdown value
+            const vlSelect = document.getElementById('voiceLangSelect');
+            if (vlSelect) vlSelect.value = currentLanguage;
+
+            // Fetch salon config
+            try {
+                const res = await fetch(`${FN}/bot/config/${encodeURIComponent(SALON_ID)}`);
+                if (res.ok) {
+                    const config = await res.json();
+                    if (config.restaurantId) restaurantUuid = config.restaurantId;
+                    businessName = config.businessName || '';
+                    contactPhone = config.contactPhone || '';
+                    document.getElementById('voiceSalonName').textContent = businessName ? `${businessName} — Voz` : 'Bot de Voz';
+                    document.title = businessName ? `Voz - ${businessName}` : 'Bot de Voz Accesible';
+                    if (config.primaryColor) {
+                        document.documentElement.style.setProperty('--primary', config.primaryColor);
+                    }
+                }
+            } catch (e) {
+                console.error('Error fetching config:', e);
+            }
+        }
+
+        function applyLanguage() {
+            document.getElementById('disclaimerTitle').textContent = t('title');
+            document.getElementById('disclaimerSubtitle').textContent = t('subtitle');
+            document.getElementById('disclaimerText').innerHTML = t('disclaimerText');
+            document.getElementById('disclaimerHighlight').textContent = t('highlight');
+            document.getElementById('btnAccept').textContent = t('btnAccept');
+            document.getElementById('btnExit').textContent = t('btnExit');
+            document.getElementById('micLabel').textContent = t('tapToTalk');
+            document.getElementById('voiceResponseText').textContent = t('welcome');
+            document.getElementById('voiceStatusLabel').textContent = t('ready');
+            document.getElementById('noSupportTitle').textContent = t('noSupportTitle');
+            document.getElementById('noSupportText').textContent = t('noSupport');
+            document.getElementById('btnTextLabel').textContent = t('btnText');
+            document.getElementById('btnBackLabel').textContent = t('btnBack');
+            document.getElementById('autoListenLabel').textContent = t('autoListen');
+            document.getElementById('autoListenStatusText').textContent = t('autoListenStatus');
+            // Track button label
+            const trackLabels = { es: 'Seguimiento', en: 'Tracking', pt: 'Rastreio' };
+            const trackEl = document.getElementById('btnTrackLabel');
+            if (trackEl) trackEl.textContent = trackLabels[currentLanguage] || trackLabels.es;
+            // Currency label
+            const currLabels = { es: '💲 Moneda', en: '💲 Currency', pt: '💲 Moeda' };
+            const langLabels = { es: '🌐 Idioma', en: '🌐 Language', pt: '🌐 Idioma' };
+            const vcl = document.getElementById('voiceCurrencyLabel');
+            if (vcl) vcl.textContent = currLabels[currentLanguage] || currLabels.es;
+            const vll = document.getElementById('voiceLangLabel');
+            if (vll) vll.textContent = langLabels[currentLanguage] || langLabels.es;
+        }
+
+        function changeVoiceLanguage(lang) {
+            currentLanguage = lang;
+            localStorage.setItem('chat_language', lang);
+            applyLanguage();
+        }
+
+        // ==================== DISCLAIMER ====================
+        function acceptDisclaimer() {
+            document.getElementById('disclaimerScreen').classList.add('hidden');
+            document.getElementById('voiceScreen').classList.add('active');
+            initVoiceChat();
+        }
+
+        let lastTrackingOrderId = null;
+
+        function openVoiceTracking() {
+            // Si ya tenemos un orderId en memoria, abrir directamente
+            if (lastTrackingOrderId) {
+                const trackUrl = `/voice-track/${lastTrackingOrderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                window.open(trackUrl, '_blank');
+                return;
+            }
+
+            // Usar el clientKey del voice bot (el mismo que se guarda como bot_client_key en delivery_orders)
+            fetch(`${FN}/bot/voice/${encodeURIComponent(SALON_ID)}/latest-order?botClientKey=${encodeURIComponent(clientKey)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.orderId) {
+                        lastTrackingOrderId = data.orderId;
+                        const trackUrl = `/voice-track/${data.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                        window.open(trackUrl, '_blank');
+                    } else {
+                        const msgs = { es: 'Aún no hay un pedido para hacer seguimiento.', en: 'No order to track yet.', pt: 'Ainda não há pedido para rastrear.' };
+                        speak(msgs[currentLanguage] || msgs.es);
+                        setResponseText(msgs[currentLanguage] || msgs.es);
+                    }
+                })
+                .catch(() => {
+                    const msgs = { es: 'Aún no hay un pedido para hacer seguimiento.', en: 'No order to track yet.', pt: 'Ainda não há pedido para rastrear.' };
+                    speak(msgs[currentLanguage] || msgs.es);
+                    setResponseText(msgs[currentLanguage] || msgs.es);
+                });
+        }
+
+        function exitToChat() {
+            // Go back to the regular chat
+            window.location.href = `/chat/${SALON_ID}`;
+        }
+
+        // ==================== VOICE CHAT INIT ====================
+        // Silence timer — waits for the user to finish speaking before sending
+        let silenceTimer = null;
+        let fullTranscript = '';
+        let committedText = '';        // Accumulates ONLY newly-finalized segments (never re-read)
+        let finalizedCount = 0;        // How many results have already been committed (prevents re-reading)
+        const SILENCE_DELAY = 5000;    // 5 seconds of silence before sending (generous for slow speakers / phone numbers)
+
+        function initVoiceChat() {
+            // Initialize auto-listen toggle UI state
+            const alToggle = document.getElementById('autoListenToggle');
+            const alIndicator = document.getElementById('autoListenIndicator');
+            if (autoListenEnabled) {
+                alToggle.classList.add('active');
+                alToggle.setAttribute('aria-checked', 'true');
+                alIndicator.classList.add('visible');
+            } else {
+                alToggle.classList.remove('active');
+                alToggle.setAttribute('aria-checked', 'false');
+                alIndicator.classList.remove('visible');
+            }
+
+            // Check speech recognition support
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById('noSupportNotice').classList.add('show');
+                document.getElementById('micBtn').style.display = 'none';
+                document.getElementById('micLabel').textContent = '';
+                return;
+            }
+
+            // Init speech recognition
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;       // DON'T cut on pauses — let the user speak at their own pace
+            recognition.interimResults = true;
+            recognition.lang = currentLanguage === 'pt' ? 'pt-BR' : currentLanguage === 'en' ? 'en-US' : 'es-AR';
+
+            recognition.onstart = () => {
+                isRecording = true;
+                fullTranscript = '';
+                committedText = '';
+                finalizedCount = 0;
+                updateMicUI('recording');
+
+                // Start a "no speech at all" timer — if nothing is heard in NO_SPEECH_TIMEOUT, stop
+                if (noSpeechTimer) clearTimeout(noSpeechTimer);
+                noSpeechTimer = setTimeout(() => {
+                    // Only auto-stop if no speech was detected at all
+                    if (isRecording && !committedText.trim() && !fullTranscript.trim()) {
+                        console.log('⏱️ No speech detected for ' + (NO_SPEECH_TIMEOUT/1000) + 's — stopping mic');
+                        recognition.stop();
+                        isRecording = false;
+                        updateMicUI('ready');
+                    }
+                }, NO_SPEECH_TIMEOUT);
+            };
+
+            recognition.onresult = (event) => {
+                // KEY FIX: Only process results starting from where we left off.
+                // Once a segment becomes isFinal, we commit its text ONCE and never re-read it.
+                // This prevents word repetition caused by Chrome re-reporting segments.
+                let interim = '';
+
+                for (let i = finalizedCount; i < event.results.length; i++) {
+                    if (event.results[i].isFinal) {
+                        // Commit this segment's text ONCE
+                        committedText += event.results[i][0].transcript + ' ';
+                        finalizedCount = i + 1;  // Mark as processed
+                    } else {
+                        // Only the latest non-final segment (always the last one)
+                        interim = event.results[i][0].transcript;
+                    }
+                }
+
+                // fullTranscript = committed + current interim (for display only)
+                fullTranscript = (committedText.trim() + (interim ? ' ' + interim : '')).trim();
+
+                // Show what we're hearing in real-time (NO duplication)
+                setResponseText(fullTranscript, true);
+
+                // Clear the no-speech timer — user is speaking
+                if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
+
+                // Reset the silence timer every time we get new speech
+                if (silenceTimer) clearTimeout(silenceTimer);
+
+                // After SILENCE_DELAY ms of no new speech, send the message
+                silenceTimer = setTimeout(() => {
+                    // Use committedText if available, fallback to fullTranscript
+                    const toSend = committedText.trim() || fullTranscript;
+                    if (toSend.trim()) {
+                        recognition.stop();
+                        isRecording = false;
+                        updateMicUI('processing');
+                        sendVoiceMessage(toSend.trim());
+                        fullTranscript = '';
+                        committedText = '';
+                        finalizedCount = 0;
+                    }
+                }, SILENCE_DELAY);
+            };
+
+            recognition.onerror = (event) => {
+                console.error('Speech recognition error:', event.error);
+                if (silenceTimer) clearTimeout(silenceTimer);
+                if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
+                isRecording = false;
+                updateMicUI('ready');
+                if (event.error === 'no-speech') {
+                    // In auto-listen mode, silently go back to ready (no annoying error)
+                    if (!autoListenEnabled) {
+                        setResponseText(t('errorListening'));
+                        speak(t('errorListening'));
+                    }
+                }
+            };
+
+            recognition.onend = () => {
+                // In continuous mode, the browser may stop on its own (timeout, etc.)
+                // If we still have unsent text, send it now
+                if (silenceTimer) clearTimeout(silenceTimer);
+                if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
+                const toSend = committedText.trim() || fullTranscript;
+                if (isRecording && toSend.trim()) {
+                    isRecording = false;
+                    updateMicUI('processing');
+                    sendVoiceMessage(toSend.trim());
+                    fullTranscript = '';
+                    committedText = '';
+                    finalizedCount = 0;
+                } else {
+                    isRecording = false;
+                    if (!isSpeaking) updateMicUI('ready');
+                }
+            };
+
+            // Speak welcome message
+            setTimeout(() => speak(t('welcome')), 500);
+        }
+
+        // ==================== SEND TO AI (REST API) ====================
+        async function sendVoiceMessage(text) {
+            if (!text) return;
+
+            try {
+                const res = await fetch(`${FN}/bot/voice/${encodeURIComponent(SALON_ID)}/message`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message: text,
+                        clientKey: clientKey,
+                        clientName: clientName || 'Cliente',
+                        language: currentLanguage
+                    })
+                });
+
+                const data = await res.json();
+
+                if (data.success && data.response) {
+                    // Aplicar moneda seleccionada a precios
+                    const responseText = applyCurrencyToText(data.response);
+                    setResponseText(responseText);
+
+                    // Save client name if the AI detected it
+                    if (data.clientName && data.clientName !== 'Cliente') {
+                        clientName = data.clientName;
+                        localStorage.setItem(`voice_name_${SALON_ID}`, clientName);
+                    }
+
+                    // Show alias panel if the AI mentioned the transfer alias
+                    if (data.transferAlias) {
+                        showAliasPanel(data.transferAlias);
+                    }
+
+                    // If an order was created, request push + announce it and redirect to tracking
+                    if (data.orderCreated && data.orderCreated.orderId) {
+                        // Suscribir a push notifications antes de redirigir
+                        requestPushAfterOrder().catch(() => {});
+                        // Mostrar botón de seguimiento
+                        lastTrackingOrderId = data.orderCreated.orderId;
+                        const trackBtn = document.getElementById('voiceTrackBtn');
+                        if (trackBtn) trackBtn.style.display = '';
+                        
+                        speakAndThen(responseText, () => {
+                            const trackUrl = `/voice-track/${data.orderCreated.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                            window.location.href = trackUrl;
+                        });
+                    } else {
+                        speak(responseText);
+                    }
+                } else if (data && data.code === 'subscription_inactive') {
+                    setResponseText(data.error || 'Este local no está recibiendo pedidos por el momento.');
+                    updateMicUI('ready');
+                } else {
+                    setResponseText(t('errorListening'));
+                    updateMicUI('ready');
+                }
+            } catch (err) {
+                console.error('Voice API error:', err);
+                setResponseText(t('errorListening'));
+                updateMicUI('ready');
+            }
+        }
+
+        // ==================== ALIAS TRANSFER PANEL ====================
+        function showAliasPanel(alias) {
+            currentAlias = alias;
+            const panel = document.getElementById('aliasPanel');
+            const valueEl = document.getElementById('aliasPanelValue');
+            const labelEl = document.getElementById('aliasPanelLabel');
+            const btnNormal = document.getElementById('aliasBtnNormal');
+            const btnSlow = document.getElementById('aliasBtnSlow');
+            const btnVerySlow = document.getElementById('aliasBtnVerySlow');
+
+            valueEl.textContent = alias;
+            labelEl.textContent = t('aliasLabel');
+            btnNormal.innerHTML = t('aliasRepeat');
+            btnSlow.innerHTML = t('aliasSlow');
+            btnVerySlow.innerHTML = t('aliasVerySlow');
+
+            panel.classList.add('visible');
+
+            // Scroll the alias panel into view
+            setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+        }
+
+        function hideAliasPanel() {
+            document.getElementById('aliasPanel').classList.remove('visible');
+            currentAlias = '';
+        }
+
+        function speakAlias(rate) {
+            if (!currentAlias || !synthesis) return;
+
+            // Stop any ongoing speech
+            synthesis.cancel();
+
+            // Build a clear, spellable version for slow speeds
+            let textToSpeak;
+            if (rate < 0.7) {
+                // For slow/super-slow, spell it out character by character with pauses
+                const spelled = currentAlias.split('').map(char => {
+                    if (char === '.') return ' punto ';
+                    if (char === '-') return ' guión ';
+                    if (char === '_') return ' guión bajo ';
+                    if (char === '@') return ' arroba ';
+                    if (char === ' ') return ' espacio ';
+                    return char;
+                }).join(rate < 0.5 ? ', ' : ' ');
+
+                const prefix = currentLanguage === 'en' ? 'The alias is: '
+                    : currentLanguage === 'pt' ? 'O alias é: '
+                    : 'El alias es: ';
+                textToSpeak = prefix + spelled;
+            } else {
+                // Normal speed — just say it naturally
+                const prefix = t('aliasSpelling');
+                textToSpeak = prefix + currentAlias;
+            }
+
+            const utterance = new SpeechSynthesisUtterance(textToSpeak);
+            utterance.lang = currentLanguage === 'pt' ? 'pt-BR' : currentLanguage === 'en' ? 'en-US' : 'es-AR';
+            utterance.rate = rate;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+
+            // Find a good voice
+            const voices = synthesis.getVoices();
+            const langCode = utterance.lang.split('-')[0];
+            const preferred = voices.find(v => v.lang.startsWith(langCode) && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.startsWith(langCode));
+            if (preferred) utterance.voice = preferred;
+            else if (fallback) utterance.voice = fallback;
+
+            utterance.onstart = () => {
+                isSpeaking = true;
+                updateMicUI('speaking');
+            };
+            utterance.onend = () => {
+                isSpeaking = false;
+                autoStartListening();
+            };
+            utterance.onerror = () => {
+                isSpeaking = false;
+                updateMicUI('ready');
+            };
+
+            synthesis.speak(utterance);
+        }
+
+        // ==================== RECORDING ====================
+        function toggleRecording() {
+            if (isSpeaking) {
+                // Stop bot speaking
+                synthesis.cancel();
+                isSpeaking = false;
+                updateMicUI('ready');
+                return;
+            }
+
+            if (isRecording) {
+                // Manual stop — send whatever we have immediately
+                if (silenceTimer) clearTimeout(silenceTimer);
+                recognition.stop();
+                const toSend = finalizedText || fullTranscript;
+                if (toSend.trim()) {
+                    isRecording = false;
+                    updateMicUI('processing');
+                    sendVoiceMessage(toSend.trim());
+                    fullTranscript = '';
+                    finalizedText = '';
+                } else {
+                    isRecording = false;
+                    updateMicUI('ready');
+                }
+            } else {
+                try {
+                    fullTranscript = '';
+                    recognition.start();
+                } catch (e) {
+                    console.error('Recognition start error:', e);
+                }
+            }
+        }
+
+        // ==================== TTS ====================
+        function speak(text) {
+            if (!synthesis || !text) return;
+
+            // Cancel any ongoing speech
+            synthesis.cancel();
+
+            // Reemplazar símbolos de moneda por nombre hablado
+            text = applyCurrencyForSpeech(text);
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = currentLanguage === 'pt' ? 'pt-BR' : currentLanguage === 'en' ? 'en-US' : 'es-AR';
+            utterance.rate = 0.95;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+
+            // Try to find a good voice
+            const voices = synthesis.getVoices();
+            const langCode = utterance.lang.split('-')[0];
+            const preferred = voices.find(v => v.lang.startsWith(langCode) && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.startsWith(langCode));
+            if (preferred) utterance.voice = preferred;
+            else if (fallback) utterance.voice = fallback;
+
+            utterance.onstart = () => {
+                isSpeaking = true;
+                updateMicUI('speaking');
+            };
+
+            utterance.onend = () => {
+                isSpeaking = false;
+                autoStartListening();
+            };
+
+            utterance.onerror = () => {
+                isSpeaking = false;
+                updateMicUI('ready');
+            };
+
+            synthesis.speak(utterance);
+        }
+
+        // ==================== AUTO-LISTEN ====================
+        function autoStartListening() {
+            if (!autoListenEnabled || !recognition) {
+                updateMicUI('ready');
+                return;
+            }
+            // Small delay so TTS fully finishes and mic doesn't pick up echo
+            setTimeout(() => {
+                if (isSpeaking || isRecording) return; // guard
+                try {
+                    fullTranscript = '';
+                    committedText = '';
+                    finalizedCount = 0;
+                    recognition.start();
+                    console.log('🔄 Auto-listen: microphone activated');
+                } catch (e) {
+                    console.error('Auto-listen start error:', e);
+                    updateMicUI('ready');
+                }
+            }, 600);
+        }
+
+        function toggleAutoListen() {
+            autoListenEnabled = !autoListenEnabled;
+            localStorage.setItem('voice_auto_listen', autoListenEnabled ? 'true' : 'false');
+            const toggle = document.getElementById('autoListenToggle');
+            const indicator = document.getElementById('autoListenIndicator');
+            if (autoListenEnabled) {
+                toggle.classList.add('active');
+                toggle.setAttribute('aria-checked', 'true');
+                indicator.classList.add('visible');
+            } else {
+                toggle.classList.remove('active');
+                toggle.setAttribute('aria-checked', 'false');
+                indicator.classList.remove('visible');
+            }
+            // Haptic feedback
+            if (navigator.vibrate) navigator.vibrate(30);
+        }
+
+        // Speak text and execute a callback when finished (used for redirect after order)
+        function speakAndThen(text, callback) {
+            if (!synthesis || !text) { if (callback) callback(); return; }
+
+            synthesis.cancel();
+
+            // Reemplazar símbolos de moneda por nombre hablado
+            text = applyCurrencyForSpeech(text);
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = currentLanguage === 'pt' ? 'pt-BR' : currentLanguage === 'en' ? 'en-US' : 'es-AR';
+            utterance.rate = 0.95;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+
+            const voices = synthesis.getVoices();
+            const langCode = utterance.lang.split('-')[0];
+            const preferred = voices.find(v => v.lang.startsWith(langCode) && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.startsWith(langCode));
+            if (preferred) utterance.voice = preferred;
+            else if (fallback) utterance.voice = fallback;
+
+            utterance.onstart = () => {
+                isSpeaking = true;
+                updateMicUI('speaking');
+            };
+
+            utterance.onend = () => {
+                isSpeaking = false;
+                updateMicUI('ready');
+                if (callback) setTimeout(callback, 800);
+            };
+
+            utterance.onerror = () => {
+                isSpeaking = false;
+                updateMicUI('ready');
+                if (callback) setTimeout(callback, 800);
+            };
+
+            synthesis.speak(utterance);
+        }
+
+        // ==================== UI UPDATES ====================
+        function updateMicUI(state) {
+            const micBtn = document.getElementById('micBtn');
+            const micLabel = document.getElementById('micLabel');
+            const waveform = document.getElementById('voiceWaveform');
+            const statusLabel = document.getElementById('voiceStatusLabel');
+            const statusIcon = document.getElementById('voiceStatusIcon');
+
+            micBtn.className = 'mic-btn';
+            waveform.className = 'voice-waveform';
+
+            switch (state) {
+                case 'recording':
+                    micBtn.classList.add('recording');
+                    micBtn.textContent = '⏹️';
+                    micLabel.textContent = t('tapToStop');
+                    waveform.classList.add('active');
+                    statusLabel.textContent = t('listening');
+                    statusIcon.textContent = '👂';
+                    // Haptic feedback
+                    if (navigator.vibrate) navigator.vibrate(50);
+                    break;
+
+                case 'processing':
+                    micBtn.textContent = '⏳';
+                    micLabel.textContent = t('processing');
+                    statusLabel.textContent = t('processing');
+                    statusIcon.textContent = '🧠';
+                    break;
+
+                case 'speaking':
+                    micBtn.classList.add('speaking-active');
+                    micBtn.textContent = '🔊';
+                    micLabel.textContent = t('tapToStop');
+                    waveform.classList.add('active', 'speaking');
+                    statusLabel.textContent = t('speaking');
+                    statusIcon.textContent = '🗣️';
+                    break;
+
+                default: // ready
+                    micBtn.textContent = '🎤';
+                    micLabel.textContent = t('tapToTalk');
+                    statusLabel.textContent = t('ready');
+                    statusIcon.textContent = '🤖';
+                    break;
+            }
+        }
+
+        function setResponseText(text, isInterim = false) {
+            const el = document.getElementById('voiceResponseText');
+            el.textContent = text;
+            el.className = 'voice-response-text' + (isInterim ? ' listening-text' : '');
+        }
+
+        // ==================== TEXT FALLBACK ====================
+        function sendTextFallback() {
+            const text = prompt(t('textPrompt'));
+            if (text && text.trim()) {
+                setResponseText(text.trim(), true);
+                updateMicUI('processing');
+                sendVoiceMessage(text.trim());
+            }
+        }
+
+        // ==================== VOICES INIT ====================
+        // Voices may load asynchronously
+        if (synthesis) {
+            synthesis.onvoiceschanged = () => {
+                // Voices loaded — ready for TTS
+            };
+        }
+
+        // ==================== PUSH NOTIFICATIONS ====================
+        
+        // Solicitar push después de crear pedido
+        async function requestPushAfterOrder() {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+            if (Notification.permission === 'denied') return;
+            
+            try {
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                await navigator.serviceWorker.ready;
+                
+                if (Notification.permission === 'default') {
+                    // Pedir permiso
+                    const permission = await Notification.requestPermission();
+                    if (permission !== 'granted') return;
+                }
+                
+                // Suscribir a Web Push
+                let vapidPublicKey;
+                try {
+                    const resp = await fetch(`${FN}/push/vapid-key`);
+                    const data = await resp.json();
+                    vapidPublicKey = data.publicKey;
+                } catch(e) {
+                    console.error('VAPID error:', e);
+                    return;
+                }
+                
+                let subscription = await registration.pushManager.getSubscription();
+                if (subscription) { const cur = subscription.options && subscription.options.applicationServerKey; if (cur) { const a = new Uint8Array(cur), b = urlBase64ToUint8Array(vapidPublicKey); if (a.length !== b.length || a.some((v, i) => v !== b[i])) { await subscription.unsubscribe(); subscription = null; } } }
+                if (!subscription) {
+                    subscription = await registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+                    });
+                }
+                
+                // Guardar en servidor
+                await fetch(`${FN}/push/subscribe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        tenantId: restaurantUuid,
+                        clientName: clientName || 'Cliente Voz',
+                        subscription: subscription.toJSON(),
+                        source: 'voice_bot',
+                        language: currentLanguage,
+                        timestamp: Date.now()
+                    })
+                });
+                
+                console.log('✅ Push subscription guardada para cliente de voz');
+            } catch(e) {
+                console.error('Push subscribe error:', e);
+            }
+        }
+        
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+                outputArray[i] = rawData.charCodeAt(i);
+            }
+            return outputArray;
+        }
+
+        // ==================== START ====================
+        init();
+    </script>
+</body>
+</html>

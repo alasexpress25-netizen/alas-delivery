@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Seguimiento de Pedido</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 25px 60px rgba(0,0,0,0.3);
+            max-width: 420px;
+            width: 100%;
+            overflow: hidden;
+        }
+        .header {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+            padding: 24px;
+            text-align: center;
+        }
+        .header h1 { font-size: 18px; font-weight: 700; }
+        .header .order-num { font-size: 28px; font-weight: 900; letter-spacing: 2px; margin-top: 8px; }
+        .header .restaurant-name { font-size: 13px; opacity: 0.85; margin-top: 4px; }
+        .content { padding: 24px; }
+
+        /* Status Steps */
+        .status-steps { display: flex; flex-direction: column; gap: 0; margin-bottom: 24px; }
+        .step { display: flex; align-items: flex-start; gap: 16px; position: relative; }
+        .step-indicator { display: flex; flex-direction: column; align-items: center; min-width: 36px; }
+        .step-dot {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; border: 3px solid #e2e8f0; background: white;
+            z-index: 1; transition: all 0.5s ease;
+        }
+        .step-dot.completed { background: #22c55e; border-color: #22c55e; color: white; }
+        .step-dot.active { background: #6366f1; border-color: #6366f1; color: white; animation: pulse-dot 2s infinite; }
+        .step-line { width: 3px; height: 32px; background: #e2e8f0; transition: background 0.5s ease; }
+        .step-line.completed { background: #22c55e; }
+        .step-info { padding: 6px 0 38px 0; }
+        .step-title { font-weight: 700; font-size: 14px; color: #94a3b8; transition: color 0.3s; }
+        .step-title.active { color: #6366f1; }
+        .step-title.completed { color: #22c55e; }
+        .step-subtitle { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+        /* Countdown */
+        .countdown-section { background: linear-gradient(135deg, #fef3c7, #fde68a); border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 20px; display: none; }
+        .countdown-section.visible { display: block; }
+        .countdown-label { font-size: 13px; color: #92400e; font-weight: 600; }
+        .countdown-timer { font-size: 48px; font-weight: 900; color: #92400e; font-family: 'Courier New', monospace; margin: 8px 0; }
+        .countdown-timer.urgent { color: #dc2626; animation: pulse-text 1s infinite; }
+        .countdown-bar { height: 8px; background: rgba(0,0,0,0.1); border-radius: 4px; overflow: hidden; margin-top: 12px; }
+        .countdown-progress { height: 100%; background: #f59e0b; border-radius: 4px; transition: width 1s linear; }
+        .countdown-progress.urgent { background: #dc2626; }
+
+        /* Ready State */
+        .ready-banner { background: linear-gradient(135deg, #dcfce7, #bbf7d0); border-radius: 16px; padding: 24px; text-align: center; display: none; animation: bounceIn 0.5s ease; }
+        .ready-banner.visible { display: block; }
+        .ready-emoji { font-size: 48px; margin-bottom: 8px; }
+        .ready-text { font-size: 18px; font-weight: 800; color: #166534; }
+        .ready-sub { font-size: 13px; color: #15803d; margin-top: 4px; }
+
+        /* Loading / Error */
+        .loading { text-align: center; padding: 40px; color: #94a3b8; }
+        .spinner { width: 40px; height: 40px; border: 4px solid #e2e8f0; border-top: 4px solid #6366f1; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px; }
+        .error { text-align: center; padding: 40px; color: #ef4444; }
+
+        /* Items */
+        .items-section { border-top: 1px solid #f1f5f9; padding-top: 16px; margin-top: 16px; }
+        .items-title { font-size: 13px; font-weight: 700; color: #64748b; margin-bottom: 8px; }
+        .item-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; color: #334155; }
+        .item-total { display: flex; justify-content: space-between; padding: 12px 0 0; font-size: 16px; font-weight: 800; color: #1e293b; border-top: 2px solid #e2e8f0; margin-top: 8px; }
+
+        /* Footer */
+        .footer { text-align: center; padding: 16px 24px 24px; font-size: 11px; color: #94a3b8; }
+        .refresh-btn { display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; border: none; border-radius: 8px; padding: 8px 16px; font-size: 13px; color: #64748b; cursor: pointer; margin-top: 8px; }
+        .refresh-btn:hover { background: #e2e8f0; }
+        .back-btn { display: inline-flex; align-items: center; gap: 6px; background: #6366f1; border: none; border-radius: 8px; padding: 10px 20px; font-size: 14px; font-weight: 600; color: white; cursor: pointer; margin-top: 12px; text-decoration: none; }
+        .back-btn:hover { background: #4f46e5; }
+
+        /* Audio toggle */
+        .audio-toggle-row { display: flex; justify-content: center; gap: 8px; margin: 16px 0; }
+        .audio-toggle-btn {
+            display: flex; align-items: center; gap: 6px; padding: 8px 16px;
+            border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc;
+            color: #64748b; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.3s ease;
+        }
+        .audio-toggle-btn.audio-on { background: #dcfce7; border-color: #86efac; color: #166534; }
+        .audio-toggle-btn.audio-off { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+        .speaking-indicator { display: none; justify-content: center; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: #6366f1; font-weight: 600; }
+        .speaking-indicator.visible { display: flex; }
+
+        @keyframes spin { to { transform: rotate(360deg); } }
+        @keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,0.4); } 50% { box-shadow: 0 0 0 10px rgba(99,102,241,0); } }
+        @keyframes pulse-text { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes bounceIn { 0% { transform: scale(0.5); opacity: 0; } 50% { transform: scale(1.05); } 100% { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="header">
+            <h1>🛒 Seguimiento de Pedido</h1>
+            <div class="order-num" id="orderNumber">...</div>
+            <div class="restaurant-name" id="restaurantName"></div>
+        </div>
+
+        <!-- Audio toggle -->
+        <div class="audio-toggle-row">
+            <button class="audio-toggle-btn audio-off" id="audioToggleBtn" onclick="toggleAudio()">
+                <span id="audioToggleIcon">🔇</span>
+                <span id="audioToggleLabel">Audio desactivado</span>
+            </button>
+        </div>
+        <div class="speaking-indicator" id="speakingIndicator">
+            🔊 <span>Anunciando...</span>
+        </div>
+
+        <div class="content" id="content">
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Cargando tu pedido...</p>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div>Se actualiza automáticamente cada 10 segundos</div>
+            <button class="refresh-btn" onclick="loadOrder()">🔄 Actualizar ahora</button>
+            <br>
+            <a class="back-btn" id="backToTiendaBtn" href="#" style="display:none;">🛒 Volver a la tienda</a>
+        </div>
+    </div>
+
+    <script>
+        // ==================== URL PARAMS ====================
+        const pathParts = window.location.pathname.split('/');
+        const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1';
+        const orderId = new URLSearchParams(window.location.search).get('id') || pathParts[pathParts.length - 1];
+        const urlParams = new URLSearchParams(window.location.search);
+        const restaurantId = urlParams.get('restaurant') || '';
+        const slug = urlParams.get('slug') || '';
+
+        // Back to tienda link
+        if (slug) {
+            const backBtn = document.getElementById('backToTiendaBtn');
+            if (backBtn) { backBtn.href = `/tienda/${slug}`; backBtn.style.display = 'inline-flex'; }
+        }
+
+        // ==================== AUDIO / TTS ====================
+        const synthesis = window.speechSynthesis;
+        let audioEnabled = false;
+        let lastAnnouncedStatus = null;
+        let isSpeaking = false;
+
+        // Restore audio preference
+        const savedAudio = localStorage.getItem('ecommerce_track_audio');
+        if (savedAudio === '1') audioEnabled = true;
+
+        function speak(text) {
+            if (!synthesis || !text || !audioEnabled) return;
+            const indicator = document.getElementById('speakingIndicator');
+            if (indicator) indicator.classList.add('visible');
+            synthesis.cancel();
+            text = applyCurrencyForSpeech(text);
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'es-AR';
+            utterance.rate = 0.9;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+            const voices = synthesis.getVoices();
+            const preferred = voices.find(v => v.lang.startsWith('es') && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.startsWith('es'));
+            if (preferred) utterance.voice = preferred;
+            else if (fallback) utterance.voice = fallback;
+            utterance.onstart = () => { isSpeaking = true; };
+            utterance.onend = () => { isSpeaking = false; if (indicator) indicator.classList.remove('visible'); };
+            utterance.onerror = () => { isSpeaking = false; if (indicator) indicator.classList.remove('visible'); };
+            synthesis.speak(utterance);
+        }
+
+        function toggleAudio() {
+            audioEnabled = !audioEnabled;
+            localStorage.setItem('ecommerce_track_audio', audioEnabled ? '1' : '0');
+            updateAudioButton();
+            if (!audioEnabled) synthesis.cancel();
+            else speak('Audio activado');
+        }
+
+        function updateAudioButton() {
+            const btn = document.getElementById('audioToggleBtn');
+            const icon = document.getElementById('audioToggleIcon');
+            const label = document.getElementById('audioToggleLabel');
+            if (!btn) return;
+            if (audioEnabled) {
+                btn.classList.add('audio-on'); btn.classList.remove('audio-off');
+                icon.textContent = '🔊'; label.textContent = 'Audio activado';
+            } else {
+                btn.classList.remove('audio-on'); btn.classList.add('audio-off');
+                icon.textContent = '🔇'; label.textContent = 'Audio desactivado';
+            }
+        }
+        updateAudioButton();
+
+        // ==================== CURRENCY ====================
+        const CURRENCIES = [
+            { code: 'ARS', symbol: '$', spoken: 'pesos' }, { code: 'USD', symbol: 'US$', spoken: 'dólares' },
+            { code: 'BRL', symbol: 'R$', spoken: 'reales' }, { code: 'EUR', symbol: '€', spoken: 'euros' },
+            { code: 'MXN', symbol: 'MX$', spoken: 'pesos mexicanos' }, { code: 'COP', symbol: 'COL$', spoken: 'pesos colombianos' },
+            { code: 'CLP', symbol: 'CL$', spoken: 'pesos chilenos' }, { code: 'PEN', symbol: 'S/', spoken: 'soles' },
+            { code: 'UYU', symbol: '$U', spoken: 'pesos uruguayos' }, { code: 'VES', symbol: 'Bs', spoken: 'bolívares' },
+            { code: 'PYG', symbol: '₲', spoken: 'guaraníes' }, { code: 'GBP', symbol: '£', spoken: 'libras' },
+        ];
+        const selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
+        const selectedCurrency = CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0];
+        const selectedCurrencySymbol = selectedCurrency.symbol;
+        const selectedCurrencySpoken = selectedCurrency.spoken;
+
+        function applyCurrencyForSpeech(text) {
+            if (!text) return text;
+            return text
+                .replace(/US\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/R\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$U\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/Bs\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/S\/\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/₲\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/£\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/€\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken);
+        }
+
+        function fmtPrice(n) {
+            return selectedCurrencySymbol + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        // ==================== STATUS FLOW ====================
+        const STATUS_FLOW = [
+            { key: 'pending', emoji: '⏳', label: 'Pendiente', sub: 'Esperando confirmación' },
+            { key: 'confirmed', emoji: '✅', label: 'Confirmado', sub: 'Pedido aceptado' },
+            { key: 'preparing', emoji: '🔥', label: 'En cocina', sub: 'Preparando tu pedido' },
+            { key: 'ready_for_packing', emoji: '📦', label: 'Embalando', sub: 'Listo para empaquetar' },
+            { key: 'out_for_delivery', emoji: '🛵', label: 'En camino', sub: 'Tu pedido está en camino' },
+            { key: 'delivered', emoji: '🎉', label: 'Entregado', sub: '¡Que lo disfrutes!' },
+        ];
+
+        const TAKEAWAY_FLOW = [
+            { key: 'pending', emoji: '⏳', label: 'Pendiente', sub: 'Esperando confirmación' },
+            { key: 'confirmed', emoji: '✅', label: 'Confirmado', sub: 'Pedido aceptado' },
+            { key: 'preparing', emoji: '🔥', label: 'En cocina', sub: 'Preparando tu pedido' },
+            { key: 'ready_for_pickup', emoji: '🎉', label: 'Listo para retirar', sub: '¡Pasá a buscar tu pedido!' },
+            { key: 'delivered', emoji: '✅', label: 'Retirado', sub: '¡Gracias!' },
+        ];
+
+        let currentOrder = null;
+        let countdownInterval = null;
+        let pollInterval = null;
+
+        // ==================== LOAD ORDER ====================
+        async function loadOrder() {
+            if (!orderId) { showError('No se encontró el ID del pedido'); return; }
+
+            try {
+                const resp = await fetch(`${FN}/tienda/track/${orderId}`);
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    throw new Error(err.error || 'Pedido no encontrado');
+                }
+
+                const data = await resp.json();
+                currentOrder = data.order;
+
+                // Verify this order belongs to the expected restaurant
+                if (restaurantId && currentOrder.restaurant_id !== restaurantId) {
+                    showError('Este pedido no corresponde a este restaurante');
+                    return;
+                }
+
+                document.getElementById('orderNumber').textContent = '#' + orderId.slice(0, 8).toUpperCase();
+
+                // Show restaurant name if available
+                if (currentOrder.restaurant_name) {
+                    document.getElementById('restaurantName').textContent = currentOrder.restaurant_name;
+                }
+
+                renderOrder(currentOrder);
+
+                // Announce status changes via TTS
+                if (currentOrder.status && currentOrder.status !== lastAnnouncedStatus) {
+                    lastAnnouncedStatus = currentOrder.status;
+                    const isTakeaway = currentOrder.order_mode?.includes('takeaway');
+                    const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
+                    const step = flow.find(s => s.key === currentOrder.status);
+                    if (step) speak(`${step.label}. ${step.sub}`);
+                }
+            } catch (err) {
+                showError(err.message);
+            }
+        }
+
+        // ==================== RENDER ====================
+        function renderOrder(order) {
+            const content = document.getElementById('content');
+            const isTakeaway = order.order_mode?.includes('takeaway');
+            const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
+            const currentIdx = flow.findIndex(s => s.key === order.status);
+
+            let html = '<div class="status-steps">';
+            flow.forEach((step, idx) => {
+                const isCompleted = idx < currentIdx;
+                const isActive = idx === currentIdx;
+                const isLast = idx === flow.length - 1;
+                html += `
+                    <div class="step">
+                        <div class="step-indicator">
+                            <div class="step-dot ${isCompleted ? 'completed' : ''} ${isActive ? 'active' : ''}">
+                                ${isCompleted ? '✓' : step.emoji}
+                            </div>
+                            ${!isLast ? `<div class="step-line ${isCompleted ? 'completed' : ''}"></div>` : ''}
+                        </div>
+                        <div class="step-info">
+                            <div class="step-title ${isCompleted ? 'completed' : ''} ${isActive ? 'active' : ''}">${step.label}</div>
+                            ${isActive ? `<div class="step-subtitle">${step.sub}</div>` : ''}
+                        </div>
+                    </div>`;
+            });
+            html += '</div>';
+
+            // Countdown
+            if (order.status === 'preparing' && order.estimated_ready_at) {
+                html += `
+                    <div class="countdown-section visible" id="countdownSection">
+                        <div class="countdown-label">⏱️ Tiempo estimado restante</div>
+                        <div class="countdown-timer" id="countdownTimer">--:--</div>
+                        <div class="countdown-bar"><div class="countdown-progress" id="countdownProgress" style="width:100%"></div></div>
+                    </div>`;
+            }
+
+            // Ready / delivery banners
+            if (order.status === 'ready_for_packing' || order.status === 'ready_for_pickup') {
+                html += `<div class="ready-banner visible">
+                    <div class="ready-emoji">🎉</div>
+                    <div class="ready-text">${order.status === 'ready_for_pickup' ? '¡Tu pedido está listo!' : '¡Tu pedido se está empacando!'}</div>
+                    <div class="ready-sub">${order.status === 'ready_for_pickup' ? 'Acercate al mostrador a retirarlo' : 'En breve saldrá en camino'}</div>
+                </div>`;
+            }
+            if (order.status === 'out_for_delivery') {
+                html += `<div class="ready-banner visible" style="background:linear-gradient(135deg,#ede9fe,#ddd6fe);">
+                    <div class="ready-emoji">🛵</div><div class="ready-text">¡En camino!</div>
+                    <div class="ready-sub">Tu pedido está siendo entregado</div>
+                </div>`;
+            }
+            if (order.status === 'delivered') {
+                html += `<div class="ready-banner visible" style="background:linear-gradient(135deg,#dcfce7,#bbf7d0);">
+                    <div class="ready-emoji">✅</div><div class="ready-text">¡Entregado!</div>
+                    <div class="ready-sub">¡Gracias por tu compra! Que lo disfrutes 🍽️</div>
+                </div>`;
+            }
+
+            // Items
+            if (order.items && order.items.length > 0) {
+                html += '<div class="items-section"><div class="items-title">🛒 Tu pedido</div>';
+                order.items.forEach(item => {
+                    html += `<div class="item-row"><span>${item.qty}x ${item.name}</span><span>${fmtPrice(item.qty * item.price)}</span></div>`;
+                });
+                html += `<div class="item-total"><span>Total</span><span>${fmtPrice(order.total_amount || 0)}</span></div></div>`;
+            }
+
+            content.innerHTML = html;
+
+            if (order.status === 'preparing' && order.estimated_ready_at) {
+                startCountdown(order.estimated_ready_at, order.preparing_started_at);
+            }
+        }
+
+        // ==================== COUNTDOWN ====================
+        function startCountdown(estimatedReadyAt, preparingStartedAt) {
+            if (countdownInterval) clearInterval(countdownInterval);
+            const endTime = new Date(estimatedReadyAt).getTime();
+            const startTime = preparingStartedAt ? new Date(preparingStartedAt).getTime() : Date.now();
+            const totalDuration = endTime - startTime;
+
+            const update = () => {
+                const now = Date.now();
+                const remaining = Math.max(0, endTime - now);
+                const mins = Math.floor(remaining / 60000);
+                const secs = Math.floor((remaining % 60000) / 1000);
+                const pct = totalDuration > 0 ? Math.max(0, (remaining / totalDuration) * 100) : 0;
+                const isUrgent = remaining < 120000;
+
+                const timer = document.getElementById('countdownTimer');
+                const progress = document.getElementById('countdownProgress');
+                if (timer) {
+                    timer.textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+                    timer.className = 'countdown-timer' + (isUrgent ? ' urgent' : '');
+                }
+                if (progress) {
+                    progress.style.width = pct + '%';
+                    progress.className = 'countdown-progress' + (isUrgent ? ' urgent' : '');
+                }
+                if (remaining <= 0) { clearInterval(countdownInterval); setTimeout(loadOrder, 3000); }
+            };
+            countdownInterval = setInterval(update, 1000);
+            update();
+        }
+
+        function showError(msg) {
+            document.getElementById('content').innerHTML = `
+                <div class="error">
+                    <div style="font-size:48px;margin-bottom:12px;">😕</div>
+                    <p>${msg}</p>
+                    <button class="refresh-btn" onclick="loadOrder()" style="margin-top:16px;">🔄 Reintentar</button>
+                </div>`;
+        }
+
+        // ==================== INIT ====================
+        loadOrder();
+        pollInterval = setInterval(loadOrder, 10000);
+
+        // ==================== PUSH NOTIFICATIONS ====================
+        async function initPush() {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+            if (!currentOrder || !currentOrder.restaurant_id) return;
+            if (Notification.permission === 'denied') return;
+            try {
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                await navigator.serviceWorker.ready;
+                if (Notification.permission === 'default') {
+                    const permission = await Notification.requestPermission();
+                    if (permission !== 'granted') return;
+                }
+                const salonId = currentOrder.restaurant_id;
+                let vapidPublicKey;
+                try {
+                    const resp = await fetch(`${FN}/push/vapid-key`);
+                    const data = await resp.json();
+                    vapidPublicKey = data.publicKey;
+                } catch(e) {
+                    throw e;
+                }
+                let subscription = await registration.pushManager.getSubscription();
+                if (subscription) { const cur = subscription.options && subscription.options.applicationServerKey; if (cur) { const a = new Uint8Array(cur), b = urlBase64ToUint8Array(vapidPublicKey); if (a.length !== b.length || a.some((v, i) => v !== b[i])) { await subscription.unsubscribe(); subscription = null; } } }
+                if (!subscription) {
+                    subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(vapidPublicKey) });
+                }
+                await fetch(`${FN}/push/subscribe`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tenantId: salonId, clientName: currentOrder.customer_name || 'Cliente', subscription: subscription.toJSON(), source: 'ecommerce_track', orderId: orderId, language: 'es', timestamp: Date.now() })
+                });
+            } catch(e) { console.error('Push error:', e); }
+        }
+
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+            return outputArray;
+        }
+
+        setTimeout(() => { if (currentOrder) initPush(); }, 3000);
+    </script>
+</body>
+</html>

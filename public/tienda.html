@@ -1,0 +1,1510 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="description" content="Pedí online - Delivery y Takeaway">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Pedí Online">
+  <meta property="og:description" content="Mirá nuestro menú y hacé tu pedido online">
+  <title>Tienda Online</title>
+  <style>
+    /* ── Reset & Base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --primary: #6366f1;
+      --primary-dark: #4f46e5;
+      --primary-light: #818cf8;
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --text-secondary: #64748b;
+      --text-muted: #94a3b8;
+      --border: #e2e8f0;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --radius: 16px;
+      --radius-sm: 10px;
+      --shadow: 0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
+      --shadow-lg: 0 4px 20px rgba(0,0,0,.1);
+      --max-w: 480px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    html { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100dvh; -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; cursor: pointer; border: none; background: none; }
+    input, textarea, select { font-family: inherit; font-size: 16px; }
+    img { display: block; max-width: 100%; }
+    a { color: inherit; text-decoration: none; }
+
+    /* ── Layout ── */
+    .app { max-width: var(--max-w); margin: 0 auto; position: relative; min-height: 100dvh; }
+
+    /* ── Header ── */
+    .header {
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: white; padding: 20px 16px 32px; position: relative;
+    }
+    .header-top { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
+    .header-logo {
+      width: 46px; height: 46px; border-radius: 12px; background: rgba(255,255,255,.2);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+      overflow: hidden; flex-shrink: 0;
+    }
+    .header-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .header h1 { font-size: 20px; font-weight: 700; line-height: 1.2; }
+    .header-info { font-size: 13px; opacity: .85; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .badge-open { background: var(--success); color: white; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+    .badge-closed { background: var(--danger); color: white; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+
+    /* ── Mode Selector ── */
+    .mode-selector {
+      display: flex; gap: 8px; margin: -18px 16px 12px; position: relative; z-index: 2;
+    }
+    .mode-btn {
+      flex: 1; padding: 12px; border-radius: var(--radius-sm); font-weight: 600; font-size: 14px;
+      background: var(--surface); color: var(--text-secondary); box-shadow: var(--shadow);
+      transition: all .2s; display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .mode-btn.active { background: var(--primary); color: white; box-shadow: 0 4px 14px rgba(99,102,241,.35); }
+
+    /* ── Search ── */
+    .search-wrap { padding: 0 16px 12px; }
+    .search-input {
+      width: 100%; padding: 11px 14px 11px 40px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface); font-size: 15px; outline: none; transition: border .2s;
+    }
+    .search-input:focus { border-color: var(--primary); }
+    .search-wrap { position: relative; }
+    .search-icon { position: absolute; left: 28px; top: 50%; transform: translateY(-50%); color: var(--text-muted); pointer-events: none; }
+
+    /* ── Categories Nav ── */
+    .cat-nav-wrapper {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--bg); border-bottom: 1px solid var(--border);
+    }
+    .cat-nav-inner {
+      position: relative; display: flex; align-items: center;
+    }
+    .cat-nav {
+      padding: 8px 16px; display: flex; flex-wrap: nowrap; gap: 8px;
+      overflow-x: auto; -webkit-overflow-scrolling: touch;
+      scrollbar-width: none; /* Firefox */
+      scroll-behavior: smooth; flex: 1;
+    }
+    .cat-nav::-webkit-scrollbar { display: none; } /* Chrome/Safari */
+    .cat-chip {
+      flex-shrink: 0; padding: 7px 14px; border-radius: 20px; font-size: 13px; font-weight: 500;
+      background: var(--surface); color: var(--text-secondary); border: 1.5px solid var(--border);
+      transition: all .2s; white-space: nowrap; cursor: pointer;
+    }
+    .cat-chip.active { background: var(--primary); color: white; border-color: var(--primary); }
+
+    /* Desktop scroll arrows */
+    .cat-arrow {
+      display: none; position: absolute; top: 50%; transform: translateY(-50%);
+      width: 32px; height: 32px; border-radius: 50%; border: 1.5px solid var(--border);
+      background: var(--surface); color: var(--text); font-size: 16px; font-weight: 700;
+      cursor: pointer; z-index: 2; align-items: center; justify-content: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,.1); transition: all .15s;
+    }
+    .cat-arrow:hover { background: var(--primary); color: white; border-color: var(--primary); }
+    .cat-arrow-left { left: 4px; }
+    .cat-arrow-right { right: 4px; }
+    @media (min-width: 768px) {
+      .cat-nav-inner:hover .cat-arrow { display: flex; }
+      .cat-nav { padding: 8px 40px; }
+    }
+
+    /* ── Product Grid ── */
+    .products { padding: 0 16px 120px; }
+    .cat-title { font-size: 16px; font-weight: 700; color: var(--text); margin: 16px 0 10px; padding-left: 2px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .card {
+      background: var(--surface); border-radius: var(--radius); overflow: hidden;
+      box-shadow: var(--shadow); transition: transform .15s;
+    }
+    .card:active { transform: scale(.97); }
+    .card-img {
+      width: 100%; aspect-ratio: 4/3; background: #f1f5f9; position: relative;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .card-img img { width: 100%; height: 100%; object-fit: cover; }
+    .card-img .no-img { font-size: 36px; color: var(--text-muted); }
+    .card-body { padding: 10px; }
+    .card-name { font-size: 13px; font-weight: 600; line-height: 1.3; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+    .card-bottom { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
+    .card-price { font-size: 16px; font-weight: 700; color: var(--primary); }
+    .card-add {
+      width: 32px; height: 32px; border-radius: 50%; background: var(--primary); color: white;
+      display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700;
+      transition: background .15s; flex-shrink: 0;
+    }
+    .card-add:hover { background: var(--primary-dark); }
+
+    /* Qty badge on card */
+    .card-qty-badge {
+      position: absolute; top: 8px; right: 8px; background: var(--primary); color: white;
+      width: 24px; height: 24px; border-radius: 50%; font-size: 12px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center; z-index: 2;
+    }
+
+    /* ── Cart Floating Button ── */
+    .cart-float {
+      position: fixed; bottom: calc(16px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+      width: calc(var(--max-w) - 32px); max-width: calc(100vw - 32px);
+      background: var(--primary); color: white; border-radius: 16px; padding: 14px 20px;
+      display: flex; align-items: center; justify-content: space-between;
+      box-shadow: 0 6px 24px rgba(99,102,241,.4); z-index: 100;
+      transition: transform .3s, opacity .3s; font-weight: 600;
+    }
+    .cart-float.hidden { transform: translateX(-50%) translateY(80px); opacity: 0; pointer-events: none; }
+    .cart-float-left { display: flex; align-items: center; gap: 8px; }
+    .cart-float-count { background: white; color: var(--primary); width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; }
+
+    /* ── Views / Screens ── */
+    .screen { display: none; }
+    .screen.active { display: block; }
+
+    /* ── Cart Screen ── */
+    .cart-screen { padding: 0 16px 120px; }
+    .cart-header { display: flex; align-items: center; gap: 10px; padding: 16px 0 12px; }
+    .cart-header h2 { font-size: 20px; font-weight: 700; flex: 1; }
+    .back-btn { width: 36px; height: 36px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; }
+
+    .cart-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--surface); border-radius: var(--radius-sm); margin-bottom: 8px; box-shadow: var(--shadow); }
+    .cart-item-img { width: 56px; height: 56px; border-radius: 10px; overflow: hidden; background: #f1f5f9; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+    .cart-item-img img { width: 100%; height: 100%; object-fit: cover; }
+    .cart-item-info { flex: 1; min-width: 0; }
+    .cart-item-name { font-size: 14px; font-weight: 600; }
+    .cart-item-price { font-size: 13px; color: var(--text-muted); }
+    .cart-item-controls { display: flex; align-items: center; gap: 10px; }
+    .qty-btn { width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: var(--text); background: var(--surface); }
+    .qty-btn.danger { border-color: var(--danger); color: var(--danger); }
+    .qty-num { font-size: 15px; font-weight: 700; min-width: 20px; text-align: center; }
+    .cart-item-total { font-size: 15px; font-weight: 700; color: var(--primary); white-space: nowrap; margin-left: 8px; }
+
+    .cart-summary { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-top: 12px; box-shadow: var(--shadow); }
+    .cart-summary-row { display: flex; justify-content: space-between; font-size: 14px; padding: 4px 0; }
+    .cart-summary-total { font-size: 18px; font-weight: 700; border-top: 1.5px solid var(--border); padding-top: 10px; margin-top: 8px; }
+
+    .btn-primary {
+      width: 100%; padding: 14px; border-radius: var(--radius-sm); background: var(--primary); color: white;
+      font-size: 16px; font-weight: 600; margin-top: 16px; transition: background .15s;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-primary:disabled { opacity: .5; pointer-events: none; }
+    .btn-outline {
+      width: 100%; padding: 12px; border-radius: var(--radius-sm); background: transparent; color: var(--danger);
+      font-size: 14px; font-weight: 500; margin-top: 8px; border: 1.5px solid var(--border);
+    }
+
+    /* ── Checkout Screen ── */
+    .checkout-screen { padding: 0 16px 40px; }
+    .form-group { margin-bottom: 14px; }
+    .form-label { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; display: block; }
+    .form-input {
+      width: 100%; padding: 11px 14px; border: 1.5px solid var(--border); border-radius: var(--radius-sm);
+      background: var(--surface); font-size: 15px; outline: none; transition: border .2s;
+    }
+    .form-input:focus { border-color: var(--primary); }
+    .form-input.error { border-color: var(--danger); }
+    .form-error { font-size: 12px; color: var(--danger); margin-top: 3px; }
+
+    .payment-options { display: flex; gap: 8px; }
+    .payment-opt {
+      flex: 1; padding: 12px 8px; border-radius: var(--radius-sm); border: 1.5px solid var(--border);
+      background: var(--surface); text-align: center; font-size: 13px; font-weight: 600; transition: all .2s;
+    }
+    .payment-opt.active { border-color: var(--primary); background: rgba(99,102,241,.06); color: var(--primary); }
+    .payment-opt-icon { font-size: 22px; margin-bottom: 4px; }
+
+    /* ── Confirmation Screen ── */
+    .confirm-screen { padding: 40px 16px; text-align: center; }
+    .confirm-icon { font-size: 54px; margin-bottom: 12px; }
+    .confirm-title { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+    .confirm-mode-badge { display: inline-block; padding: 4px 14px; border-radius: 20px; font-size: 13px; font-weight: 600; margin-bottom: 8px; background: rgba(99,102,241,.1); color: var(--primary); }
+    .confirm-subtitle { font-size: 14px; color: var(--text-secondary); margin-bottom: 16px; line-height: 1.5; }
+    .confirm-time { font-size: 16px; font-weight: 600; color: var(--primary); margin-bottom: 16px; padding: 10px 16px; background: var(--surface); border-radius: var(--radius); display: inline-block; }
+    .confirm-order-num { background: var(--surface); padding: 20px; border-radius: var(--radius); box-shadow: var(--shadow); margin-bottom: 16px; }
+    .confirm-order-num label { font-size: 12px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; }
+    .confirm-order-num .num { font-size: 36px; font-weight: 800; color: var(--primary); letter-spacing: 3px; }
+
+    /* Ticket items list */
+    .ticket-items { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; margin-bottom: 16px; text-align: left; }
+    .ticket-item { display: flex; justify-content: space-between; padding: 6px 0; font-size: 14px; border-bottom: 1px dashed var(--border); }
+    .ticket-item:last-of-type { border-bottom: none; }
+    .ticket-total { display: flex; justify-content: space-between; padding-top: 10px; margin-top: 6px; border-top: 2px solid var(--text-primary); font-weight: 700; font-size: 16px; }
+
+    /* Actions */
+    .confirm-actions { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+    .btn-close-ticket { background: none; border: 2px solid var(--border); color: var(--text-secondary); padding: 14px; border-radius: var(--radius); font-size: 15px; font-weight: 600; cursor: pointer; transition: all .2s; }
+    .btn-close-ticket:hover { border-color: var(--danger, #ef4444); color: var(--danger, #ef4444); }
+
+    .status-timeline { text-align: left; background: var(--surface); padding: 20px; border-radius: var(--radius); box-shadow: var(--shadow); margin-top: 16px; }
+    .status-step { display: flex; gap: 12px; padding: 8px 0; position: relative; }
+    .status-dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border); background: white; margin-top: 3px; flex-shrink: 0; z-index: 1; }
+    .status-dot.active { background: var(--primary); border-color: var(--primary); }
+    .status-dot.done { background: var(--success); border-color: var(--success); }
+    .status-line { position: absolute; left: 5px; top: 20px; width: 2px; height: calc(100% - 8px); background: var(--border); }
+    .status-step:last-child .status-line { display: none; }
+    .status-text { font-size: 14px; font-weight: 500; }
+    .status-text.active { color: var(--primary); font-weight: 600; }
+
+    /* ── Loading ── */
+    .loading-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 60vh; }
+    .spinner { width: 40px; height: 40px; border: 3px solid var(--border); border-top-color: var(--primary); border-radius: 50%; animation: spin .6s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { margin-top: 16px; font-size: 14px; color: var(--text-muted); }
+
+    /* ── Error Screen ── */
+    .error-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 60vh; text-align: center; padding: 24px; }
+    .error-icon { font-size: 48px; margin-bottom: 12px; }
+    .error-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .error-text { font-size: 14px; color: var(--text-secondary); }
+
+    /* ── Empty State ── */
+    .empty { text-align: center; padding: 40px 20px; color: var(--text-muted); }
+    .empty-icon { font-size: 48px; margin-bottom: 12px; }
+
+    /* ── Animations ── */
+    .fade-in { animation: fadeIn .3s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    @keyframes slideUp { from { opacity: 0; transform: translateX(-50%) translateY(20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+    @keyframes slideDown { from { opacity: 0; transform: translateX(-50%) translateY(-20px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
+    .bounce { animation: bounce .3s; }
+    @keyframes bounce { 0%,100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+
+    /* ── Inactivity Timer (Tarea 6) ── */
+    .inactivity-timer-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(135deg, #1e3a5f 0%, #0d1b2a 100%);
+      color: white;
+      padding: 10px 16px 6px;
+      z-index: 1000;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+      display: none;
+    }
+    .timer-content {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      font-size: 14px;
+    }
+    .timer-icon { font-size: 18px; }
+    .timer-text strong {
+      font-size: 18px;
+      color: #fbbf24;
+      font-family: 'Courier New', monospace;
+    }
+    .add-time-btn {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      color: white;
+      border: none;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+    .add-time-btn:hover { transform: scale(1.05); }
+    .add-time-btn:active { transform: scale(0.95); }
+    .timer-progress-bar {
+      background: rgba(255,255,255,0.2);
+      border-radius: 4px;
+      height: 4px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .timer-progress {
+      background: linear-gradient(90deg, #22c55e, #fbbf24, #ef4444);
+      height: 100%;
+      border-radius: 4px;
+      transition: width 1s linear;
+    }
+    .timer-urgent .timer-text strong {
+      animation: urgentBlink 0.5s infinite;
+      color: #ef4444;
+    }
+    @keyframes urgentBlink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+    /* Offset the header when timer bar is visible */
+    .has-timer .header { margin-top: 56px; }
+
+    /* ── Back to chat button (Tarea 2) ── */
+    .back-to-chat-btn {
+      position: fixed;
+      bottom: 80px;
+      right: 16px;
+      background: linear-gradient(135deg, #6366f1, #4f46e5);
+      color: white;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 30px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      z-index: 999;
+      box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+      transition: transform 0.2s;
+      display: none;
+    }
+    .back-to-chat-btn:hover { transform: scale(1.05); }
+
+    /* ── Audio Toggle (tienda) ── */
+    .tienda-audio-btn {
+      position: fixed;
+      bottom: 16px;
+      left: 16px;
+      width: 48px; height: 48px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      background: var(--surface);
+      color: var(--text-secondary);
+      font-size: 22px;
+      cursor: pointer;
+      z-index: 999;
+      box-shadow: var(--shadow-lg);
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.3s ease;
+    }
+    .tienda-audio-btn.audio-on {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: white;
+      box-shadow: 0 4px 14px rgba(99,102,241,.4);
+    }
+
+    /* Scroll padding for fixed elements */
+    @media (max-width: 480px) {
+      :root { --max-w: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Inactivity Timer Bar (Tarea 6) -->
+  <div id="inactivityTimer" class="inactivity-timer-bar">
+    <div class="timer-content">
+      <span class="timer-icon">⏱️</span>
+      <span class="timer-text">Tiene <strong id="timerDisplay">15:00</strong> para crear su pedido</span>
+      <button id="addTimeBtn" class="add-time-btn" onclick="addMoreTime()">+ Tiempo</button>
+    </div>
+    <div class="timer-progress-bar">
+      <div id="timerProgress" class="timer-progress" style="width:100%"></div>
+    </div>
+  </div>
+
+  <!-- Back to Chat Button (Tarea 2) -->
+  <button id="backToChatBtn" class="back-to-chat-btn" onclick="window.close()">↩ Volver al chat</button>
+
+  <!-- Audio Toggle Button -->
+  <button id="tiendaAudioBtn" class="tienda-audio-btn" onclick="toggleTiendaAudio()" title="Audio">
+    <span id="tiendaAudioIcon">🔇</span>
+  </button>
+
+  <div class="app" id="app">
+    <!-- Loading -->
+    <div class="loading-screen" id="loading-screen">
+      <div class="spinner"></div>
+      <p class="loading-text">Cargando menú...</p>
+    </div>
+  </div>
+
+  <script>
+    // ─── State ───
+    const state = {
+      restaurant: null,
+      categories: {},
+      cart: [], // { id, name, price, qty, image_url, description }
+      mode: 'delivery', // 'delivery' | 'takeaway'
+      searchQuery: '',
+      activeCategory: null,
+      currentScreen: 'catalog', // 'catalog' | 'cart' | 'checkout' | 'confirmation'
+      orderId: null,
+      orderNumber: null,
+      isOpen: true,
+    };
+
+    // ─── Audio TTS ───
+    let tiendaAudioEnabled = false;
+
+    // Restore audio preference
+    (function restoreTiendaAudio() {
+      if (localStorage.getItem('tienda_audio') === '1') {
+        tiendaAudioEnabled = true;
+        const btn = document.getElementById('tiendaAudioBtn');
+        const icon = document.getElementById('tiendaAudioIcon');
+        if (btn) btn.classList.add('audio-on');
+        if (icon) icon.textContent = '\uD83D\uDD0A';
+      }
+    })();
+
+    function toggleTiendaAudio() {
+      tiendaAudioEnabled = !tiendaAudioEnabled;
+      localStorage.setItem('tienda_audio', tiendaAudioEnabled ? '1' : '0');
+      const btn = document.getElementById('tiendaAudioBtn');
+      const icon = document.getElementById('tiendaAudioIcon');
+      if (tiendaAudioEnabled) {
+        btn.classList.add('audio-on');
+        icon.textContent = '\uD83D\uDD0A';
+        speakTienda('Audio activado');
+      } else {
+        btn.classList.remove('audio-on');
+        icon.textContent = '\uD83D\uDD07';
+        window.speechSynthesis && window.speechSynthesis.cancel();
+      }
+    }
+
+    function speakTienda(text) {
+      if (!tiendaAudioEnabled || !window.speechSynthesis) return;
+      window.speechSynthesis.cancel();
+      let clean = text.replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]/gu, '')
+        .replace(/[\*_~\`#]/g, '').replace(/━+/g, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      clean = applyCurrencyForSpeech(clean);
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'es-AR';
+      u.rate = 0.85;
+      u.pitch = 0.95;
+      u.volume = 1;
+      // Seleccionar voz clara
+      const voices = window.speechSynthesis.getVoices();
+      const googleV = voices.find(v => v.lang.startsWith('es') && v.name.includes('Google'));
+      const maleV = voices.find(v => v.lang.startsWith('es') && /male|masculin|hombre|Jorge|Andrés|Diego/i.test(v.name));
+      const anyV = voices.find(v => v.lang.startsWith('es'));
+      if (googleV) u.voice = googleV;
+      else if (maleV) u.voice = maleV;
+      else if (anyV) u.voice = anyV;
+      window.speechSynthesis.speak(u);
+    }
+
+    // Get slug from URL path
+    const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1';
+    const urlParams = new URLSearchParams(window.location.search);
+    const pathParts = window.location.pathname.split('/');
+    const SLUG = urlParams.get('slug') || pathParts[pathParts.length - 1] || pathParts[pathParts.length - 2];
+
+    // Read ?mode= from URL (sent by bot)
+    const urlMode = urlParams.get('mode');
+    const fromBot = !!urlMode; // si tiene ?mode= viene del bot
+    const isContinuing = urlParams.get('continuing') === 'true';
+    const botKey = urlParams.get('botKey'); // clientKey del bot para consultar carrito en BD
+    if (urlMode === 'takeaway' || urlMode === 'delivery') {
+      state.mode = urlMode;
+    }
+
+    // ─── Init ───
+    // ==================== MONEDA / CURRENCY ====================
+    const CURRENCIES = [
+        { code: 'ARS', symbol: '$', label: '🇦🇷 $ ARS', spoken: 'pesos' },
+        { code: 'USD', symbol: 'US$', label: '🇺🇸 US$ USD', spoken: 'dólares' },
+        { code: 'BRL', symbol: 'R$', label: '🇧🇷 R$ BRL', spoken: 'reales' },
+        { code: 'EUR', symbol: '€', label: '🇪🇺 € EUR', spoken: 'euros' },
+        { code: 'MXN', symbol: 'MX$', label: '🇲🇽 MX$ MXN', spoken: 'pesos mexicanos' },
+        { code: 'COP', symbol: 'COL$', label: '🇨🇴 COL$ COP', spoken: 'pesos colombianos' },
+        { code: 'CLP', symbol: 'CL$', label: '🇨🇱 CL$ CLP', spoken: 'pesos chilenos' },
+        { code: 'PEN', symbol: 'S/', label: '🇵🇪 S/ PEN', spoken: 'soles' },
+        { code: 'UYU', symbol: '$U', label: '🇺🇾 $U UYU', spoken: 'pesos uruguayos' },
+        { code: 'VES', symbol: 'Bs', label: '🇻🇪 Bs VES', spoken: 'bolívares' },
+        { code: 'PYG', symbol: '₲', label: '🇵🇾 ₲ PYG', spoken: 'guaraníes' },
+        { code: 'GBP', symbol: '£', label: '🇬🇧 £ GBP', spoken: 'libras' },
+    ];
+    let selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
+    let selectedCurrencySymbol = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).symbol;
+    let selectedCurrencySpoken = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).spoken;
+
+    function changeTiendaCurrency(code) {
+        const currency = CURRENCIES.find(c => c.code === code);
+        if (currency) {
+            selectedCurrencyCode = currency.code;
+            selectedCurrencySymbol = currency.symbol;
+            selectedCurrencySpoken = currency.spoken;
+            localStorage.setItem('currency_preference', code);
+            // Re-render para actualizar precios
+            if (state.restaurant) renderCatalog();
+        }
+    }
+
+    // Para TTS: reemplaza símbolos de moneda por su nombre hablado
+    function applyCurrencyForSpeech(text) {
+        if (!text) return text;
+        return text
+            .replace(/US\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/R\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/\$U\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/Bs\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/S\/\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/₲\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/£\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/€\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
+            .replace(/\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken);
+    }
+
+    async function init() {
+      try {
+        const resp = await fetch(`${FN}/tienda/store/${encodeURIComponent(SLUG)}`);
+        if (!resp.ok) {
+          let b = {}; try { b = await resp.json(); } catch (e) {}
+          const e = new Error('not_found'); e.code = b.code; throw e;
+        }
+        const data = await resp.json();
+
+        state.restaurant = data.restaurant;
+        state.categories = data.categories;
+        state.isOpen = data.isOpen;
+
+        // Set theme color
+        if (state.restaurant.primaryColor) {
+          document.documentElement.style.setProperty('--primary', state.restaurant.primaryColor);
+        }
+
+        // Set page title and meta
+        document.title = `${state.restaurant.name} - Pedí Online`;
+        document.querySelector('meta[property="og:title"]').content = `${state.restaurant.name} - Pedí Online`;
+
+        loadCartFromStorage();
+        renderCatalog();
+      } catch (err) {
+        document.getElementById('app').innerHTML = `
+          <div class="error-screen">
+            <div class="error-icon">🍽️</div>
+            <div class="error-title">${err && err.code === 'subscription_inactive' ? 'Pedidos no disponibles' : 'Restaurante no encontrado'}</div>
+            <div class="error-text">${err && err.code === 'subscription_inactive' ? 'Este local no está recibiendo pedidos online por el momento.' : 'Verificá el link e intentá de nuevo.'}</div>
+          </div>`;
+      }
+    }
+
+    // ─── Helpers ───
+    function fmt(n) { return (selectedCurrencySymbol || '$') + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
+
+    function getCartTotal() { return state.cart.reduce((s, i) => s + i.price * i.qty, 0); }
+    function getCartCount() { return state.cart.reduce((s, i) => s + i.qty, 0); }
+
+    function getItemQty(id) {
+      const item = state.cart.find(i => i.id === id);
+      return item ? item.qty : 0;
+    }
+
+    function addToCart(item) {
+      const existing = state.cart.find(i => i.id === item.id);
+      if (existing) {
+        existing.qty++;
+      } else {
+        state.cart.push({ ...item, qty: 1 });
+      }
+      updateCartFloat();
+      saveCartToStorage();
+      // Audio feedback
+      speakTienda(`${item.name} agregado al carrito`);
+      // Reset inactivity timer on interaction
+      if (fromBot && timerInterval) { timerSeconds = timerTotalSeconds; document.getElementById('inactivityTimer').classList.remove('timer-urgent'); }
+      // Animate the add button
+      const btn = document.querySelector(`[data-add="${item.id}"]`);
+      if (btn) { btn.classList.remove('bounce'); void btn.offsetWidth; btn.classList.add('bounce'); }
+      // Update qty badge
+      renderQtyBadge(item.id);
+    }
+
+    function removeFromCart(id) {
+      const idx = state.cart.findIndex(i => i.id === id);
+      if (idx > -1) {
+        if (state.cart[idx].qty > 1) {
+          state.cart[idx].qty--;
+        } else {
+          state.cart.splice(idx, 1);
+        }
+      }
+      if (state.currentScreen === 'cart') renderCart();
+      updateCartFloat();
+      saveCartToStorage();
+    }
+
+    function increaseQty(id) {
+      const item = state.cart.find(i => i.id === id);
+      if (item) { item.qty++; renderCart(); updateCartFloat(); }
+    }
+
+    function clearCart() {
+      state.cart = [];
+      updateCartFloat();
+      renderCart();
+      saveCartToStorage();
+    }
+
+    function updateCartFloat() {
+      const float = document.getElementById('cart-float');
+      if (!float) return;
+      const count = getCartCount();
+      if (count > 0) {
+        float.classList.remove('hidden');
+        float.querySelector('.cart-float-count').textContent = count;
+        float.querySelector('.cart-float-total').textContent = fmt(getCartTotal());
+      } else {
+        float.classList.add('hidden');
+      }
+    }
+
+    function renderQtyBadge(id) {
+      const card = document.querySelector(`[data-card="${id}"]`);
+      if (!card) return;
+      const qty = getItemQty(id);
+      let badge = card.querySelector('.card-qty-badge');
+      if (qty > 0) {
+        if (!badge) {
+          badge = document.createElement('div');
+          badge.className = 'card-qty-badge';
+          card.querySelector('.card-img').appendChild(badge);
+        }
+        badge.textContent = qty;
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+
+    // ─── Render Catalog ───
+    function renderCatalog() {
+      const r = state.restaurant;
+      const cats = Object.keys(state.categories);
+      if (!state.activeCategory && cats.length) state.activeCategory = cats[0];
+
+      const app = document.getElementById('app');
+      app.innerHTML = `
+        <!-- Header -->
+        <div class="header">
+          <div class="header-top">
+            <div class="header-logo">
+              ${r.logo_url ? `<img src="${r.logo_url}" alt="${r.name}">` : '🍽️'}
+            </div>
+            <div style="flex: 1;">
+              <h1>${r.name}</h1>
+              <div class="header-info">
+                ${r.address ? `<span>📍 ${r.address}</span>` : ''}
+                <span class="${state.isOpen ? 'badge-open' : 'badge-closed'}">${state.isOpen ? 'Abierto' : 'Cerrado'}</span>
+              </div>
+            </div>
+            <select id="tiendaCurrencySelect" onchange="changeTiendaCurrency(this.value)" title="Moneda" style="
+              padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25);
+              background: rgba(255,255,255,.15); color: white; font-size: 12px; cursor: pointer;
+              outline: none; appearance: auto; max-width: 110px; flex-shrink: 0;
+            ">
+              ${CURRENCIES.map(c => `<option value="${c.code}" ${c.code === selectedCurrencyCode ? 'selected' : ''} style="color: #0f172a;">${c.label}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="mode-selector">
+          <button class="mode-btn ${state.mode === 'delivery' ? 'active' : ''}" onclick="setMode('delivery')">
+            🛵 Delivery
+          </button>
+          <button class="mode-btn ${state.mode === 'takeaway' ? 'active' : ''}" onclick="setMode('takeaway')">
+            🏪 Retiro en local
+          </button>
+        </div>
+
+        <!-- Screens -->
+        <div class="screen ${state.currentScreen === 'catalog' ? 'active' : ''}" id="screen-catalog">
+          <!-- Search -->
+          <div class="search-wrap">
+            <span class="search-icon">🔍</span>
+            <input class="search-input" placeholder="Buscar producto..." oninput="handleSearch(this.value)">
+          </div>
+
+          <!-- Category Nav -->
+          <div class="cat-nav-wrapper">
+            <div class="cat-nav-inner">
+              <button class="cat-arrow cat-arrow-left" onclick="scrollCatNav(-200)">‹</button>
+              <div class="cat-nav" id="cat-nav">
+                ${cats.map(c => `<button class="cat-chip ${state.activeCategory === c ? 'active' : ''}" onclick="scrollToCat('${c}')">${c}</button>`).join('')}
+              </div>
+              <button class="cat-arrow cat-arrow-right" onclick="scrollCatNav(200)">›</button>
+            </div>
+          </div>
+
+          <!-- Products -->
+          <div class="products" id="products">
+            ${renderProductsHTML()}
+          </div>
+        </div>
+
+        <div class="screen ${state.currentScreen === 'cart' ? 'active' : ''}" id="screen-cart">
+          <div class="cart-screen" id="cart-content"></div>
+        </div>
+
+        <div class="screen ${state.currentScreen === 'checkout' ? 'active' : ''}" id="screen-checkout">
+          <div class="checkout-screen" id="checkout-content"></div>
+        </div>
+
+        <div class="screen ${state.currentScreen === 'confirmation' ? 'active' : ''}" id="screen-confirm">
+          <div class="confirm-screen" id="confirm-content"></div>
+        </div>
+
+        <!-- Cart Float -->
+        <button class="cart-float hidden" id="cart-float" onclick="showScreen('cart')">
+          <div class="cart-float-left">
+            <div class="cart-float-count">0</div>
+            <span>Ver carrito</span>
+          </div>
+          <span class="cart-float-total">$0</span>
+        </button>
+      `;
+
+      updateCartFloat();
+
+      // Restore qty badges
+      state.cart.forEach(item => renderQtyBadge(item.id));
+
+      // If on another screen, switch to it
+      if (state.currentScreen !== 'catalog') {
+        showScreen(state.currentScreen);
+      }
+    }
+
+    function renderProductsHTML() {
+      const cats = state.categories;
+      const q = state.searchQuery.toLowerCase();
+
+      let html = '';
+      for (const [catName, items] of Object.entries(cats)) {
+        const filtered = items.filter(i => {
+          if (!q) return true;
+          return i.name.toLowerCase().includes(q) || (i.description || '').toLowerCase().includes(q);
+        });
+        if (filtered.length === 0) continue;
+
+        html += `<div class="cat-title" id="cat-${catName.replace(/\s/g, '-')}">${catName}</div>`;
+        html += '<div class="grid">';
+        for (const item of filtered) {
+          const qty = getItemQty(item.id);
+          html += `
+            <div class="card" data-card="${item.id}">
+              <div class="card-img">
+                ${item.image_url ? `<img src="${item.image_url}" alt="${item.name}" loading="lazy">` : '<span class="no-img">🍽️</span>'}
+                ${qty > 0 ? `<div class="card-qty-badge">${qty}</div>` : ''}
+              </div>
+              <div class="card-body">
+                <div class="card-name">${item.name}</div>
+                ${item.description ? `<div class="card-desc">${item.description}</div>` : ''}
+                <div class="card-bottom">
+                  <span class="card-price">${fmt(item.price)}</span>
+                  <button class="card-add" data-add="${item.id}" onclick="event.stopPropagation(); addToCart({id:'${item.id}',name:'${item.name.replace(/'/g, "\\'")}',price:${item.price},image_url:'${(item.image_url || '').replace(/'/g, "\\'")}',description:'${(item.description || '').replace(/'/g, "\\'")}'})">+</button>
+                </div>
+              </div>
+            </div>`;
+        }
+        html += '</div>';
+      }
+
+      if (!html) {
+        html = '<div class="empty"><div class="empty-icon">🔍</div><p>No se encontraron productos</p></div>';
+      }
+      return html;
+    }
+
+    function handleSearch(q) {
+      state.searchQuery = q;
+      document.getElementById('products').innerHTML = renderProductsHTML();
+      state.cart.forEach(item => renderQtyBadge(item.id));
+    }
+
+    function scrollCatNav(offset) {
+      const nav = document.getElementById('cat-nav');
+      if (nav) nav.scrollBy({ left: offset, behavior: 'smooth' });
+    }
+
+    function scrollToCat(cat) {
+      state.activeCategory = cat;
+      // Update chips
+      document.querySelectorAll('.cat-chip').forEach(c => c.classList.remove('active'));
+      const activeChip = event.target;
+      activeChip.classList.add('active');
+      // Scroll the chip into view inside the horizontal nav
+      activeChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      // Scroll to category section
+      const el = document.getElementById('cat-' + cat.replace(/\s/g, '-'));
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function setMode(m) {
+      state.mode = m;
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      event.target.closest('.mode-btn').classList.add('active');
+    }
+
+    // ─── Screen Navigation ───
+    function showScreen(screen) {
+      state.currentScreen = screen;
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      const el = document.getElementById('screen-' + (screen === 'confirmation' ? 'confirm' : screen));
+      if (el) { el.classList.add('active'); el.classList.add('fade-in'); }
+
+      // Hide/show cart float
+      const float = document.getElementById('cart-float');
+      if (float) {
+        if (screen === 'catalog') {
+          updateCartFloat();
+        } else {
+          float.classList.add('hidden');
+        }
+      }
+
+      if (screen === 'cart') { renderCart(); speakTienda(`Carrito. ${state.cart.length} productos. Total: ${getCartTotal()} ${selectedCurrencySpoken}`); }
+      if (screen === 'checkout') { renderCheckout(); speakTienda('Completá tus datos para finalizar el pedido'); }
+      if (screen === 'confirmation') renderConfirmation();
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // ─── Cart Screen ───
+    function renderCart() {
+      const el = document.getElementById('cart-content');
+      if (!el) return;
+
+      if (state.cart.length === 0) {
+        el.innerHTML = `
+          <div class="cart-header">
+            <button class="back-btn" onclick="showScreen('catalog')">←</button>
+            <h2>Tu carrito</h2>
+          </div>
+          <div class="empty"><div class="empty-icon">🛒</div><p>Tu carrito está vacío</p>
+            <button class="btn-primary" style="max-width:220px;margin:16px auto 0" onclick="showScreen('catalog')">Ver menú</button>
+          </div>`;
+        return;
+      }
+
+      const total = getCartTotal();
+      el.innerHTML = `
+        <div class="cart-header">
+          <button class="back-btn" onclick="showScreen('catalog')">←</button>
+          <h2>Tu carrito</h2>
+        </div>
+        ${state.cart.map(item => `
+          <div class="cart-item">
+            <div class="cart-item-img">
+              ${item.image_url ? `<img src="${item.image_url}" alt="${item.name}">` : '🍽️'}
+            </div>
+            <div class="cart-item-info">
+              <div class="cart-item-name">${item.name}</div>
+              <div class="cart-item-price">${fmt(item.price)} c/u</div>
+            </div>
+            <div class="cart-item-controls">
+              <button class="qty-btn ${item.qty === 1 ? 'danger' : ''}" onclick="removeFromCart('${item.id}')">${item.qty === 1 ? '🗑' : '−'}</button>
+              <span class="qty-num">${item.qty}</span>
+              <button class="qty-btn" onclick="increaseQty('${item.id}')">+</button>
+            </div>
+            <div class="cart-item-total">${fmt(item.price * item.qty)}</div>
+          </div>
+        `).join('')}
+        <div class="cart-summary">
+          <div class="cart-summary-row"><span>Subtotal</span><span>${fmt(total)}</span></div>
+          <div class="cart-summary-row"><span>${state.mode === 'delivery' ? 'Envío' : 'Retiro en local'}</span><span>${state.mode === 'takeaway' ? 'Gratis' : 'A coordinar'}</span></div>
+          <div class="cart-summary-row cart-summary-total"><span>Total</span><span>${fmt(total)}</span></div>
+        </div>
+        <button class="btn-primary" onclick="showScreen('checkout')">Continuar al pago →</button>
+        <button class="btn-outline" onclick="clearCart()">Vaciar carrito</button>
+      `;
+
+      // Si viene del bot, reemplazar boton por "Enviar al chat"
+      if (fromBot) {
+        el.querySelector('.btn-primary').textContent = '✅ Confirmar y volver al chat';
+        el.querySelector('.btn-primary').onclick = () => sendCartToBot();
+      }
+    }
+
+    // ─── Checkout Screen ───
+    function renderCheckout() {
+      const el = document.getElementById('checkout-content');
+      if (!el) return;
+
+      el.innerHTML = `
+        <div class="cart-header">
+          <button class="back-btn" onclick="showScreen('cart')">←</button>
+          <h2>Finalizar pedido</h2>
+        </div>
+
+        <div class="mode-selector" style="margin:0 0 16px">
+          <button class="mode-btn ${state.mode === 'delivery' ? 'active' : ''}" onclick="setCheckoutMode('delivery')">🛵 Delivery</button>
+          <button class="mode-btn ${state.mode === 'takeaway' ? 'active' : ''}" onclick="setCheckoutMode('takeaway')">🏪 Retiro</button>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Tu nombre *</label>
+          <input class="form-input" id="f-name" placeholder="Nombre completo" autocomplete="name">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">WhatsApp / Teléfono *</label>
+          <input class="form-input" id="f-phone" placeholder="11 2345 6789" type="tel" autocomplete="tel">
+        </div>
+
+        <div class="form-group" id="address-group" style="${state.mode === 'takeaway' ? 'display:none' : ''}">
+          <label class="form-label">Dirección de entrega *</label>
+          <input class="form-input" id="f-address" placeholder="Calle, número, piso/depto" autocomplete="street-address">
+        </div>
+
+        ${state.mode === 'takeaway' && state.restaurant.address ? `
+        <div style="background:#f0fdf4;border:1.5px solid #bbf7d0;border-radius:var(--radius-sm);padding:12px;margin-bottom:14px">
+          <div style="font-size:13px;font-weight:600;color:#166534">🏪 Retiro en local</div>
+          <div style="font-size:14px;color:#15803d;margin-top:4px">📍 ${state.restaurant.address}</div>
+          <div style="font-size:12px;color:#16a34a;margin-top:4px">Te avisamos cuando tu pedido esté listo para retirar</div>
+        </div>` : ''}
+
+        <div class="form-group">
+          <label class="form-label">Notas / Aclaraciones</label>
+          <input class="form-input" id="f-notes" placeholder="Ej: Sin cebolla, timbre 3B...">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">Método de pago</label>
+          <div class="payment-options">
+            <button class="payment-opt active" data-pay="cash" onclick="selectPayment('cash')">
+              <div class="payment-opt-icon">💵</div>
+              Efectivo
+            </button>
+            <button class="payment-opt" data-pay="transfer" onclick="selectPayment('transfer')">
+              <div class="payment-opt-icon">📱</div>
+              Transferencia
+            </button>
+          </div>
+          ${state.restaurant.transfer_alias ? `<div style="margin-top:10px;padding:10px 14px;background:linear-gradient(135deg,#fef3c7,#fde68a);border:2px solid #f59e0b;border-radius:10px;text-align:center">
+            <span style="font-size:13px;color:#92400e;font-weight:600;letter-spacing:0.3px">Alias para transferir</span>
+            <div style="font-size:20px;font-weight:800;color:#b45309;margin-top:4px;letter-spacing:1px;word-break:break-all">${state.restaurant.transfer_alias}</div>
+          </div>` : ''}
+        </div>
+
+        <div class="cart-summary" style="margin-top:8px">
+          <div class="cart-summary-row"><span>Items (${getCartCount()})</span><span>${fmt(getCartTotal())}</span></div>
+          <div class="cart-summary-row cart-summary-total"><span>Total a pagar</span><span>${fmt(getCartTotal())}</span></div>
+        </div>
+
+        <button class="btn-primary" id="btn-confirm" onclick="submitOrder()">
+          Confirmar pedido ${fmt(getCartTotal())}
+        </button>
+        <div id="checkout-error" style="margin-top:8px"></div>
+      `;
+    }
+
+    let selectedPayment = 'cash';
+    function selectPayment(method) {
+      selectedPayment = method;
+      document.querySelectorAll('.payment-opt').forEach(b => b.classList.remove('active'));
+      document.querySelector(`[data-pay="${method}"]`).classList.add('active');
+    }
+
+    // Enviar carrito al bot via BroadcastChannel
+    function sendCartToBot() {
+      if (state.cart.length === 0) return;
+      try {
+        const ch = new BroadcastChannel('tienda_orders');
+        ch.postMessage({
+          type: 'cart_ready',
+          items: state.cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
+          mode: state.mode
+        });
+        ch.close();
+      } catch(e) { console.warn('BroadcastChannel not supported'); }
+
+      // Clear cart from state and localStorage after sending
+      state.cart = [];
+      try {
+        localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`);
+      } catch(e) {}
+
+      // Mostrar mensaje de confirmación y cerrar
+      const main = document.getElementById('cart-content');
+      if (main) {
+        main.innerHTML = `
+          <div style="text-align:center;padding:40px 20px">
+            <div style="font-size:48px;margin-bottom:16px">✅</div>
+            <div style="font-size:18px;font-weight:600;color:var(--text-primary)">Items enviados al chat</div>
+            <div style="font-size:14px;color:var(--text-muted);margin-top:8px">Volvé al chat para confirmar tu pedido</div>
+          </div>
+        `;
+      }
+      setTimeout(() => { try { window.close(); } catch(e) {} }, 2000);
+    }
+
+    function setCheckoutMode(m) {
+      state.mode = m;
+      const addrGroup = document.getElementById('address-group');
+      if (addrGroup) addrGroup.style.display = m === 'takeaway' ? 'none' : '';
+      document.querySelectorAll('#screen-checkout .mode-btn').forEach(b => b.classList.remove('active'));
+      event.target.closest('.mode-btn').classList.add('active');
+    }
+
+    async function submitOrder() {
+      const name = document.getElementById('f-name').value.trim();
+      const phone = document.getElementById('f-phone').value.trim();
+      const address = document.getElementById('f-address')?.value.trim() || '';
+      const notes = document.getElementById('f-notes').value.trim();
+      const errEl = document.getElementById('checkout-error');
+      const btn = document.getElementById('btn-confirm');
+
+      // Validate
+      errEl.innerHTML = '';
+      let errors = [];
+      if (!name) errors.push('Ingresá tu nombre');
+      if (!phone || phone.replace(/\D/g, '').length < 8) errors.push('Ingresá un teléfono válido');
+      if (state.mode === 'delivery' && !address) errors.push('Ingresá tu dirección');
+
+      if (errors.length) {
+        errEl.innerHTML = errors.map(e => `<div class="form-error">⚠ ${e}</div>`).join('');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Procesando...';
+
+      try {
+        const resp = await fetch(`${FN}/tienda/store/${encodeURIComponent(SLUG)}/order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: state.cart.map(i => ({ id: i.id, qty: i.qty })),
+            customer: { name, phone, address },
+            mode: state.mode,
+            paymentMethod: selectedPayment,
+            notes,
+          }),
+        });
+
+        const data = await resp.json();
+        if (!resp.ok || !data.success) throw new Error(data.error || 'Error');
+
+        state.orderId = data.orderId;
+        state.orderNumber = data.orderNumber;
+        state.estimatedMinutes = data.estimatedMinutes || null;
+        // Save items for the digital ticket before clearing cart
+        state.lastOrderItems = state.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price }));
+        state.cart = [];
+
+        // Notificar al chat bot vía BroadcastChannel (only if opened from bot)
+        try {
+          const ch = new BroadcastChannel('tienda_orders');
+          ch.postMessage({
+            type: 'order_confirmed',
+            orderId: data.orderId,
+            orderNumber: data.orderNumber,
+            mode: state.mode
+          });
+          ch.close();
+        } catch(e) { console.warn('BroadcastChannel not supported'); }
+
+        // Clear cart from localStorage
+        try {
+          localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`);
+        } catch(e) {}
+
+        // Show confirmation screen (stays open for status tracking)
+        showScreen('confirmation');
+        speakTienda(`Pedido confirmado. Número de pedido ${data.orderNumber || ''}. ${state.mode === 'takeaway' ? 'Mostrá esta pantalla al retirar.' : 'Tu pedido está siendo preparado.'}`);  
+
+        // Open ecommerce tracking page in new tab
+        const trackUrl = `/ecommerce-track/${data.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+        window.open(trackUrl, '_blank');
+
+        // Request push notification permission for order updates
+        requestPushPermission(data.orderId);
+      } catch (err) {
+        errEl.innerHTML = `<div class="form-error">⚠ ${err.message || 'Error procesando pedido. Intentá de nuevo.'}</div>`;
+        btn.disabled = false;
+        btn.textContent = `Confirmar pedido ${fmt(getCartTotal())}`;
+      }
+    }
+
+    // ─── Confirmation Screen ───
+    function renderConfirmation() {
+      const el = document.getElementById('confirm-content');
+      if (!el) return;
+
+      const modeLabel = state.mode === 'takeaway' ? '🏪 Retiro en local' : '🛵 Delivery';
+      const modeText = state.mode === 'takeaway' ? 'Mostrá esta pantalla en el mostrador al retirar' : 'Tu pedido está siendo preparado y te lo enviamos';
+      const timeText = state.estimatedMinutes ? `<div class="confirm-time">⏱️ Tiempo estimado: ~${state.estimatedMinutes} minutos</div>` : '';
+
+      // Build items summary from the last submitted order
+      const orderItems = state.lastOrderItems || [];
+      const itemsHtml = orderItems.length > 0 
+        ? `<div class="ticket-items">
+            ${orderItems.map(i => `<div class="ticket-item"><span>${i.qty}x ${i.name}</span><span>${fmt(i.qty * i.price)}</span></div>`).join('')}
+            <div class="ticket-total"><span>Total</span><span>${fmt(orderItems.reduce((s,i) => s + i.qty * i.price, 0))}</span></div>
+          </div>` 
+        : '';
+
+      el.innerHTML = `
+        <div class="confirm-icon">✅</div>
+        <div class="confirm-title">¡Pedido confirmado!</div>
+        <div class="confirm-mode-badge">${modeLabel}</div>
+        <div class="confirm-subtitle">${modeText}</div>
+        ${timeText}
+        <div class="confirm-order-num">
+          <label>Número de pedido</label>
+          <div class="num">#${state.orderNumber || '---'}</div>
+        </div>
+
+        ${itemsHtml}
+
+        <div class="status-timeline">
+          <div class="status-step">
+            <div class="status-dot done"></div>
+            <div class="status-line"></div>
+            <div class="status-text">Recibido ✓</div>
+          </div>
+          <div class="status-step">
+            <div class="status-dot active"></div>
+            <div class="status-line"></div>
+            <div class="status-text active">En preparación</div>
+          </div>
+          <div class="status-step">
+            <div class="status-dot"></div>
+            <div class="status-line"></div>
+            <div class="status-text">${state.mode === 'takeaway' ? 'Listo para retirar' : 'En camino'}</div>
+          </div>
+          <div class="status-step">
+            <div class="status-dot"></div>
+            <div class="status-text">${state.mode === 'takeaway' ? 'Retirado' : 'Entregado'}</div>
+          </div>
+        </div>
+
+        <div class="confirm-actions">
+          <button class="btn-primary" onclick="openTracking()" style="background:#6366f1;">📦 Seguimiento de mi pedido</button>
+          <button class="btn-primary" onclick="newOrder()">🛒 Hacer otro pedido</button>
+          <button class="btn-close-ticket" onclick="closeAndClear()">✕ Cerrar y vaciar tienda</button>
+        </div>
+      `;
+
+      // Auto-poll order status
+      if (state.orderId) pollStatus();
+    }
+
+    function openTracking() {
+      if (!state.orderId) return;
+      const trackUrl = `/ecommerce-track/${state.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+      window.open(trackUrl, '_blank');
+    }
+
+    function newOrder() {
+      state.orderId = null;
+      state.orderNumber = null;
+      state.lastOrderItems = [];
+      state.currentScreen = 'catalog';
+      renderCatalog();
+    }
+
+    function closeAndClear() {
+      // Clear everything
+      state.cart = [];
+      state.orderId = null;
+      state.orderNumber = null;
+      state.lastOrderItems = [];
+      state.estimatedMinutes = null;
+      try { localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`); } catch(e) {}
+
+      // Show goodbye message briefly then close/reset
+      const el = document.getElementById('confirm-content');
+      if (el) {
+        el.innerHTML = `
+          <div style="text-align:center;padding:60px 20px;">
+            <div style="font-size:48px;margin-bottom:16px;">👋</div>
+            <div style="font-size:22px;font-weight:700;color:#1a1a2e;">¡Gracias por tu compra!</div>
+            <div style="margin-top:8px;color:#666;">Podés cerrar esta pestaña</div>
+          </div>
+        `;
+      }
+      // Try closing the tab (works if opened via window.open)
+      setTimeout(() => { try { window.close(); } catch(e) {} }, 2000);
+    }
+
+    async function pollStatus() {
+      if (!state.orderId || state.currentScreen !== 'confirmation') return;
+      try {
+        const resp = await fetch(`${FN}/tienda/order/${state.orderId}/status`);
+        const data = await resp.json();
+        if (data.success) {
+          updateTimeline(data.order.status);
+        }
+      } catch (_) {}
+      setTimeout(pollStatus, 15000); // Poll every 15s
+    }
+
+    function updateTimeline(status) {
+      const steps = document.querySelectorAll('.status-step');
+      if (!steps.length) return;
+      const statusOrder = ['pending', 'confirmed', 'preparing', 'out_for_delivery', 'delivered'];
+      const idx = statusOrder.indexOf(status);
+      steps.forEach((step, i) => {
+        const dot = step.querySelector('.status-dot');
+        const text = step.querySelector('.status-text');
+        dot.classList.remove('done', 'active');
+        text.classList.remove('active');
+        if (i < idx) { dot.classList.add('done'); }
+        else if (i === idx || (idx <= 1 && i === 1)) { dot.classList.add('active'); text.classList.add('active'); }
+      });
+
+      // Show notification for status changes
+      if (status === 'preparing') {
+        showStatusToast('👨‍🍳 ¡Tu pedido está siendo preparado!');
+      } else if (status === 'out_for_delivery' || status === 'ready') {
+        showStatusToast(state.mode === 'takeaway' ? '✅ ¡Tu pedido está listo para retirar!' : '🛵 ¡Tu pedido está en camino!');
+      } else if (status === 'delivered') {
+        showStatusToast('🎉 ¡Pedido entregado!');
+      }
+    }
+
+    function showStatusToast(message) {
+      const existing = document.getElementById('status-toast');
+      if (existing) existing.remove();
+      const toast = document.createElement('div');
+      toast.id = 'status-toast';
+      toast.style.cssText = 'position:fixed;top:20px;left:50%;transform:translateX(-50%);background:#1f2937;color:white;padding:12px 24px;border-radius:12px;font-size:15px;font-weight:600;z-index:9999;box-shadow:0 4px 20px rgba(0,0,0,.3);animation:slideDown .3s ease';
+      toast.textContent = message;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 5000);
+    }
+
+    // ─── Push Notifications for Tienda ───
+    async function requestPushPermission(orderId) {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        console.log('Push not supported');
+        return;
+      }
+
+      // Show permission prompt after a short delay
+      setTimeout(async () => {
+        if (Notification.permission === 'default') {
+          showPushPrompt(orderId);
+        } else if (Notification.permission === 'granted') {
+          await subscribePush(orderId);
+        }
+      }, 2000);
+    }
+
+    function showPushPrompt(orderId) {
+      const prompt = document.createElement('div');
+      prompt.id = 'push-prompt';
+      prompt.innerHTML = `
+        <div style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:white;padding:16px 20px;border-radius:14px;box-shadow:0 4px 24px rgba(0,0,0,.18);display:flex;align-items:center;gap:12px;z-index:9999;max-width:92%;width:400px;animation:slideUp .3s ease">
+          <span style="font-size:28px">🔔</span>
+          <div style="flex:1">
+            <div style="font-weight:600;color:#1f2937;font-size:14px">¿Querés recibir alertas?</div>
+            <div style="font-size:12px;color:#6b7280;margin-top:2px">Te avisamos cuando tu pedido esté listo</div>
+          </div>
+          <button onclick="acceptPush('${orderId}')" style="background:var(--primary);color:white;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;font-weight:600;font-size:13px">Sí</button>
+          <button onclick="this.closest('#push-prompt').remove()" style="background:none;border:none;color:#9ca3af;cursor:pointer;font-size:18px">✕</button>
+        </div>`;
+      document.body.appendChild(prompt);
+    }
+
+    async function acceptPush(orderId) {
+      const prompt = document.getElementById('push-prompt');
+      if (prompt) prompt.remove();
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission === 'granted') {
+          await subscribePush(orderId);
+        }
+      } catch(e) { console.error('Push error:', e); }
+    }
+
+    async function subscribePush(orderId) {
+      try {
+        const registration = await navigator.serviceWorker.register('/sw.js');
+        await navigator.serviceWorker.ready;
+
+        // Get VAPID key
+        let vapidKey;
+        try {
+          const resp = await fetch(`${FN}/push/vapid-key`);
+          const data = await resp.json();
+          vapidKey = data.publicKey;
+        } catch(e) {
+          throw e;
+        }
+
+        let subscription = await registration.pushManager.getSubscription();
+        if (subscription) { const cur = subscription.options && subscription.options.applicationServerKey; if (cur) { const a = new Uint8Array(cur), b = urlBase64ToUint8Array(vapidKey); if (a.length !== b.length || a.some((v, i) => v !== b[i])) { await subscription.unsubscribe(); subscription = null; } } }
+        if (!subscription) {
+          subscription = await registration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapidKey)
+          });
+        }
+
+        // Save subscription linked to the order
+        const customerName = document.getElementById('f-name')?.value || 'Cliente Tienda';
+        await fetch(`${FN}/push/subscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tenantId: SLUG,
+            clientName: customerName,
+            subscription: subscription.toJSON(),
+            source: 'tienda_web',
+            orderId: orderId,
+          })
+        });
+
+        console.log('✅ Push subscription saved for tienda order');
+        showStatusToast('🔔 ¡Notificaciones activadas!');
+      } catch(e) {
+        console.error('Push subscribe error:', e);
+      }
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    // ─── Inactivity Timer (Tarea 6) ───
+    let timerSeconds = 15 * 60;
+    let timerTotalSeconds = 15 * 60;
+    let timerInterval = null;
+
+    function startInactivityTimer() {
+      clearInterval(timerInterval);
+      document.getElementById('inactivityTimer').style.display = 'block';
+      document.getElementById('app').classList.add('has-timer');
+
+      timerInterval = setInterval(() => {
+        timerSeconds--;
+        updateTimerDisplay();
+
+        if (timerSeconds <= 120) {
+          document.getElementById('inactivityTimer').classList.add('timer-urgent');
+        }
+
+        if (timerSeconds <= 0) {
+          clearInterval(timerInterval);
+          handleTimerExpired();
+        }
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const mins = Math.floor(timerSeconds / 60);
+      const secs = timerSeconds % 60;
+      document.getElementById('timerDisplay').textContent =
+        `${mins}:${secs.toString().padStart(2, '0')}`;
+      const pct = (timerSeconds / timerTotalSeconds) * 100;
+      document.getElementById('timerProgress').style.width = `${pct}%`;
+    }
+
+    function addMoreTime() {
+      timerSeconds += 5 * 60;
+      timerTotalSeconds = timerSeconds;
+      document.getElementById('inactivityTimer').classList.remove('timer-urgent');
+      const btn = document.getElementById('addTimeBtn');
+      btn.textContent = '✅ +5 min';
+      setTimeout(() => { btn.textContent = '+ Tiempo'; }, 2000);
+    }
+
+    function handleTimerExpired() {
+      if (state.cart.length > 0) {
+        sendCartToBot();
+      } else {
+        clearCartAndClose();
+      }
+    }
+
+    function clearCartAndClose() {
+      state.cart = [];
+      try {
+        localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`);
+      } catch(e) {}
+
+      try {
+        const channel = new BroadcastChannel('tienda_orders');
+        channel.postMessage({ type: 'session_expired' });
+        channel.close();
+      } catch(e) {}
+
+      document.body.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:center;height:100vh;
+                    background:#f3f4f6;flex-direction:column;text-align:center;padding:20px;">
+            <div style="font-size:60px;margin-bottom:16px;">⏰</div>
+            <h2 style="color:#1f2937;margin-bottom:8px;">Tiempo agotado</h2>
+            <p style="color:#6b7280;">La sesión expiró por inactividad.<br>Volvé al chat para iniciar un nuevo pedido.</p>
+        </div>`;
+
+      setTimeout(() => { try { window.close(); } catch(e) {} }, 3000);
+    }
+
+    // ─── Bot Flag + Timer Init (Tarea 2 + 6) ───
+    if (fromBot) {
+      // Show back-to-chat button
+      document.getElementById('backToChatBtn').style.display = 'block';
+      // Inactivity timer DISABLED for now — testing order+countdown flow
+      // startInactivityTimer();
+    }
+
+    // ─── Cart Persistence (Tarea 2) ───
+    function saveCartToStorage() {
+      try {
+        if (state.restaurant?.slug) {
+          localStorage.setItem(`tienda_cart_${state.restaurant.slug}`, JSON.stringify(state.cart));
+        }
+      } catch(e) {}
+    }
+
+    function loadCartFromStorage() {
+      try {
+        if (state.restaurant?.slug) {
+          if (isContinuing && botKey) {
+            // "Seguir agregando": recuperar carrito previo desde la BD via API
+            fetch(`${FN}/bot/cart/${encodeURIComponent(botKey)}`)
+              .then(r => r.json())
+              .then(data => {
+                if (data.continuing && Array.isArray(data.cart) && data.cart.length > 0) {
+                  // Mapear items del bot al formato de la tienda
+                  state.cart = data.cart.map(i => ({
+                    id: i.product_id || i.id,
+                    name: i.name,
+                    price: i.price,
+                    qty: i.qty,
+                    image_url: i.image_url || '',
+                    description: i.description || ''
+                  }));
+                  updateCartFloat();
+                  saveCartToStorage();
+                  state.cart.forEach(item => renderQtyBadge(item.id));
+                }
+              })
+              .catch(e => console.warn('Error fetching bot cart:', e));
+            return; // No cargar localStorage, esperamos la API
+          }
+          // Pedido nuevo: cargar carrito normal de localStorage
+          const saved = localStorage.getItem(`tienda_cart_${state.restaurant.slug}`);
+          if (saved) {
+            state.cart = JSON.parse(saved);
+            updateCartFloat();
+            state.cart.forEach(item => renderQtyBadge(item.id));
+          }
+        }
+      } catch(e) {}
+    }
+
+    // ─── Start ───
+    init();
+  </script>
+</body>
+</html>

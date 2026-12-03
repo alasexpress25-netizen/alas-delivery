@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <script>
+      // Restaura la ruta que llego desde 404.html (GitHub Pages)
+      (function () {
+        var q = new URLSearchParams(location.search).get('p');
+        if (q !== null) history.replaceState(null, '', '/' + q);
+      })();
+    </script>
+    <script>
+      // Enlaces publicos /tienda/<slug>, /chat/<slug>, /voice-chat/<slug>, /track/<id>, /voice-track/<id> y /ecommerce-track/<id> -> paginas estaticas
+      (function () {
+        var m = location.pathname.match(/^\/(tienda|chat|voice-chat|track|voice-track|ecommerce-track)\/([^\/]+)\/?$/);
+        if (!m) return;
+        var extra = location.search ? '&' + location.search.slice(1) : '';
+        var k = m[1], v = encodeURIComponent(m[2]);
+        location.replace(
+          k === 'tienda' ? '/tienda.html?slug=' + v + extra
+          : k === 'chat' ? '/chat.html?salon=' + v + extra
+          : k === 'voice-chat' ? '/voice-chat.html?salon=' + v + extra
+          : k === 'voice-track' ? '/voice-track.html?id=' + v + extra
+          : '/ecommerce-track.html?id=' + v + extra);
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/png" href="/icons/icon-192x192.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#ea580c" />
+    <link rel="manifest" href="/manifest.json" />
+    <title>Alas Delivery</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('/sw.js')
+            .then(registration => {
+              console.log('SW registered: ', registration);
+            })
+            .catch(registrationError => {
+              console.log('SW registration failed: ', registrationError);
+            });
+        });
+      }
+    </script>
+  </body>
+</html>

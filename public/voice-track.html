@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Seguimiento de Pedido — Voz</title>
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root {
+            --primary: #6366f1;
+            --primary-glow: rgba(99, 102, 241, 0.4);
+            --accent-amber: #f59e0b;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --bg-deep: #0f172a;
+            --bg-surface: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --glass-border: rgba(255, 255, 255, 0.08);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(145deg, #0f172a 0%, #1a1a2e 50%, #1e293b 100%);
+            color: var(--text-primary);
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-y: auto;
+        }
+
+        /* ==================== MAIN CONTAINER ==================== */
+        .track-container {
+            max-width: 480px;
+            width: 94%;
+            margin: 24px auto;
+            padding: 0 0 32px;
+            animation: fadeSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes fadeSlideUp {
+            from { opacity: 0; transform: translateY(30px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ==================== HEADER ==================== */
+        .track-header {
+            text-align: center;
+            padding: 28px 20px 24px;
+        }
+
+        .track-header .order-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(99, 102, 241, 0.15);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 12px;
+            padding: 8px 18px;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #a5b4fc;
+            margin-bottom: 12px;
+        }
+
+        .track-header h1 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 6px;
+        }
+
+        .track-header .subtitle {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+        }
+
+        /* ==================== GLASS CARD ==================== */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.06);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 28px 24px;
+            margin-bottom: 16px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        /* ==================== STATUS STEPS ==================== */
+        .status-steps {
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+        }
+
+        .step {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            position: relative;
+        }
+
+        .step-indicator {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        .step-dot {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            background: rgba(255, 255, 255, 0.06);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            color: var(--text-secondary);
+            transition: all 0.5s ease;
+            position: relative;
+            z-index: 2;
+        }
+
+        .step-dot.completed {
+            background: rgba(34, 197, 94, 0.2);
+            border-color: var(--accent-green);
+            color: var(--accent-green);
+            font-size: 1.2rem;
+            font-weight: 700;
+        }
+
+        .step-dot.active {
+            background: rgba(99, 102, 241, 0.2);
+            border-color: var(--primary);
+            color: white;
+            box-shadow: 0 0 20px var(--primary-glow), 0 0 40px rgba(99, 102, 241, 0.15);
+            animation: pulseActive 2s ease-in-out infinite;
+        }
+
+        @keyframes pulseActive {
+            0%, 100% { box-shadow: 0 0 20px var(--primary-glow), 0 0 40px rgba(99, 102, 241, 0.15); }
+            50% { box-shadow: 0 0 30px var(--primary-glow), 0 0 60px rgba(99, 102, 241, 0.25); }
+        }
+
+        .step-line {
+            width: 3px;
+            height: 32px;
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 3px;
+            transition: background 0.5s ease;
+        }
+
+        .step-line.completed {
+            background: var(--accent-green);
+        }
+
+        .step-info {
+            padding: 10px 0 26px;
+            flex: 1;
+        }
+
+        .step-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            transition: color 0.3s;
+        }
+
+        .step-title.completed { color: var(--accent-green); }
+        .step-title.active { color: var(--text-primary); }
+
+        .step-subtitle {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+            margin-top: 4px;
+        }
+
+        /* ==================== SPEAKING INDICATOR ==================== */
+        .speaking-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 14px 20px;
+            margin-bottom: 16px;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 14px;
+            font-size: 1rem;
+            color: #a5b4fc;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .speaking-indicator.visible { opacity: 1; }
+
+        .speaking-dots {
+            display: flex;
+            gap: 4px;
+        }
+
+        .speaking-dots span {
+            width: 6px;
+            height: 6px;
+            background: #a5b4fc;
+            border-radius: 50%;
+            animation: dotBounce 1.2s ease-in-out infinite;
+        }
+
+        .speaking-dots span:nth-child(2) { animation-delay: 0.15s; }
+        .speaking-dots span:nth-child(3) { animation-delay: 0.3s; }
+
+        @keyframes dotBounce {
+            0%, 60%, 100% { transform: translateY(0); }
+            30% { transform: translateY(-6px); }
+        }
+
+        /* ==================== ACTION BUTTONS ==================== */
+        .action-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .action-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            padding: 16px 20px;
+            border: none;
+            border-radius: 14px;
+            font-size: 1.05rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-decoration: none;
+        }
+
+        .action-btn.primary {
+            background: linear-gradient(135deg, var(--primary), #818cf8);
+            color: white;
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+        }
+
+        .action-btn.primary:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4); }
+
+        .action-btn.secondary {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+        }
+
+        .action-btn.secondary:hover { background: rgba(255, 255, 255, 0.1); }
+
+        /* ==================== ERROR ==================== */
+        .error-card {
+            text-align: center;
+            padding: 40px 24px;
+        }
+
+        .error-card .emoji { font-size: 3rem; margin-bottom: 16px; }
+        .error-card .msg { font-size: 1.1rem; color: var(--text-secondary); }
+
+        /* ==================== FOOTER ==================== */
+        .track-footer {
+            text-align: center;
+            padding: 12px 0 24px;
+            color: var(--text-secondary);
+            font-size: 0.85rem;
+        }
+
+        /* ==================== AUDIO TOGGLE ==================== */
+        .audio-toggle-row {
+            display: flex;
+            justify-content: center;
+            margin-bottom: 16px;
+        }
+
+        .audio-toggle-btn {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 20px;
+            border-radius: 14px;
+            border: 1px solid var(--glass-border);
+            background: rgba(255, 255, 255, 0.06);
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .audio-toggle-btn .audio-icon {
+            font-size: 1.2rem;
+        }
+
+        .audio-toggle-btn.audio-on {
+            background: rgba(34, 197, 94, 0.15);
+            border-color: rgba(34, 197, 94, 0.4);
+            color: #4ade80;
+        }
+
+        .audio-toggle-btn.audio-off {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.3);
+            color: #f87171;
+        }
+
+        /* ==================== LIVE REGION (SR) ==================== */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0,0,0,0);
+            white-space: nowrap;
+            border: 0;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Screen-reader live region for status announcements -->
+    <div id="srAnnounce" class="sr-only" aria-live="assertive" aria-atomic="true"></div>
+
+    <div class="track-container" role="main">
+
+        <!-- Header -->
+        <div class="track-header">
+            <div class="order-badge" id="orderBadge" aria-label="Número de pedido">
+                <span>📋</span>
+                <span id="orderNumber">---</span>
+            </div>
+            <h1 id="pageTitle">Seguimiento de tu pedido</h1>
+            <p class="subtitle" id="pageSubtitle">Te anunciaremos cada cambio de estado</p>
+        </div>
+
+        <!-- Audio toggle -->
+        <div class="audio-toggle-row">
+            <button class="audio-toggle-btn audio-on" id="audioToggleBtn" onclick="toggleTrackAudio()">
+                <span class="audio-icon" id="audioToggleIcon">🔊</span>
+                <span id="audioToggleLabel">Audio activado</span>
+            </button>
+        </div>
+
+        <!-- Speaking indicator -->
+        <div class="speaking-indicator" id="speakingIndicator" aria-hidden="true">
+            <div class="speaking-dots"><span></span><span></span><span></span></div>
+            <span id="speakingLabel">Anunciando...</span>
+        </div>
+
+        <!-- Status steps card -->
+        <div class="glass-card" id="statusCard" aria-label="Estados del pedido">
+            <div id="stepsContainer">
+                <!-- Rendered by JS -->
+                <p style="text-align:center; color: var(--text-secondary);">Cargando...</p>
+            </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="action-buttons">
+            <button class="action-btn secondary" id="repeatBtn" onclick="repeatLastAnnouncement()" aria-label="Repetir último anuncio">
+                🔊 <span id="repeatLabel">Repetir anuncio</span>
+            </button>
+            <a class="action-btn secondary" id="backBtn" href="#" aria-label="Volver al bot de voz">
+                🎙️ <span id="backLabel">Volver al bot de voz</span>
+            </a>
+        </div>
+
+        <!-- Footer -->
+        <div class="track-footer" id="footerInfo">
+            Se actualiza automáticamente cada 10 segundos
+        </div>
+    </div>
+
+    <script>
+        // ==================== CONFIG ====================
+        const pathParts = window.location.pathname.split('/');
+        const orderId = new URLSearchParams(window.location.search).get('id') || pathParts[pathParts.length - 1];
+        const urlParams = new URLSearchParams(window.location.search);
+        const currentLanguage = urlParams.get('lang') || 'es';
+        const salonId = urlParams.get('salon') || '';
+        const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1'; // Edge Functions de Supabase (backend)
+
+        const synthesis = window.speechSynthesis;
+        let lastStatus = null;
+        let lastAnnouncement = '';
+        let pollInterval = null;
+        let isSpeaking = false;
+        let audioEnabled = true;
+
+        // Restore audio preference
+        const savedAudio = localStorage.getItem(`track_audio_${salonId || orderId}`);
+        if (savedAudio === '0') {
+            audioEnabled = false;
+        }
+
+        // ==================== I18N ====================
+        const i18n = {
+            es: {
+                pageTitle: 'Seguimiento de tu pedido',
+                pageSubtitle: 'Te anunciaremos cada cambio de estado',
+                repeatLabel: 'Repetir anuncio',
+                backLabel: 'Volver al bot de voz',
+                footerInfo: 'Se actualiza automáticamente cada 10 segundos',
+                speakingLabel: 'Anunciando...',
+                errorNotFound: 'No se encontró el pedido',
+                errorLoad: 'Error al cargar el pedido',
+                welcomeAnnounce: 'Bienvenido al seguimiento de tu pedido número {order}. Estado actual: {status}',
+                statusChange: 'Tu pedido ahora está: {status}. {detail}',
+                statusLabels: {
+                    pending: { label: 'Pendiente', sub: 'Esperando confirmación', announce: 'pendiente, esperando confirmación del restaurante' },
+                    confirmed: { label: 'Confirmado', sub: 'Pedido aceptado', announce: 'confirmado, el restaurante aceptó tu pedido' },
+                    preparing: { label: 'En cocina', sub: 'Preparando tu pedido', announce: 'en preparación, están cocinando tu pedido' },
+                    ready_for_packing: { label: 'Embalando', sub: 'Listo para empaquetar', announce: 'listo y se está empaquetando' },
+                    out_for_delivery: { label: 'En camino', sub: 'Tu pedido está en camino', announce: 'en camino, el repartidor ya salió con tu pedido' },
+                    ready_for_pickup: { label: 'Listo para retirar', sub: '¡Pasá a buscar tu pedido!', announce: 'listo para retirar, ya podés pasar a buscarlo' },
+                    delivered: { label: 'Entregado', sub: '¡Que lo disfrutes!', announce: 'entregado. ¡Que lo disfrutes!' },
+                },
+            },
+            en: {
+                pageTitle: 'Order Tracking',
+                pageSubtitle: 'We will announce each status change',
+                repeatLabel: 'Repeat announcement',
+                backLabel: 'Back to voice bot',
+                footerInfo: 'Updates automatically every 10 seconds',
+                speakingLabel: 'Announcing...',
+                errorNotFound: 'Order not found',
+                errorLoad: 'Error loading order',
+                welcomeAnnounce: 'Welcome to order tracking, order number {order}. Current status: {status}',
+                statusChange: 'Your order is now: {status}. {detail}',
+                statusLabels: {
+                    pending: { label: 'Pending', sub: 'Waiting for confirmation', announce: 'pending, waiting for restaurant confirmation' },
+                    confirmed: { label: 'Confirmed', sub: 'Order accepted', announce: 'confirmed, the restaurant accepted your order' },
+                    preparing: { label: 'In kitchen', sub: 'Preparing your order', announce: 'being prepared, they are cooking your order' },
+                    ready_for_packing: { label: 'Packing', sub: 'Ready to pack', announce: 'ready and being packed' },
+                    out_for_delivery: { label: 'On the way', sub: 'Your order is on the way', announce: 'on the way, the delivery driver has left with your order' },
+                    ready_for_pickup: { label: 'Ready for pickup', sub: 'Come pick up your order!', announce: 'ready for pickup, you can come get it now' },
+                    delivered: { label: 'Delivered', sub: 'Enjoy!', announce: 'delivered. Enjoy your meal!' },
+                },
+            },
+            pt: {
+                pageTitle: 'Rastreamento do pedido',
+                pageSubtitle: 'Vamos anunciar cada mudança de status',
+                repeatLabel: 'Repetir anúncio',
+                backLabel: 'Voltar ao bot de voz',
+                footerInfo: 'Atualiza automaticamente a cada 10 segundos',
+                speakingLabel: 'Anunciando...',
+                errorNotFound: 'Pedido não encontrado',
+                errorLoad: 'Erro ao carregar o pedido',
+                welcomeAnnounce: 'Bem-vindo ao rastreamento do seu pedido número {order}. Status atual: {status}',
+                statusChange: 'Seu pedido agora está: {status}. {detail}',
+                statusLabels: {
+                    pending: { label: 'Pendente', sub: 'Aguardando confirmação', announce: 'pendente, aguardando confirmação do restaurante' },
+                    confirmed: { label: 'Confirmado', sub: 'Pedido aceito', announce: 'confirmado, o restaurante aceitou seu pedido' },
+                    preparing: { label: 'Na cozinha', sub: 'Preparando seu pedido', announce: 'em preparação, estão cozinhando seu pedido' },
+                    ready_for_packing: { label: 'Embalando', sub: 'Pronto para embalar', announce: 'pronto e sendo embalado' },
+                    out_for_delivery: { label: 'A caminho', sub: 'Seu pedido está a caminho', announce: 'a caminho, o entregador já saiu com seu pedido' },
+                    ready_for_pickup: { label: 'Pronto para retirar', sub: 'Venha buscar seu pedido!', announce: 'pronto para retirar, já pode vir buscar' },
+                    delivered: { label: 'Entregue', sub: 'Bom apetite!', announce: 'entregue. Bom apetite!' },
+                },
+            },
+        };
+
+        function t(key) {
+            const lang = i18n[currentLanguage] || i18n['es'];
+            return lang[key] || i18n['es'][key] || key;
+        }
+
+        function getStatusInfo(statusKey) {
+            const lang = i18n[currentLanguage] || i18n['es'];
+            return lang.statusLabels[statusKey] || i18n['es'].statusLabels[statusKey] || { label: statusKey, sub: '', announce: statusKey };
+        }
+
+        // ==================== STATUS FLOW ====================
+        const DELIVERY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery', 'delivered'];
+        const TAKEAWAY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_pickup', 'delivered'];
+
+        const STATUS_EMOJIS = {
+            pending: '⏳',
+            confirmed: '✅',
+            preparing: '🔥',
+            ready_for_packing: '📦',
+            out_for_delivery: '🛵',
+            ready_for_pickup: '🎉',
+            delivered: '🎉',
+        };
+
+        // ==================== INIT ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            // Apply i18n to static elements
+            document.getElementById('pageTitle').textContent = t('pageTitle');
+            document.getElementById('pageSubtitle').textContent = t('pageSubtitle');
+            document.getElementById('repeatLabel').textContent = t('repeatLabel');
+            document.getElementById('backLabel').textContent = t('backLabel');
+            document.getElementById('footerInfo').textContent = t('footerInfo');
+            document.getElementById('speakingLabel').textContent = t('speakingLabel');
+            document.documentElement.lang = currentLanguage;
+
+            // Build back link
+            const backUrl = salonId
+                ? `/voice-chat/${salonId}?lang=${currentLanguage}`
+                : `/voice-chat?lang=${currentLanguage}`;
+            document.getElementById('backBtn').href = backUrl;
+
+            // Apply initial audio button state
+            updateAudioButton();
+
+            // Load order
+            if (!orderId) {
+                showError(t('errorNotFound'));
+                return;
+            }
+
+            loadOrder(true); // first load = welcome announcement
+            pollInterval = setInterval(() => loadOrder(false), 10000);
+        });
+
+        // ==================== LOAD ORDER ====================
+        async function loadOrder(isFirst) {
+            try {
+                const resp = await fetch(`${FN}/tienda/track/${orderId}`);
+                if (!resp.ok) {
+                    const err = await resp.json().catch(() => ({}));
+                    throw new Error(err.error || t('errorNotFound'));
+                }
+
+                const data = await resp.json();
+                const order = data.order;
+
+                // Display order number
+                const shortId = orderId.slice(0, 8).toUpperCase();
+                document.getElementById('orderNumber').textContent = '#' + shortId;
+
+                // Determine flow
+                const isTakeaway = order.order_mode?.includes('takeaway') || 
+                                   order.delivery_address?.toLowerCase()?.includes('retira en local');
+                const flow = isTakeaway ? TAKEAWAY_FLOW : DELIVERY_FLOW;
+
+                // Normalize status for takeaway:
+                // If a takeaway order gets 'out_for_delivery' (app bug), treat it as 'ready_for_pickup'
+                let effectiveStatus = order.status;
+                if (isTakeaway && effectiveStatus === 'out_for_delivery') {
+                    effectiveStatus = 'ready_for_pickup';
+                }
+
+                // Render steps
+                renderSteps(flow, effectiveStatus);
+
+                // Announce status change
+                if (isFirst) {
+                    // Welcome announcement
+                    const statusInfo = getStatusInfo(effectiveStatus);
+                    const msg = t('welcomeAnnounce')
+                        .replace('{order}', shortId)
+                        .replace('{status}', statusInfo.announce);
+                    announceWithVoice(msg);
+                    lastStatus = effectiveStatus;
+                } else if (effectiveStatus !== lastStatus) {
+                    // Status changed!
+                    const statusInfo = getStatusInfo(effectiveStatus);
+                    const msg = t('statusChange')
+                        .replace('{status}', statusInfo.announce)
+                        .replace('{detail}', statusInfo.sub);
+                    announceWithVoice(msg);
+                    lastStatus = effectiveStatus;
+                }
+
+                // If delivered, stop polling
+                if (effectiveStatus === 'delivered') {
+                    clearInterval(pollInterval);
+                }
+
+            } catch (err) {
+                console.error('Track error:', err);
+                if (isFirst) showError(err.message || t('errorLoad'));
+            }
+        }
+
+        // ==================== RENDER STEPS ====================
+        function renderSteps(flow, currentStatus) {
+            const container = document.getElementById('stepsContainer');
+            const currentIdx = flow.indexOf(currentStatus);
+
+            let html = '<div class="status-steps" role="list">';
+
+            flow.forEach((statusKey, idx) => {
+                const info = getStatusInfo(statusKey);
+                const emoji = STATUS_EMOJIS[statusKey] || '⬜';
+                const isCompleted = idx < currentIdx;
+                const isActive = idx === currentIdx;
+                const isLast = idx === flow.length - 1;
+
+                const dotClass = isCompleted ? 'completed' : (isActive ? 'active' : '');
+                const titleClass = isCompleted ? 'completed' : (isActive ? 'active' : '');
+                const lineClass = isCompleted ? 'completed' : '';
+
+                const ariaLabel = isCompleted ? `${info.label} — completado` : (isActive ? `${info.label} — estado actual` : info.label);
+
+                html += `
+                    <div class="step" role="listitem" aria-label="${ariaLabel}">
+                        <div class="step-indicator">
+                            <div class="step-dot ${dotClass}">
+                                ${isCompleted ? '✓' : emoji}
+                            </div>
+                            ${!isLast ? `<div class="step-line ${lineClass}"></div>` : ''}
+                        </div>
+                        <div class="step-info">
+                            <div class="step-title ${titleClass}">${info.label}</div>
+                            ${isActive ? `<div class="step-subtitle">${info.sub}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+
+            html += '</div>';
+            container.innerHTML = html;
+        }
+
+        // ==================== TTS ANNOUNCEMENTS ====================
+        function announceWithVoice(text) {
+            if (!synthesis || !text) return;
+
+            lastAnnouncement = text;
+
+            // Screen reader
+            document.getElementById('srAnnounce').textContent = text;
+
+            // If audio is disabled, don't speak
+            if (!audioEnabled) return;
+
+            // Show speaking indicator
+            const indicator = document.getElementById('speakingIndicator');
+            indicator.classList.add('visible');
+
+            // Cancel any current speech
+            synthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = currentLanguage === 'pt' ? 'pt-BR' : currentLanguage === 'en' ? 'en-US' : 'es-AR';
+            utterance.rate = 0.9;
+            utterance.pitch = 1;
+            utterance.volume = 1;
+
+            // Try to find a good voice
+            const voices = synthesis.getVoices();
+            const langCode = utterance.lang.split('-')[0];
+            const preferred = voices.find(v => v.lang.startsWith(langCode) && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.startsWith(langCode));
+            if (preferred) utterance.voice = preferred;
+            else if (fallback) utterance.voice = fallback;
+
+            utterance.onstart = () => { isSpeaking = true; };
+            utterance.onend = () => {
+                isSpeaking = false;
+                indicator.classList.remove('visible');
+            };
+            utterance.onerror = () => {
+                isSpeaking = false;
+                indicator.classList.remove('visible');
+            };
+
+            synthesis.speak(utterance);
+        }
+
+        function repeatLastAnnouncement() {
+            if (lastAnnouncement) {
+                // Force enable temporarily for repeat
+                const wasEnabled = audioEnabled;
+                audioEnabled = true;
+                announceWithVoice(lastAnnouncement);
+                audioEnabled = wasEnabled;
+            }
+        }
+
+        // ==================== AUDIO TOGGLE ====================
+        function toggleTrackAudio() {
+            audioEnabled = !audioEnabled;
+            localStorage.setItem(`track_audio_${salonId || orderId}`, audioEnabled ? '1' : '0');
+            updateAudioButton();
+
+            if (!audioEnabled) {
+                synthesis.cancel();
+            } else {
+                // Announce activation
+                const msgs = { es: 'Audio activado', en: 'Audio enabled', pt: 'Áudio ativado' };
+                announceWithVoice(msgs[currentLanguage] || msgs.es);
+            }
+        }
+
+        function updateAudioButton() {
+            const btn = document.getElementById('audioToggleBtn');
+            const icon = document.getElementById('audioToggleIcon');
+            const label = document.getElementById('audioToggleLabel');
+            if (!btn) return;
+
+            const labels = {
+                es: { on: 'Audio activado', off: 'Audio desactivado' },
+                en: { on: 'Audio enabled', off: 'Audio disabled' },
+                pt: { on: 'Áudio ativado', off: 'Áudio desativado' },
+            };
+            const l = labels[currentLanguage] || labels.es;
+
+            if (audioEnabled) {
+                btn.classList.add('audio-on');
+                btn.classList.remove('audio-off');
+                icon.textContent = '🔊';
+                label.textContent = l.on;
+            } else {
+                btn.classList.remove('audio-on');
+                btn.classList.add('audio-off');
+                icon.textContent = '🔇';
+                label.textContent = l.off;
+            }
+        }
+
+        // ==================== ERROR ====================
+        function showError(message) {
+            const container = document.getElementById('stepsContainer');
+            container.innerHTML = `
+                <div class="error-card">
+                    <div class="emoji">😕</div>
+                    <div class="msg">${message}</div>
+                </div>
+            `;
+            announceWithVoice(message);
+        }
+
+        // Preload voices
+        if (synthesis) {
+            synthesis.getVoices();
+            synthesis.onvoiceschanged = () => synthesis.getVoices();
+        }
+
+        // ==================== PUSH NOTIFICATIONS ====================
+        // Auto-subscribe to push on tracking page (client already gave name in voice-chat)
+        async function initTrackingPush() {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window) || !salonId) return;
+            if (Notification.permission === 'denied') return;
+
+            try {
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                await navigator.serviceWorker.ready;
+
+                if (Notification.permission === 'default') {
+                    // Ask permission — important for tracking updates
+                    const permission = await Notification.requestPermission();
+                    if (permission !== 'granted') return;
+                }
+
+                let vapidPublicKey;
+                try {
+                    const resp = await fetch(`${FN}/push/vapid-key`);
+                    const data = await resp.json();
+                    vapidPublicKey = data.publicKey;
+                } catch (e) {
+                    console.error('VAPID error:', e);
+                    return;
+                }
+
+                let subscription = await registration.pushManager.getSubscription();
+                if (subscription) { const cur = subscription.options && subscription.options.applicationServerKey; if (cur) { const a = new Uint8Array(cur), b = urlBase64ToUint8Array(vapidPublicKey); if (a.length !== b.length || a.some((v, i) => v !== b[i])) { await subscription.unsubscribe(); subscription = null; } } }
+                if (!subscription) {
+                    subscription = await registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+                    });
+                }
+
+                // Get client name from the order data
+                const clientName = localStorage.getItem(`chat_name_${salonId}`) || 'Cliente';
+
+                await fetch(`${FN}/push/subscribe`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        tenantId: salonId,
+                        clientName: clientName,
+                        subscription: subscription.toJSON(),
+                        source: 'voice_track',
+                        language: currentLanguage,
+                        timestamp: Date.now()
+                    })
+                });
+                console.log('✅ Push subscription desde tracking page');
+            } catch(e) {
+                console.error('Track push error:', e);
+            }
+        }
+
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+            for (let i = 0; i < rawData.length; ++i) {
+                outputArray[i] = rawData.charCodeAt(i);
+            }
+            return outputArray;
+        }
+
+        // Request push after a short delay
+        setTimeout(() => initTrackingPush(), 3000);
+    </script>
+</body>
+</html>

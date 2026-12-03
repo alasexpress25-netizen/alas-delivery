@@ -1,0 +1,360 @@
+import PinSettings from '@/components/PinSettings';
+import React, { useState, useEffect, useRef } from 'react';
+import { Bell, Check, Clock, TrendingUp, Utensils, FileText, Truck, Settings, Save, Lock, RefreshCw, User, Mail, Phone, Eye, EyeOff, Pencil, ShieldCheck, X, MapPin } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { supabase } from '@/lib/customSupabaseClient';
+import { useToast } from '@/components/ui/use-toast';
+import { useSettings } from '@/contexts/SettingsContext';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
+
+const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
+  const { toast } = useToast();
+  const { t, formatTime } = useSettings();
+  const { refreshRestaurant } = useAuth();
+  const [deliveryCounts, setDeliveryCounts] = useState({
+    pending: 0,
+    preparing: 0,
+    on_way: 0
+  });
+
+  // Estado para la configuración del restaurante
+  const [settings, setSettings] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    address: '',
+    transfer_alias: ''
+  });
+
+  const [isSaving, setIsSaving] = useState(false);
+  const [isEditing, setIsEditMode] = useState(false);
+  const hasInitialized = useRef(false);
+
+  // Estados para mostrar/ocultar campos sensibles
+  const [showPin, setShowPin] = useState(false);
+  const [showEmail, setShowEmail] = useState(false);
+  const [showName, setShowName] = useState(false);
+  const [showAlias, setShowAlias] = useState(false);
+
+  useEffect(() => {
+     if(restaurant && !isEditing) {
+       fetchDeliveryStats();
+
+       // Cargar datos solo si no estamos editando para no perder cambios ni foco
+       setSettings({
+         name: restaurant.name || '',
+         email: restaurant.email || '',
+         phone: restaurant.phone || '',
+         address: restaurant.address || '',
+         transfer_alias: restaurant.transfer_alias || ''
+       });
+
+       hasInitialized.current = true;
+     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restaurant, isEditing]); // Al agregar isEditing aquí, evitamos que el effect sobrescriba mientras escribes
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+
+    // Suscripción a cambios en pedidos para actualizar contadores en tiempo real
+    const channel = supabase
+      .channel(`dashboard_delivery_${restaurant.id}`)
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'delivery_orders', filter: `restaurant_id=eq.${restaurant.id}` },
+        () => {
+          fetchDeliveryStats();
+        }
+      )
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restaurant?.id]);
+
+  const fetchDeliveryStats = async () => {
+      const { data, error } = await supabase
+        .from('delivery_orders')
+        .select('status')
+        .eq('restaurant_id', restaurant.id)
+        .in('status', ['pending', 'preparing', 'out_for_delivery']);
+      
+      if(error) {
+          console.error('[AdminDashboard] Error fetching delivery stats:', error);
+          return;
+      }
+      
+      if(data) {
+          const counts = data.reduce((acc, order) => {
+              if (order.status === 'pending') acc.pending++;
+              else if (order.status === 'preparing') acc.preparing++;
+              else if (order.status === 'out_for_delivery') acc.on_way++;
+              return acc;
+          }, { pending: 0, preparing: 0, on_way: 0 });
+          
+          setDeliveryCounts(counts);
+      }
+  };
+
+  const handleSaveSettings = async () => {
+    if (!restaurant?.id) return;
+
+    setIsSaving(true);
+    try {
+      const { error } = await supabase
+        .from('restaurants')
+        .update({
+          name: settings.name,
+          email: settings.email,
+          phone: settings.phone,
+          address: settings.address,
+          transfer_alias: settings.transfer_alias
+        })
+        .eq('id', restaurant.id);
+
+      if (error) throw error;
+
+      // Refrescar el objeto restaurant en el contexto global
+      await refreshRestaurant();
+
+      toast({
+        title: "Configuración actualizada",
+        description: "Los datos del restaurante se guardaron correctamente.",
+      });
+      setIsEditMode(false);
+    } catch (error) {
+      console.error('Error saving settings:', error);
+      toast({
+        variant: "destructive",
+        title: "Error al guardar",
+        description: error.message
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCancel = () => {
+    // Restaurar valores originales
+    setSettings({
+      name: restaurant.name || '',
+      email: restaurant.email || '',
+      phone: restaurant.phone || '',
+      address: restaurant.address || '',
+      transfer_alias: restaurant.transfer_alias || ''
+    });
+    setIsEditMode(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Card: Estado del Servicio */}
+        <div className="bg-slate-900 text-white rounded-2xl shadow-sm p-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-32 bg-white/5 rounded-full -mr-16 -mt-16 blur-3xl"></div>
+            <h3 className="text-lg font-bold mb-4 flex items-center gap-2 relative z-10">
+                <TrendingUp className="w-5 h-5 text-green-400" /> {t('service_status')}
+            </h3>
+            <div className="relative z-10">
+                <p className="text-slate-400 text-sm mb-1">{t('active_alerts')}</p>
+                <p className="text-5xl font-bold">{notifications.length}</p>
+            </div>
+        </div>
+
+        {/* Card: Estado Delivery */}
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 relative overflow-hidden">
+            <h3 className="text-lg font-bold mb-4 flex items-center gap-2 text-slate-900">
+                <Truck className="w-5 h-5 text-purple-500" /> {t('delivery_status')}
+            </h3>
+            <div className="space-y-2">
+                <div className="flex justify-between items-center">
+                    <p className="text-slate-600 text-sm">{t('delivery_pending')}</p>
+                    <p className="text-xl font-bold text-yellow-600">{deliveryCounts.pending}</p>
+                </div>
+                <div className="flex justify-between items-center">
+                    <p className="text-slate-600 text-sm">{t('delivery_preparing')}</p>
+                    <p className="text-xl font-bold text-orange-600">{deliveryCounts.preparing}</p>
+                </div>
+                <div className="flex justify-between items-center">
+                    <p className="text-slate-600 text-sm">{t('delivery_on_way')}</p>
+                    <p className="text-xl font-bold text-purple-600">{deliveryCounts.on_way}</p>
+                </div>
+            </div>
+        </div>
+      </div>
+
+      {/* Restaurant Settings Full Width Section */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        {/* Settings Header */}
+        <div className="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/50">
+            <div className="flex items-center gap-4">
+                <div className="p-2.5 bg-blue-100 rounded-xl">
+                    <ShieldCheck className="w-6 h-6 text-blue-600" />
+                </div>
+                <div>
+                    <h3 className="text-lg font-bold text-slate-900">Configuración General del Negocio</h3>
+                    <p className="text-sm text-slate-500">Gestioná la información pública y de seguridad de tu negocio</p>
+                </div>
+            </div>
+            {!isEditing ? (
+                <Button
+                    onClick={() => setIsEditMode(true)}
+                    variant="outline"
+                    className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-sm"
+                >
+                    <Pencil className="w-4 h-4 mr-2" /> Editar Configuración
+                </Button>
+            ) : (
+                <div className="flex gap-2">
+                    <Button
+                        onClick={handleCancel}
+                        variant="ghost"
+                        className="text-slate-500"
+                    >
+                        Cancelar
+                    </Button>
+                    <Button
+                        onClick={handleSaveSettings}
+                        disabled={isSaving}
+                        className="bg-slate-900 hover:bg-slate-800 text-white min-w-[120px]"
+                    >
+                        {isSaving ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
+                        Guardar
+                    </Button>
+                </div>
+            )}
+        </div>
+
+        <div className="p-8">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
+                {/* DATOS DE CONTACTO */}
+                <div className="space-y-6">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Datos de Contacto</h4>
+
+                    <div className="space-y-4">
+                        {/* Nombre */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Nombre del Negocio</label>
+                            <div className="relative group">
+                                <Utensils className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                                <input
+                                    type={(!showName && !isEditing) ? "password" : "text"}
+                                    value={settings.name}
+                                    readOnly={!isEditing}
+                                    onChange={(e) => setSettings(prev => ({...prev, name: e.target.value}))}
+                                    className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                />
+                                {!isEditing && (
+                                    <button onClick={() => setShowName(!showName)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
+                                        {showName ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Email */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Email</label>
+                            <div className="relative group">
+                                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                                <input
+                                    type={(!showEmail && !isEditing) ? "password" : "email"}
+                                    value={settings.email}
+                                    readOnly={!isEditing}
+                                    onChange={(e) => setSettings(prev => ({...prev, email: e.target.value}))}
+                                    className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                />
+                                {!isEditing && (
+                                    <button onClick={() => setShowEmail(!showEmail)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
+                                        {showEmail ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Teléfono */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Teléfono</label>
+                            <div className="relative group">
+                                <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={settings.phone}
+                                    readOnly={!isEditing}
+                                    onChange={(e) => setSettings(prev => ({...prev, phone: e.target.value}))}
+                                    className={`w-full pl-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                    placeholder="+54 11 1234 5678"
+                                />
+                            </div>
+                        </div>
+
+                        {/* Dirección */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Dirección del Local</label>
+                            <div className="relative group">
+                                <MapPin className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={settings.address}
+                                    readOnly={!isEditing}
+                                    onChange={(e) => setSettings(prev => ({...prev, address: e.target.value}))}
+                                    className={`w-full pl-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                    placeholder="Av. Ejemplo 123, Ciudad"
+                                />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* PAGOS Y SEGURIDAD */}
+                <div className="space-y-6">
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Pagos y Seguridad</h4>
+
+                    <div className="space-y-4">
+                        {/* Alias */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Alias de Transferencia</label>
+                            <div className="relative group">
+                                <RefreshCw className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                                <input
+                                    type={(!showAlias && !isEditing) ? "password" : "text"}
+                                    value={settings.transfer_alias}
+                                    readOnly={!isEditing}
+                                    onChange={(e) => setSettings(prev => ({...prev, transfer_alias: e.target.value}))}
+                                    className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                    placeholder="MI.ALIAS.MP"
+                                />
+                                {!isEditing && (
+                                    <button onClick={() => setShowAlias(!showAlias)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
+                                        {showAlias ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* PINs por perfil (hasheados en servidor) */}
+                        <PinSettings />
+
+                        {/* Info Note */}
+                        <div className="mt-8 bg-blue-50/50 border border-blue-100 p-4 rounded-2xl relative">
+                            <div className="flex gap-3">
+                                <div className="mt-0.5">
+                                    <Bell className="w-4 h-4 text-blue-500" />
+                                </div>
+                                <p className="text-xs leading-relaxed text-blue-700">
+                                    <strong className="block mb-1">Nota:</strong>
+                                    Los cambios impactan inmediatamente en la base de datos y en la tienda online.
+                                    El Pin de Acceso Maestro permite el ingreso a todas las áreas administrativas.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AdminDashboard;

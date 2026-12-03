@@ -1,0 +1,363 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { supabase } from '@/lib/customSupabaseClient';
+import { useToast } from '@/components/ui/use-toast';
+import { useSettings } from '@/contexts/SettingsContext';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+
+import MenuAdmin from './MenuAdmin';
+import AdminCashbox from './AdminCashbox';
+import AdminDashboard from './AdminDashboard';
+import AdminDiscounts from './AdminDiscounts';
+import SubscriptionPanel from './SubscriptionPanel';
+import AdminQuickSale from './AdminQuickSale';
+import AdminDelivery from './AdminDelivery';
+import AdminQR from './AdminQR';
+
+const AdminPanel = ({ onLogout, restaurant }) => {
+  const { toast } = useToast();
+  const { t, lang, setLang, timezone, setScope, formatTime } = useSettings();
+  const [notifications, setNotifications] = useState([]);
+  const [isTimezoneOpen, setIsTimezoneOpen] = useState(false);
+  const [selectedZone, setSelectedZone] = useState(restaurant?.timezone || 'UTC');
+  const [selectedCountry, setSelectedCountry] = useState(restaurant?.country || '');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [showLangSelector, setShowLangSelector] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const lastFetchRef = useRef(Date.now());
+
+  useEffect(() => {
+      setScope('admin');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const fetchNotifications = useCallback(async () => {
+    if (!restaurant) return;
+    try {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('restaurant_id', restaurant.id)
+        .eq('status', 'sent')
+        .order('created_at', { ascending: false });
+      if (error) throw error;
+      if (data) setNotifications(data);
+      lastFetchRef.current = Date.now();
+    } catch (err) {
+      // Silent error for UX
+    }
+  }, [restaurant]);
+
+  // Realtime subscription
+  useEffect(() => {
+    if(!restaurant) return;
+    fetchNotifications();
+
+    const channel = supabase
+      .channel(`admin_notif_panel_${restaurant.id}`)
+      .on('postgres_changes', 
+        { event: '*', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` }, 
+        (payload) => {
+          if (payload.eventType === 'INSERT') {
+             if (payload.new.status === 'sent') {
+                 setNotifications(prev => [payload.new, ...prev]);
+                 toast({
+                    title: "🔔 " + t('notif_new'),
+                    description: payload.new.message || payload.new.type,
+                 });
+             }
+          } else if (payload.eventType === 'UPDATE') {
+             if (payload.new.status !== 'sent') {
+                 setNotifications(prev => prev.filter(n => n.id !== payload.new.id));
+             } else {
+                 setNotifications(prev => prev.map(n => n.id === payload.new.id ? payload.new : n));
+             }
+          }
+        }
+      )
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, [restaurant, t, toast, fetchNotifications]);
+
+  // Polling de respaldo cada 30s
+  useEffect(() => {
+    if (!restaurant) return;
+    const interval = setInterval(() => { fetchNotifications(); }, 30000);
+    return () => clearInterval(interval);
+  }, [restaurant, fetchNotifications]);
+
+  // Refetch al volver a primer plano
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchRef.current > 5000) {
+        fetchNotifications();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [fetchNotifications]);
+
+  // Wake Lock (mantener pantalla encendida para panel de staff)
+  useEffect(() => {
+    let wakeLock = null;
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) { console.log('Wake Lock no disponible:', e); }
+    };
+    requestWakeLock();
+    const handleVis = () => { if (document.visibilityState === 'visible') requestWakeLock(); };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVis);
+      if (wakeLock) wakeLock.release().catch(() => {});
+    };
+  }, []);
+
+  const handleMarkAsRead = async (id) => {
+      setNotifications(prev => prev.filter(n => n.id !== id));
+      try {
+        await supabase.from('notifications').update({ status: 'read' }).eq('id', id);
+      } catch (e) {
+         console.error("Error marking notification as read", e);
+      }
+  };
+
+  const updateTimezone = async () => {
+      try {
+        // Build update payload with timezone and country
+        const updatePayload = { timezone: selectedZone };
+        if (selectedCountry) {
+          updatePayload.country = selectedCountry;
+          updatePayload.currency = selectedCountry === 'BR' ? 'BRL' : 'ARS';
+          updatePayload.idioma = selectedCountry === 'BR' ? 'pt' : 'es';
+          updatePayload.country_configured = true;
+        }
+        const { error } = await supabase.from('restaurants').update(updatePayload).eq('id', restaurant.id);
+        if (error) throw error;
+        toast({ title: t('timezone_saved'), description: selectedZone });
+        if (selectedCountry) {
+          toast({ title: t('country_saved') || 'País actualizado' });
+        }
+        setIsTimezoneOpen(false);
+        window.location.reload(); 
+      } catch (err) {
+        toast({ variant: "destructive", title: t('error'), description: err.message });
+      }
+  };
+
+  const timezones = [
+      "UTC", "America/Buenos_Aires", "America/New_York", "America/Sao_Paulo", "America/Mexico_City", "America/Bogota", "Europe/Madrid", "Europe/London", "Europe/Paris"
+  ];
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8 pb-20 md:pb-10">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4 relative">
+        <div className="flex justify-between w-full sm:w-auto items-center">
+            <div className="flex items-center gap-4">
+                <div className="flex flex-col items-center">
+                  <img 
+                    src="/icons/icon-192x192.png" 
+                    alt="Alas Delivery Logo" 
+                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-md object-cover border-2 border-slate-100"
+                  />
+                  <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mt-1">Alas Delivery</span>
+                </div>                <div className="h-10 w-px bg-slate-200 mx-1"></div>
+
+                <div>
+                    <h1 className="text-xl sm:text-3xl font-bold text-slate-900 truncate max-w-[150px] sm:max-w-md">{restaurant.name}</h1>
+                    <p className="text-slate-500 text-xs sm:text-sm">{t('dashboard_title')}</p>
+                </div>
+            </div>
+            <Button variant="ghost" size="icon" className="sm:hidden" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </Button>
+        </div>
+        
+        <div className={`${isMobileMenuOpen ? 'flex' : 'hidden'} sm:flex flex-col sm:flex-row w-full sm:w-auto items-stretch sm:items-center gap-2 mt-4 sm:mt-0 border-t sm:border-0 pt-4 sm:pt-0`}>
+            {/* Language Selector */}
+            <div className="relative">
+                <Button variant="ghost" onClick={() => setShowLangSelector(!showLangSelector)} className="w-full sm:w-auto justify-start">
+                     <Globe className="w-4 h-4 mr-2" />
+                     {lang.toUpperCase()}
+                </Button>
+                 {showLangSelector && (
+                    <div className="absolute top-full left-0 sm:left-auto sm:right-0 mt-2 bg-white shadow-xl rounded-lg border border-slate-100 p-1 flex flex-col z-50 min-w-[100px]">
+                        {['es', 'en', 'pt'].map(l => (
+                            <button 
+                              key={l} 
+                              onClick={() => { setLang(l); setShowLangSelector(false); }}
+                              className={`px-3 py-2 text-left text-sm hover:bg-slate-50 rounded ${lang === l ? 'font-bold text-orange-600' : 'text-slate-600'}`}
+                            >
+                                {l.toUpperCase()}
+                            </button>
+                        ))}
+                    </div>
+                )}
+            </div>
+
+            {/* Help Button */}
+            <Dialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
+              <DialogTrigger asChild>
+                  <Button variant="ghost" size="icon" className="text-slate-500 hover:text-orange-600 hover:bg-orange-50 w-full sm:w-10">
+                      <HelpCircle className="w-5 h-5" />
+                  </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-2xl">
+                 <DialogHeader><DialogTitle>{t('help_support')}</DialogTitle></DialogHeader>
+                  <div className="text-center p-4 space-y-3">
+                      <p className="text-slate-600">Contactanos para soporte técnico.</p>
+                      <a
+                        href="https://alastecno.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors font-medium"
+                      >
+                        Visitar alastecno.com
+                      </a>
+                  </div>
+              </DialogContent>
+            </Dialog>
+
+            <Dialog open={isTimezoneOpen} onOpenChange={setIsTimezoneOpen}>
+                <DialogTrigger asChild>
+                    <Button variant="outline" className="justify-start sm:justify-center gap-2 w-full sm:w-auto">
+                        <Globe className="w-4 h-4" /> 
+                        <span>{timezone.split('/')[1] || timezone}</span>
+                    </Button>
+                </DialogTrigger>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle className="text-slate-900">{t('regional_settings')}</DialogTitle>
+                    </DialogHeader>
+                    <div className="py-4 space-y-4">
+                        {/* Country Selector */}
+                        <div>
+                            <label className="text-sm font-medium mb-2 block text-slate-700">{t('country_label') || 'País'}</label>
+                            <select 
+                                className="w-full p-2 border rounded-lg bg-white text-slate-900" 
+                                value={selectedCountry} 
+                                onChange={(e) => setSelectedCountry(e.target.value)}
+                            >
+                                <option value="">{t('select_country') || 'Seleccionar País'}</option>
+                                <option value="AR">🇦🇷 {t('country_argentina') || 'Argentina'} (ARS)</option>
+                                <option value="BR">🇧🇷 {t('country_brazil') || 'Brasil'} (BRL)</option>
+                            </select>
+                            {restaurant?.country && (
+                                <p className="text-xs text-green-600 mt-1">✓ {t('country_label')}: {restaurant.country === 'AR' ? '🇦🇷 Argentina' : '🇧🇷 Brasil'}</p>
+                            )}
+                        </div>
+
+                        {/* Timezone Selector */}
+                        <div>
+                            <label className="text-sm font-medium mb-2 block text-slate-700">{t('select_timezone')}</label>
+                            <select className="w-full p-2 border rounded-lg bg-white text-slate-900" value={selectedZone} onChange={(e) => setSelectedZone(e.target.value)}>
+                                {timezones.map(tz => (<option key={tz} value={tz}>{tz}</option>))}
+                            </select>
+                            <div className="mt-2 p-3 bg-slate-50 rounded text-sm text-slate-500 flex items-center gap-2">
+                                <Clock className="w-4 h-4" />
+                                {t('time')}: {new Date().toLocaleTimeString('en-US', { timeZone: selectedZone })}
+                            </div>
+                        </div>
+                    </div>
+                    <Button onClick={updateTimezone} className="w-full">
+                        <Check className="w-4 h-4 mr-2" /> {t('save')}
+                    </Button>
+                </DialogContent>
+            </Dialog>
+
+            <Button variant="ghost" onClick={onLogout} className="justify-start sm:justify-center text-red-600 hover:bg-red-50 w-full sm:w-auto">
+                <LogOut className="w-5 h-5 mr-2 sm:mr-0" /> <span className="sm:hidden">{t('logout')}</span>
+            </Button>
+        </div>
+      </div>
+
+      <Tabs defaultValue="dashboard" className="w-full">
+        <div className="bg-white p-2 rounded-xl shadow-sm mb-6 overflow-x-auto scrollbar-hide">
+          <TabsList className="w-full justify-start h-auto flex-nowrap bg-transparent gap-2 min-w-max p-1">
+            <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
+            <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
+            <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
+            <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />
+            <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
+            <TabTrigger value="descuentos" icon={Percent} label={t('tab_config')} />
+            <TabTrigger value="qr" icon={QrCode} label={t('tab_qr')} />
+            <TabTrigger value="subscription" icon={ShieldCheck} label={t('tab_subscription')} />
+          </TabsList>
+        </div>
+
+        {/* Notification Panel */}
+        {notifications.length > 0 && (
+          <div className="bg-white p-4 rounded-xl shadow-md border-l-4 border-l-orange-500 space-y-3 mb-6">
+              <h3 className="font-bold text-slate-800 flex items-center gap-2 text-lg">
+                  <Bell className="w-5 h-5 text-orange-500" />
+                  {t('notif_center')} <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">{notifications.length}</span>
+              </h3>
+              <div className="grid gap-2">
+                  {notifications.map(notif => (
+                      <div key={notif.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100 hover:bg-orange-50 transition-colors shadow-sm">
+                          <div className="flex items-center gap-4">
+                              <div className="bg-white p-2 rounded-full border border-slate-200">
+                                {notif.type === 'request_bill' ? <DollarSign className="w-6 h-6 text-green-600" /> : 
+                                 notif.type === 'call_waiter' ? <Bell className="w-6 h-6 text-orange-500" /> :
+                                 <UtensilsCrossed className="w-6 h-6 text-orange-500" />}
+                              </div>
+                              <div>
+                                  <div className="flex items-center gap-2 mb-1">
+                                      <span className="font-bold text-lg text-slate-900">{notif.group_name || `Pedido`}</span>
+                                  </div>
+                                  {notif.message && (
+                                    <p className="text-slate-600 font-medium text-sm">{notif.message}</p>
+                                  )}
+                                  <p className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                                    <Clock className="w-3 h-3" />
+                                    {formatTime(notif.created_at)}
+                                  </p>
+                              </div>
+                          </div>
+                          <div className="flex gap-2">
+                               <Button size="sm" className="h-10 px-6 bg-slate-900 text-white hover:bg-slate-800" onClick={() => handleMarkAsRead(notif.id)}>
+                                    <Check className="w-4 h-4 mr-2" /> {t('seen')}
+                               </Button>
+                          </div>
+                      </div>
+                  ))}
+              </div>
+          </div>
+        )}
+
+        <TabsContent value="dashboard" className="space-y-6">
+          <AdminDashboard notifications={notifications} restaurant={restaurant} onNotificationRead={handleMarkAsRead} />
+        </TabsContent>
+        <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
+        <TabsContent value="caja"><AdminCashbox restaurant={restaurant} /></TabsContent>
+        <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>
+        <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} /></div></TabsContent>
+        <TabsContent value="descuentos"><AdminDiscounts restaurant={restaurant} /></TabsContent>
+        <TabsContent value="qr"><AdminQR restaurant={restaurant} /></TabsContent>
+        <TabsContent value="subscription">
+             <SubscriptionPanel restaurant={restaurant} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+};
+
+const TabTrigger = ({ value, icon: Icon, label, badge }) => (
+  <TabsTrigger value={value} className="px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm data-[state=active]:bg-orange-600 data-[state=active]:text-white text-slate-600 rounded-lg flex items-center gap-1.5 sm:gap-2 transition-all">
+    <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+    {label}
+    {badge > 0 && <span className="ml-1 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">{badge}</span>}
+  </TabsTrigger>
+);
+
+export default AdminPanel;

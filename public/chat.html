@@ -1,0 +1,3347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Chat de Atención</title>
+
+    <!-- Manifest para PWA -->
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+
+    <!-- Socket.IO -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-color: #6366f1;
+            --primary-dark: #4f46e5;
+            --primary-glow: rgba(99, 102, 241, 0.4);
+            --accent-purple: #8b5cf6;
+            --accent-green: #22c55e;
+            --accent-amber: #f59e0b;
+            --accent-red: #ef4444;
+            --bg-deep: #0f172a;
+            --bg-surface: #1e293b;
+            --bg-card: rgba(255, 255, 255, 0.06);
+            --bg-card-hover: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-blur: 16px;
+            --chat-bg: transparent;
+            --user-bubble: linear-gradient(135deg, #6366f1, #8b5cf6);
+            --bot-bubble: rgba(255, 255, 255, 0.08);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --border-subtle: rgba(255, 255, 255, 0.06);
+            --header-bg: rgba(15, 23, 42, 0.85);
+            --input-bg: rgba(15, 23, 42, 0.85);
+            --input-field-bg: rgba(255, 255, 255, 0.06);
+            --body-gradient: linear-gradient(145deg, #0f172a 0%, #1a1a2e 50%, #1e293b 100%);
+            --scrollbar-thumb: rgba(255, 255, 255, 0.1);
+            --btn-secondary-bg: rgba(255, 255, 255, 0.08);
+            --btn-secondary-hover: rgba(255, 255, 255, 0.14);
+            --bubble-shadow: rgba(0, 0, 0, 0.2);
+            --header-title-gradient: linear-gradient(135deg, #e2e8f0, #f8fafc);
+        }
+
+        /* ==================== LIGHT THEME ==================== */
+        [data-theme="light"] {
+            --bg-deep: #f0f4f8;
+            --bg-surface: #ffffff;
+            --bg-card: rgba(0, 0, 0, 0.03);
+            --bg-card-hover: rgba(0, 0, 0, 0.06);
+            --glass-border: rgba(0, 0, 0, 0.08);
+            --glass-bg: rgba(255, 255, 255, 0.7);
+            --bot-bubble: rgba(0, 0, 0, 0.04);
+            --text-primary: #1e293b;
+            --text-secondary: #475569;
+            --text-muted: #94a3b8;
+            --border-subtle: rgba(0, 0, 0, 0.06);
+            --header-bg: rgba(255, 255, 255, 0.88);
+            --input-bg: rgba(255, 255, 255, 0.88);
+            --input-field-bg: rgba(0, 0, 0, 0.04);
+            --body-gradient: linear-gradient(145deg, #f0f4f8 0%, #e8eef5 50%, #ffffff 100%);
+            --scrollbar-thumb: rgba(0, 0, 0, 0.12);
+            --btn-secondary-bg: rgba(0, 0, 0, 0.05);
+            --btn-secondary-hover: rgba(0, 0, 0, 0.1);
+            --bubble-shadow: rgba(0, 0, 0, 0.06);
+            --header-title-gradient: linear-gradient(135deg, #1e293b, #334155);
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: var(--body-gradient);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            color: var(--text-primary);
+        }
+
+        /* ==================== ANIMATED BACKGROUND ==================== */
+        body::before {
+            content: '';
+            position: fixed;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(ellipse at 20% 50%, rgba(99, 102, 241, 0.08) 0%, transparent 50%),
+                        radial-gradient(ellipse at 80% 20%, rgba(139, 92, 246, 0.06) 0%, transparent 50%),
+                        radial-gradient(ellipse at 50% 80%, rgba(34, 197, 94, 0.04) 0%, transparent 50%);
+            animation: bgShift 20s ease-in-out infinite;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        @keyframes bgShift {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            33% { transform: translate(-2%, 1%) rotate(1deg); }
+            66% { transform: translate(1%, -1%) rotate(-0.5deg); }
+        }
+
+        .chat-wrapper {
+            position: relative;
+            z-index: 1;
+        }
+
+        /* ==================== HEADER ==================== */
+        .header {
+            background: var(--header-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            color: var(--text-primary);
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            border-bottom: 1px solid var(--glass-border);
+            box-shadow: 0 4px 30px var(--bubble-shadow);
+        }
+
+        .header-avatar {
+            width: 45px;
+            height: 45px;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            box-shadow: 0 0 20px var(--primary-glow);
+            animation: avatarGlow 3s ease-in-out infinite;
+        }
+
+        @keyframes avatarGlow {
+            0%, 100% { box-shadow: 0 0 20px var(--primary-glow); }
+            50% { box-shadow: 0 0 30px var(--primary-glow), 0 0 60px rgba(99, 102, 241, 0.15); }
+        }
+
+        .header-info h1 {
+            font-size: 18px;
+            font-weight: 600;
+            background: var(--header-title-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .header-info p {
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .status-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--accent-green);
+            border-radius: 50%;
+            margin-right: 6px;
+            box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+            animation: statusPulse 2s infinite;
+        }
+
+        @keyframes statusPulse {
+            0%, 100% { opacity: 1; box-shadow: 0 0 8px rgba(34, 197, 94, 0.6); }
+            50% { opacity: 0.6; box-shadow: 0 0 16px rgba(34, 197, 94, 0.4); }
+        }
+
+        /* ==================== CHAT CONTAINER ==================== */
+
+        /* ==================== THEME TOGGLE ==================== */
+        .theme-toggle {
+            margin-left: auto;
+            width: 42px;
+            height: 42px;
+            border-radius: 50%;
+            border: 1px solid var(--glass-border);
+            background: var(--btn-secondary-bg);
+            color: var(--text-primary);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            flex-shrink: 0;
+        }
+        .theme-toggle:hover {
+            transform: scale(1.1);
+            background: var(--btn-secondary-hover);
+            box-shadow: 0 0 15px var(--primary-glow);
+        }
+        .theme-toggle:active {
+            transform: scale(0.95);
+        }
+
+        /* Light theme specific overrides */
+        [data-theme="light"] .message.bot {
+            background: var(--bot-bubble);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 2px 8px var(--bubble-shadow);
+        }
+        [data-theme="light"] .message.user {
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.25);
+        }
+        [data-theme="light"] .typing-indicator {
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+        }
+        [data-theme="light"] .bg-orb {
+            opacity: 0.15;
+        }
+
+        /* ==================== CHAT CONTAINER (continues) ==================== */
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            padding-bottom: 80px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            background: transparent;
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
+
+        .chat-container::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .chat-container::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .chat-container::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 10px;
+        }
+
+        /* ==================== MESSAGES ==================== */
+        .message {
+            max-width: 85%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            animation: messageSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            line-height: 1.5;
+            font-size: 15px;
+            position: relative;
+        }
+
+        @keyframes messageSlideIn {
+            from { opacity: 0; transform: translateY(16px) scale(0.96); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .message.bot {
+            background: var(--bot-bubble);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            color: var(--text-primary);
+            align-self: flex-start;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 4px 16px var(--bubble-shadow);
+        }
+
+        .message.user {
+            background: var(--user-bubble);
+            color: white;
+            align-self: flex-end;
+            border-bottom-right-radius: 4px;
+            box-shadow: 0 4px 20px var(--primary-glow);
+        }
+
+        .message.system {
+            background: transparent;
+            color: var(--text-muted);
+            align-self: center;
+            font-size: 13px;
+            padding: 8px 16px;
+        }
+
+        /* ==================== TYPING INDICATOR ==================== */
+        .typing-indicator {
+            display: none;
+            align-self: flex-start;
+            background: var(--bot-bubble);
+            backdrop-filter: blur(var(--glass-blur));
+            -webkit-backdrop-filter: blur(var(--glass-blur));
+            border: 1px solid var(--glass-border);
+            padding: 16px 20px;
+            border-radius: 18px;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 4px 16px var(--bubble-shadow);
+        }
+
+        .typing-indicator.show {
+            display: flex;
+            gap: 5px;
+            align-items: center;
+        }
+
+        .typing-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            animation: typingBounce 1.4s infinite;
+            box-shadow: 0 0 6px var(--primary-glow);
+        }
+
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+        @keyframes typingBounce {
+            0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+            30% { transform: translateY(-8px); opacity: 1; }
+        }
+
+        /* ==================== INPUT AREA ==================== */
+        .input-area {
+            background: var(--input-bg);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            padding: 12px 16px;
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+
+        .input-wrapper {
+            flex: 1;
+            background: var(--input-field-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .input-wrapper:focus-within {
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+        }
+
+        #messageInput {
+            flex: 1;
+            border: none;
+            background: transparent;
+            padding: 12px 16px;
+            font-size: 16px;
+            color: var(--text-primary);
+            outline: none;
+            resize: none;
+            max-height: 120px;
+            font-family: inherit;
+        }
+
+        #messageInput::placeholder {
+            color: var(--text-muted);
+        }
+
+        .send-btn {
+            width: 48px;
+            height: 48px;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            border: none;
+            border-radius: 50%;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            flex-shrink: 0;
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        .send-btn:hover {
+            transform: scale(1.1);
+            box-shadow: 0 6px 25px var(--primary-glow);
+        }
+
+        .send-btn:disabled {
+            background: var(--input-field-bg);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .send-btn svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        /* ==================== WELCOME SCREEN ==================== */
+        .welcome-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 10px 12px 10px 12px;
+            text-align: center;
+            overflow: hidden;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .welcome-screen.hidden {
+            display: none;
+        }
+
+        /* Contenedor scrollable para banners */
+        .banners-scroll-container {
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            width: 100%;
+            max-width: 320px;
+            padding: 5px 0;
+            margin: 8px 0;
+            scroll-behavior: smooth;
+            scrollbar-width: thin;
+            scrollbar-color: var(--scrollbar-thumb) transparent;
+        }
+
+        .banners-scroll-container::-webkit-scrollbar {
+            width: 3px;
+        }
+
+        .banners-scroll-container::-webkit-scrollbar-thumb {
+            background: var(--scrollbar-thumb);
+            border-radius: 10px;
+        }
+
+        /* Selector de idioma */
+        .lang-selector-wrapper {
+            margin-bottom: 8px;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .lang-label {
+            display: block;
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-bottom: 3px;
+        }
+
+        .lang-select {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            font-size: 13px;
+            background: var(--input-field-bg);
+            color: var(--text-primary);
+            cursor: pointer;
+            outline: none;
+            appearance: none;
+            background-image: url('data:image/svg+xml;charset=US-ASCII,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path fill="%2394a3b8" d="M7 7l3 3 3-3"/></svg>');
+            background-repeat: no-repeat;
+            background-position: right 10px center;
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .lang-select:focus {
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 0 0 15px rgba(99, 102, 241, 0.15);
+        }
+
+        .lang-select option {
+            background: var(--bg-surface);
+            color: var(--text-primary);
+        }
+
+        /* Caja de notificaciones */
+        .notif-promo-box {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 8px;
+            padding: 10px 12px;
+            margin-bottom: 8px;
+            max-width: 300px;
+            text-align: left;
+            width: 100%;
+            backdrop-filter: blur(10px);
+        }
+
+        .notif-promo-header {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+
+        .notif-icon {
+            font-size: 16px;
+        }
+
+        .notif-title {
+            font-weight: 600;
+            color: var(--primary-color);
+            font-size: 12px;
+        }
+
+        .notif-text {
+            color: var(--text-secondary);
+            font-size: 11px;
+            line-height: 1.3;
+            margin: 0;
+        }
+
+        .welcome-icon {
+            width: 60px;
+            height: 60px;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            margin-bottom: 10px;
+            box-shadow: 0 0 30px var(--primary-glow);
+            animation: welcomeIconFloat 3s ease-in-out infinite;
+        }
+
+        @keyframes welcomeIconFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        .welcome-screen h2 {
+            font-size: 22px;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+            background: var(--header-title-gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .welcome-screen p {
+            color: var(--text-secondary);
+            margin-bottom: 10px;
+            max-width: 300px;
+            font-size: 14px;
+        }
+
+        .welcome-input {
+            width: 100%;
+            max-width: 300px;
+            padding: 12px 16px;
+            border: 1px solid var(--glass-border);
+            border-radius: 10px;
+            font-size: 15px;
+            margin-bottom: 10px;
+            outline: none;
+            background: var(--input-field-bg);
+            color: var(--text-primary);
+            transition: border-color 0.3s, box-shadow 0.3s;
+        }
+
+        .welcome-input:focus {
+            border-color: rgba(99, 102, 241, 0.5);
+            box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+        }
+
+        .welcome-input::placeholder {
+            color: var(--text-muted);
+        }
+
+        .welcome-btn {
+            width: 100%;
+            max-width: 300px;
+            padding: 12px 20px;
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            margin-top: 8px;
+            box-shadow: 0 4px 20px var(--primary-glow);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .welcome-btn::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, transparent 0%, rgba(255,255,255,0.1) 50%, transparent 100%);
+            transform: translateX(-100%);
+            transition: transform 0.6s;
+        }
+
+        .welcome-btn:hover::after {
+            transform: translateX(100%);
+        }
+
+        .welcome-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 30px var(--primary-glow);
+        }
+
+        .welcome-btn:disabled {
+            background: var(--input-field-bg);
+            cursor: not-allowed;
+            box-shadow: none;
+            transform: none;
+        }
+
+        .welcome-btn:disabled::after {
+            display: none;
+        }
+
+        /* ==================== LOADING STATE ==================== */
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(20px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+        }
+
+        .loading-overlay.hidden {
+            display: none;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid var(--glass-border);
+            border-top-color: var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            box-shadow: 0 0 20px var(--primary-glow);
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loading-text {
+            margin-top: 16px;
+            color: var(--text-secondary);
+        }
+
+        /* ==================== ERROR STATE ==================== */
+        .error-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            text-align: center;
+            height: 100%;
+        }
+
+        .error-screen.show {
+            display: flex;
+        }
+
+        .error-icon {
+            font-size: 60px;
+            margin-bottom: 16px;
+        }
+
+        .error-screen h2 {
+            color: var(--accent-red);
+            margin-bottom: 8px;
+        }
+
+        .error-screen p {
+            color: var(--text-secondary);
+            max-width: 300px;
+        }
+
+        /* ==================== QUICK REPLIES ==================== */
+        .quick-replies {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .quick-reply-btn {
+            background: var(--input-field-bg);
+            border: 1px solid var(--glass-border);
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .quick-reply-btn:hover {
+            background: var(--primary-color);
+            color: white;
+            border-color: var(--primary-color);
+            box-shadow: 0 4px 15px var(--primary-glow);
+        }
+
+        /* ==================== BANNER PRINCIPAL EN BIENVENIDA ==================== */
+        .welcome-main-banner {
+            width: 100%;
+            max-width: 300px;
+            margin: 6px 0;
+            position: relative;
+            transition: transform 0.3s ease;
+        }
+
+        .welcome-main-banner:hover {
+            transform: scale(1.02);
+        }
+
+        .welcome-main-banner:hover .chat-ad-banner {
+            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.4);
+        }
+
+        .welcome-main-banner .chat-ad-banner {
+            padding: 10px;
+        }
+
+        .welcome-main-banner .ad-logo-text {
+            font-size: 12px;
+        }
+
+        .welcome-main-banner .ad-title {
+            font-size: 11px;
+        }
+
+        .welcome-main-banner .ad-subtitle {
+            font-size: 10px !important;
+        }
+
+        .welcome-main-banner .ad-description {
+            font-size: 9px;
+        }
+
+        .welcome-main-banner .ad-apps {
+            font-size: 8px !important;
+        }
+
+        .welcome-main-banner .ad-promo-box {
+            padding: 6px;
+        }
+
+        .welcome-main-banner .ad-promo-title {
+            font-size: 10px;
+        }
+
+        .welcome-main-banner .ad-promo-desc {
+            font-size: 9px;
+        }
+
+        .welcome-main-banner .ad-btn {
+            padding: 5px 10px;
+            font-size: 9px;
+        }
+
+        /* ==================== BANNER DE PUBLICIDAD DISPONIBLE ==================== */
+        .ad-space-banner {
+            width: 100%;
+            max-width: 300px;
+            margin: 6px 0;
+            background: linear-gradient(135deg, #1e3a5f 0%, #0d1b2a 100%);
+            border-radius: 8px;
+            padding: 8px 10px;
+            position: relative;
+            overflow: hidden;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-decoration: none;
+            display: block;
+        }
+
+        .ad-space-banner:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 25px rgba(30, 58, 95, 0.5);
+        }
+
+        /* Borde animado para el banner de publicidad */
+        .ad-space-banner::before {
+            content: '';
+            position: absolute;
+            top: -2px;
+            left: -2px;
+            right: -2px;
+            bottom: -2px;
+            background: linear-gradient(90deg,
+                #00ff88, #00d4ff, #7c3aed, #ff0080, #00ff88);
+            background-size: 300% 300%;
+            border-radius: 14px;
+            z-index: -1;
+            animation: adBorderGlow 4s linear infinite;
+        }
+
+        @keyframes adBorderGlow {
+            0% { background-position: 0% 50%; }
+            100% { background-position: 300% 50%; }
+        }
+
+        .ad-space-content {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .ad-space-robot {
+            font-size: 28px;
+            animation: robotBounce 2s ease-in-out infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes robotBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+
+        .ad-space-text {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .ad-space-title {
+            color: #00ff88;
+            font-size: 11px;
+            font-weight: 800;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .ad-space-subtitle {
+            color: #94a3b8;
+            font-size: 9px;
+            margin-bottom: 3px;
+        }
+
+        .ad-space-contact {
+            color: white;
+            font-size: 8px;
+            line-height: 1.3;
+        }
+
+        .ad-space-contact strong {
+            color: #00d4ff;
+        }
+
+        .ad-space-cta {
+            background: linear-gradient(135deg, #00ff88, #00d4ff);
+            color: #0d1b2a;
+            padding: 4px 8px;
+            border-radius: 15px;
+            font-size: 8px;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        /* ==================== BANNER DEL CHAT (después de confirmar turno) ==================== */
+        .chat-ad-banner-wrapper {
+            margin: 12px 4px;
+            max-width: 100%;
+        }
+
+        .chat-ad-banner-wrapper .chat-ad-banner {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            background: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+            border-radius: 12px;
+            padding: 12px;
+            color: white;
+            display: block;
+            max-width: 100%;
+            box-sizing: border-box;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .chat-ad-banner-wrapper .chat-ad-banner:hover {
+            transform: scale(1.02);
+            box-shadow: 0 8px 30px rgba(99, 102, 241, 0.5);
+        }
+
+        .chat-ad-banner-wrapper .ad-close {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            background: rgba(255,255,255,0.2);
+            border: none;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .chat-ad-banner-wrapper .ad-logo {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .chat-ad-banner-wrapper .ad-logo img {
+            width: 28px;
+            height: 28px;
+            border-radius: 6px;
+        }
+
+        .chat-ad-banner-wrapper .ad-logo-text {
+            font-weight: 700;
+            font-size: 12px;
+            color: #a5b4fc;
+        }
+
+        .chat-ad-banner-wrapper .ad-title {
+            font-size: 11px;
+            font-weight: 600;
+            color: #e0e7ff;
+            margin-bottom: 4px;
+        }
+
+        .chat-ad-banner-wrapper .ad-subtitle {
+            font-size: 10px !important;
+            color: #a5b4fc !important;
+            margin-bottom: 6px !important;
+        }
+
+        .chat-ad-banner-wrapper .ad-description {
+            font-size: 10px;
+            color: #c7d2fe;
+            margin-bottom: 4px;
+        }
+
+        .chat-ad-banner-wrapper .ad-apps {
+            font-size: 9px !important;
+            color: #94a3b8 !important;
+            margin-bottom: 8px !important;
+        }
+
+        .chat-ad-banner-wrapper .ad-promo-box {
+            background: rgba(99, 102, 241, 0.3);
+            border-radius: 8px;
+            padding: 8px;
+            margin-bottom: 10px;
+        }
+
+        .chat-ad-banner-wrapper .ad-promo-title {
+            font-size: 10px;
+            font-weight: 700;
+            color: #fbbf24;
+        }
+
+        .chat-ad-banner-wrapper .ad-promo-desc {
+            font-size: 9px;
+            color: #e0e7ff;
+        }
+
+        .chat-ad-banner-wrapper .ad-buttons {
+            display: flex;
+            gap: 8px;
+        }
+
+        .chat-ad-banner-wrapper .ad-btn {
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 10px;
+            font-weight: 600;
+            text-align: center;
+            flex: 1;
+        }
+
+        .chat-ad-banner-wrapper .ad-btn-primary {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: white;
+        }
+
+        .chat-ad-banner-wrapper .ad-btn-secondary {
+            background: var(--btn-secondary-bg);
+            color: var(--text-primary);
+            border: 1px solid var(--glass-border);
+        }
+
+        /* ==================== RESPONSIVE ==================== */
+        @media (min-width: 768px) {
+            body {
+                background: var(--body-gradient);
+                padding: 20px;
+                justify-content: center;
+                align-items: center;
+            }
+
+            .chat-wrapper {
+                width: 100%;
+                max-width: 450px;
+                height: 90vh;
+                max-height: 700px;
+                border-radius: 20px;
+                overflow: hidden;
+                box-shadow: 0 20px 80px rgba(0, 0, 0, 0.5), 0 0 60px rgba(99, 102, 241, 0.1);
+                display: flex;
+                flex-direction: column;
+                border: 1px solid var(--glass-border);
+            }
+
+            .welcome-screen {
+                flex: 1;
+                overflow-y: auto !important;
+                min-height: 0;
+            }
+
+            .header {
+                border-radius: 0;
+            }
+        }
+
+        /* Móvil estándar */
+        @media (max-width: 767px) {
+            .chat-wrapper {
+                height: 100vh;
+                height: 100dvh;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+            }
+
+            .welcome-screen {
+                flex: 1;
+                overflow-y: scroll !important;
+                -webkit-overflow-scrolling: touch;
+                min-height: 0;
+            }
+
+            .welcome-icon {
+                width: 50px;
+                height: 50px;
+                font-size: 25px;
+                margin-bottom: 12px;
+            }
+
+            .welcome-screen h2 {
+                font-size: 20px;
+                margin-bottom: 6px;
+            }
+
+            .welcome-screen p {
+                margin-bottom: 12px;
+                font-size: 14px;
+            }
+
+            .welcome-input {
+                padding: 12px 16px;
+                font-size: 16px;
+                margin-bottom: 12px;
+            }
+
+            /* Banners más compactos en móvil */
+            .welcome-main-banner {
+                max-width: 100%;
+                margin: 10px 0;
+            }
+
+            .welcome-main-banner .chat-ad-banner {
+                padding: 10px;
+            }
+
+            .welcome-main-banner .ad-logo-text {
+                font-size: 13px;
+            }
+
+            .welcome-main-banner .ad-title {
+                font-size: 11px;
+            }
+
+            .welcome-main-banner .ad-subtitle {
+                font-size: 10px !important;
+                margin-bottom: 6px !important;
+            }
+
+            .welcome-main-banner .ad-description {
+                font-size: 10px;
+                margin-bottom: 6px;
+            }
+
+            .welcome-main-banner .ad-apps {
+                font-size: 9px !important;
+                margin-bottom: 8px !important;
+            }
+
+            .welcome-main-banner .ad-promo-box {
+                padding: 6px;
+                margin-bottom: 8px;
+            }
+
+            .welcome-main-banner .ad-promo-title {
+                font-size: 10px;
+            }
+
+            .welcome-main-banner .ad-promo-desc {
+                font-size: 9px;
+            }
+
+            .welcome-main-banner .ad-buttons {
+                gap: 6px;
+            }
+
+            .welcome-main-banner .ad-btn {
+                padding: 6px 10px;
+                font-size: 10px;
+            }
+
+            .ad-space-banner {
+                max-width: 100%;
+                margin: 8px 0;
+                padding: 10px;
+            }
+
+            .ad-space-robot {
+                font-size: 30px;
+            }
+
+            .ad-space-title {
+                font-size: 12px;
+            }
+
+            .ad-space-subtitle {
+                font-size: 10px;
+            }
+
+            .ad-space-contact {
+                font-size: 9px;
+            }
+
+            .ad-space-cta {
+                font-size: 9px;
+                padding: 5px 10px;
+            }
+
+            /* Selector de idioma compacto */
+            .lang-selector-wrapper {
+                margin-bottom: 10px;
+            }
+
+            .lang-label {
+                font-size: 11px;
+                margin-bottom: 3px;
+            }
+
+            .lang-select {
+                padding: 8px 12px;
+                font-size: 13px;
+            }
+
+            /* Caja de notificaciones más compacta */
+            .notif-promo-box {
+                padding: 10px 12px;
+                margin-bottom: 10px;
+            }
+
+            .notif-icon {
+                font-size: 16px;
+            }
+
+            .notif-title {
+                font-size: 12px;
+            }
+
+            .notif-text {
+                font-size: 11px;
+            }
+
+            .welcome-btn {
+                padding: 12px 20px;
+                font-size: 15px;
+                margin-bottom: 15px;
+            }
+        }
+
+        /* Pantallas muy pequeñas o texto muy grande */
+        @media (max-width: 380px), (max-height: 600px) {
+            .welcome-icon {
+                width: 40px;
+                height: 40px;
+                font-size: 20px;
+                margin-bottom: 8px;
+            }
+
+            .welcome-screen h2 {
+                font-size: 18px;
+            }
+
+            .welcome-screen p {
+                font-size: 12px;
+                margin-bottom: 10px;
+            }
+
+            /* Selector de idioma muy compacto */
+            .lang-selector-wrapper {
+                margin-bottom: 8px;
+            }
+
+            .lang-label {
+                font-size: 10px;
+            }
+
+            .lang-select {
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+
+            /* Notificaciones muy compactas */
+            .notif-promo-box {
+                padding: 8px 10px;
+                margin-bottom: 8px;
+            }
+
+            .notif-promo-header {
+                margin-bottom: 4px;
+            }
+
+            .notif-icon {
+                font-size: 14px;
+            }
+
+            .notif-title {
+                font-size: 11px;
+            }
+
+            .notif-text {
+                font-size: 10px;
+            }
+
+            .welcome-main-banner .chat-ad-banner {
+                padding: 8px;
+            }
+
+            .welcome-main-banner .ad-logo img {
+                width: 24px !important;
+                height: 24px !important;
+            }
+
+            .welcome-main-banner .ad-logo-text {
+                font-size: 11px;
+            }
+
+            .welcome-main-banner .ad-title {
+                font-size: 10px;
+            }
+
+            .welcome-main-banner .ad-buttons {
+                flex-direction: column;
+                gap: 4px;
+            }
+
+            .welcome-main-banner .ad-btn {
+                padding: 5px 8px;
+                font-size: 9px;
+                text-align: center;
+                justify-content: center;
+            }
+
+            .ad-space-banner {
+                padding: 8px;
+            }
+
+            .ad-space-content {
+                gap: 8px;
+            }
+
+            .ad-space-robot {
+                font-size: 24px;
+            }
+
+            .ad-space-title {
+                font-size: 11px;
+            }
+
+            .ad-space-subtitle {
+                font-size: 9px;
+                margin-bottom: 4px;
+            }
+
+            .ad-space-contact {
+                font-size: 8px;
+            }
+
+            .ad-space-cta {
+                font-size: 8px;
+                padding: 4px 8px;
+            }
+
+            .welcome-btn {
+                padding: 10px 16px;
+                font-size: 14px;
+            }
+        }
+
+        /* ==================== BOT BUTTONS (Tarea 1) — Futuristic ==================== */
+        .bot-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .bot-btn {
+            padding: 10px 18px;
+            border-radius: 12px;
+            border: none;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            flex: 0 0 auto;
+            max-width: 100%;
+            text-align: left;
+            position: relative;
+            overflow: hidden;
+            letter-spacing: 0.01em;
+        }
+
+        /* Ripple effect on click */
+        .bot-btn::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at var(--ripple-x, 50%) var(--ripple-y, 50%), rgba(255,255,255,0.3) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity 0.4s;
+        }
+
+        .bot-btn:active::after {
+            opacity: 1;
+            transition: opacity 0s;
+        }
+
+        .bot-btn-primary {
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            color: white;
+            box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3);
+        }
+        .bot-btn-secondary {
+            background: var(--btn-secondary-bg);
+            color: var(--text-primary);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(10px);
+        }
+        .bot-btn-danger {
+            background: linear-gradient(135deg, #ef4444, #dc2626);
+            color: white;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);
+        }
+        .bot-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none !important;
+            box-shadow: none !important;
+        }
+        .bot-btn:hover:not(:disabled) {
+            transform: translateY(-2px) scale(1.02);
+        }
+        .bot-btn-primary:hover:not(:disabled) {
+            box-shadow: 0 8px 25px rgba(99, 102, 241, 0.4);
+        }
+        .bot-btn-secondary:hover:not(:disabled) {
+            background: var(--btn-secondary-hover);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+        .bot-btn-danger:hover:not(:disabled) {
+            box-shadow: 0 8px 25px rgba(239, 68, 68, 0.4);
+        }
+        .bot-btn-selected {
+            outline: 2px solid var(--accent-green);
+            outline-offset: 2px;
+            opacity: 0.9 !important;
+        }
+        .bot-btn-used {
+            opacity: 0.3 !important;
+            transform: none !important;
+        }
+
+        /* Stagger animation for buttons */
+        .bot-buttons .bot-btn {
+            animation: btnStagger 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .bot-buttons .bot-btn:nth-child(1) { animation-delay: 0.05s; }
+        .bot-buttons .bot-btn:nth-child(2) { animation-delay: 0.1s; }
+        .bot-buttons .bot-btn:nth-child(3) { animation-delay: 0.15s; }
+        .bot-buttons .bot-btn:nth-child(4) { animation-delay: 0.2s; }
+        .bot-buttons .bot-btn:nth-child(5) { animation-delay: 0.25s; }
+        .bot-buttons .bot-btn:nth-child(6) { animation-delay: 0.3s; }
+        .bot-buttons .bot-btn:nth-child(7) { animation-delay: 0.35s; }
+        .bot-buttons .bot-btn:nth-child(8) { animation-delay: 0.4s; }
+
+        @keyframes btnStagger {
+            from { opacity: 0; transform: translateY(10px) scale(0.9); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ==================== COUNTDOWN (Tarea 5) — Futuristic ==================== */
+        .client-countdown-card {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            border-radius: 16px;
+            padding: 16px;
+            margin: 8px 0;
+            max-width: 85%;
+            align-self: flex-start;
+            animation: messageSlideIn 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            backdrop-filter: blur(var(--glass-blur));
+        }
+        .countdown-active {
+            text-align: center;
+            color: var(--accent-amber);
+            font-weight: 500;
+        }
+        .countdown-timer {
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--accent-amber);
+            margin: 8px 0;
+            text-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
+            font-family: 'Courier New', monospace;
+        }
+        .countdown-bar {
+            background: rgba(245, 158, 11, 0.15);
+            border-radius: 10px;
+            height: 6px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .countdown-progress {
+            background: linear-gradient(90deg, var(--accent-amber), #f97316);
+            height: 100%;
+            border-radius: 10px;
+            transition: width 1s linear;
+            box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);
+        }
+        .countdown-done {
+            text-align: center;
+            color: var(--accent-green);
+            font-size: 16px;
+            padding: 8px;
+            text-shadow: 0 0 10px rgba(34, 197, 94, 0.3);
+        }
+
+        /* ==================== APPROVAL COUNTDOWN (Tarea 6) — Futuristic ==================== */
+        .approval-countdown {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 12px;
+            padding: 10px 16px;
+            margin: 8px 0;
+            max-width: 85%;
+            text-align: center;
+            font-size: 14px;
+            color: var(--text-primary);
+            backdrop-filter: blur(var(--glass-blur));
+        }
+        .approval-countdown strong {
+            font-size: 18px;
+            color: var(--primary-color);
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 0 10px var(--primary-glow);
+        }
+        .countdown-urgent {
+            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(239, 68, 68, 0.1);
+            color: #fca5a5;
+        }
+        .countdown-urgent strong {
+            color: var(--accent-red);
+            animation: urgentBlink 0.5s infinite;
+            text-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
+        }
+        @keyframes urgentBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* ==================== FLOATING DOCK BAR ==================== */
+        .floating-dock {
+            position: fixed;
+            bottom: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 10px;
+            background: var(--header-bg);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid var(--glass-border);
+            border-radius: 50px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3), 0 0 20px var(--primary-glow);
+            z-index: 90;
+            animation: dockSlideUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+            transition: opacity 0.3s, transform 0.3s;
+        }
+
+        .floating-dock.hidden {
+            opacity: 0;
+            transform: translateX(-50%) translateY(20px);
+            pointer-events: none;
+        }
+
+        @keyframes dockSlideUp {
+            from { opacity: 0; transform: translateX(-50%) translateY(30px) scale(0.9); }
+            to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+        }
+
+        .dock-btn {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 56px;
+            height: 50px;
+            border-radius: 16px;
+            border: none;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            position: relative;
+            overflow: hidden;
+            gap: 2px;
+        }
+
+        .dock-btn-icon {
+            font-size: 20px;
+            line-height: 1;
+            transition: transform 0.3s;
+        }
+
+        .dock-btn-label {
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
+            line-height: 1;
+            opacity: 0.9;
+        }
+
+        .dock-btn:hover .dock-btn-icon {
+            transform: scale(1.15) translateY(-1px);
+        }
+
+        .dock-btn:active {
+            transform: scale(0.93);
+        }
+
+        /* Ripple on dock buttons */
+        .dock-btn::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.25) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .dock-btn:active::after {
+            opacity: 1;
+            transition: opacity 0s;
+        }
+
+        /* Menu button */
+        .dock-btn-menu {
+            background: linear-gradient(135deg, var(--primary-color), var(--accent-purple));
+            color: white;
+            box-shadow: 0 4px 12px var(--primary-glow);
+        }
+        .dock-btn-menu:hover {
+            box-shadow: 0 6px 20px var(--primary-glow);
+            transform: translateY(-2px);
+        }
+
+        /* Voice/Audio toggle button */
+        .dock-btn-voice {
+            background: linear-gradient(135deg, #6b7280, #4b5563);
+            color: white;
+            box-shadow: 0 4px 12px rgba(107, 114, 128, 0.3);
+        }
+        .dock-btn-voice:hover {
+            box-shadow: 0 6px 20px rgba(107, 114, 128, 0.4);
+            transform: translateY(-2px);
+        }
+        .dock-btn-voice.audio-active {
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
+            animation: audioPulse 2s ease-in-out infinite;
+        }
+        @keyframes audioPulse {
+            0%, 100% { box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3); }
+            50% { box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5); }
+        }
+
+        /* WhatsApp button */
+        .dock-btn-wa {
+            background: linear-gradient(135deg, #22c55e, #16a34a);
+            color: white;
+            box-shadow: 0 4px 12px rgba(34, 197, 94, 0.3);
+        }
+        .dock-btn-wa:hover {
+            box-shadow: 0 6px 20px rgba(34, 197, 94, 0.4);
+            transform: translateY(-2px);
+        }
+
+        /* Tracking button */
+        .dock-btn-track {
+            background: linear-gradient(135deg, #3b82f6, #2563eb);
+            color: white;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+        }
+        .dock-btn-track:hover {
+            box-shadow: 0 6px 20px rgba(59, 130, 246, 0.4);
+            transform: translateY(-2px);
+        }
+        .dock-btn-track.hidden { display: none; }
+
+        /* Dock divider */
+        .dock-divider {
+            width: 1px;
+            height: 30px;
+            background: var(--glass-border);
+            flex-shrink: 0;
+        }
+
+        /* Dock tooltip on hover */
+        .dock-btn[title]:hover::before {
+            content: attr(title);
+            position: absolute;
+            bottom: calc(100% + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--bg-surface);
+            color: var(--text-primary);
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 11px;
+            white-space: nowrap;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        /* Light theme adjustments for dock */
+        [data-theme="light"] .floating-dock {
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0,0,0,0.04);
+        }
+
+        /* ==================== MESSAGE TIMESTAMPS ==================== */
+        .message-time {
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-top: 4px;
+            opacity: 0.7;
+            text-align: right;
+        }
+        .message.bot .message-time {
+            text-align: left;
+        }
+
+        /* ==================== HAPTIC FEEDBACK ANIMATION ==================== */
+        @keyframes hapticPop {
+            0% { transform: scale(1); }
+            50% { transform: scale(0.96); }
+            100% { transform: scale(1); }
+        }
+        .haptic-pop {
+            animation: hapticPop 0.15s ease-in-out;
+        }
+
+        /* Desktop dock positioning inside chat wrapper */
+        @media (min-width: 768px) {
+            .floating-dock {
+                position: absolute;
+                bottom: 70px;
+            }
+        }
+
+        /* Mobile adjustments for dock */
+        @media (max-width: 767px) {
+            .floating-dock {
+                bottom: 70px;
+            }
+        }
+
+    </style>
+</head>
+<body>
+    <div class="chat-wrapper">
+        <!-- Loading Overlay -->
+        <div class="loading-overlay" id="loadingOverlay">
+            <div class="spinner"></div>
+            <p class="loading-text" id="loadingText">Conectando...</p>
+        </div>
+
+        <!-- Error Screen -->
+        <div class="error-screen" id="errorScreen">
+            <div class="error-icon">😕</div>
+            <h2 id="errorTitle">No se pudo conectar</h2>
+            <p id="errorMessage">El salón no está disponible en este momento.</p>
+        </div>
+
+        <!-- Header -->
+        <div class="header" id="chatHeader" style="display: none;">
+            <div class="header-avatar">🤖</div>
+            <div class="header-info">
+                <h1 id="salonName">Asistente Virtual</h1>
+                <p><span class="status-dot"></span><span id="statusText">En línea</span></p>
+            </div>
+            <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" title="Cambiar tema">🌙</button>
+        </div>
+
+        <!-- Welcome Screen -->
+        <div class="welcome-screen" id="welcomeScreen" style="display: none;">
+            <div class="welcome-icon">🚀</div>
+            <h2 id="welcomeTitle">¡Hola!</h2>
+
+            <!-- Selector de idioma + moneda -->
+            <div style="display: flex; gap: 8px; align-items: flex-end; width: 100%; max-width: 300px; margin-bottom: 8px;">
+                <div class="lang-selector-wrapper" style="margin-bottom: 0; flex: 1;">
+                    <label class="lang-label" id="langLabel">🌐 Idioma</label>
+                    <select id="languageSelect" class="lang-select" onchange="changeLanguage(this.value)">
+                        <option value="es">🇪🇸 Español</option>
+                        <option value="en">🇺🇸 English</option>
+                        <option value="pt">🇧🇷 Português</option>
+                    </select>
+                </div>
+                <div class="lang-selector-wrapper" style="margin-bottom: 0; flex: 1;">
+                    <label class="lang-label" id="currencyLabel">💲 Moneda</label>
+                    <select id="currencySelect" class="lang-select" onchange="changeCurrency(this.value)">
+                    </select>
+                </div>
+                <button id="welcomeAudioBtn" onclick="toggleAudio()" title="Audio" style="
+                    width: 42px; height: 42px; border-radius: 10px; border: 1px solid var(--glass-border);
+                    background: var(--input-field-bg); color: var(--text-primary); font-size: 20px;
+                    cursor: pointer; display: flex; align-items: center; justify-content: center;
+                    transition: all 0.3s ease; flex-shrink: 0;
+                ">
+                    <span id="welcomeAudioIcon">🔇</span>
+                </button>
+            </div>
+
+            <p id="welcomeSubtitle">Para comenzar, por favor ingresá tu nombre:</p>
+            <input type="text" class="welcome-input" id="nameInput" placeholder="Tu nombre" maxlength="50">
+
+            <!-- Contenedor scrollable para banners -->
+            <div class="banners-scroll-container">
+                <!-- ==================== BANNER PRINCIPAL ALAS EXPRESS ==================== -->
+                <a href="https://alasexpressweb.com" target="_blank" class="welcome-main-banner" style="text-decoration: none; display: block;">
+                    <div class="chat-ad-banner" style="cursor: pointer;">
+                        <!-- Logo y nombre de empresa -->
+                        <div class="ad-logo">
+                            <img src="/Logo.png" alt="Alas Express Web" onerror="this.style.display='none'" style="width: 32px; height: 32px;">
+                            <span class="ad-logo-text">🚀 ALAS EXPRESS WEB</span>
+                        </div>
+
+                        <div class="ad-title" id="welcomeAdTitle">━━━ Soluciones Tecnológicas ━━━</div>
+                        <div class="ad-subtitle" style="font-size: 12px; color: #a5b4fc; margin-bottom: 8px; font-weight: 500;" id="welcomeAdSubtitle">Simplifica tu trabajo y tenelo en la palma de tu mano</div>
+                        <div class="ad-description" id="welcomeAdDesc">Bot con IA, apps de gestión y recordatorios automáticos.</div>
+                        <div class="ad-apps" style="font-size: 10px; color: #94a3b8; margin-bottom: 10px;" id="welcomeAdApps">📱 Logística • Servicios • Ventas • Restaurantes • Lavaderos y más...</div>
+
+                        <!-- Caja de promoción -->
+                        <div class="ad-promo-box">
+                            <div class="ad-promo-title" id="welcomePromoTitle">🎁 Oferta Especial</div>
+                            <div class="ad-promo-desc" id="welcomePromoDesc">2 meses GRATIS + configuración. ¡Recomendá 2 amigos!</div>
+                        </div>
+
+                        <div class="ad-buttons">
+                            <span class="ad-btn ad-btn-primary" id="welcomeBtnWeb">
+                                🌐 Visitar Web
+                            </span>
+                            <span class="ad-btn ad-btn-secondary" id="welcomeBtnApps">
+                                📱 Ver Apps
+                            </span>
+                        </div>
+                    </div>
+                </a>
+
+                <!-- ==================== BANNER ESPACIO PUBLICITARIO ==================== -->
+                <a href="/publicidad.html" target="_blank" class="ad-space-banner" title="Publicita tu negocio aquí">
+                    <div class="ad-space-content">
+                        <div class="ad-space-robot">🤖</div>
+                        <div class="ad-space-text">
+                            <div class="ad-space-title" id="adSpaceTitle">📢 Tu Publicidad Aquí</div>
+                            <div class="ad-space-subtitle" id="adSpaceSubtitle">¡Llegá a miles de clientes!</div>
+                            <div class="ad-space-contact">
+                                <strong>📧</strong> alasexpress25@gmail.com<br>
+                                <strong>📱</strong> +54 9 11 3465-9651
+                            </div>
+                        </div>
+                        <div class="ad-space-cta" id="adSpaceCta">Contactar →</div>
+                    </div>
+                </a>
+            </div>
+
+            <button class="welcome-btn" id="startChatBtn" onclick="startChat()">Comenzar Chat</button>
+        </div>
+
+        <!-- Chat Container -->
+        <div class="chat-container" id="chatContainer" style="display: none;">
+            <!-- Messages will be inserted here -->
+        </div>
+
+        <!-- Typing Indicator -->
+        <div class="typing-indicator" id="typingIndicator">
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+            <div class="typing-dot"></div>
+        </div>
+
+        <!-- Input Area -->
+        <div class="input-area" id="inputArea" style="display: none;">
+            <div class="input-wrapper">
+                <textarea id="messageInput" placeholder="Escribí tu mensaje..." rows="1"></textarea>
+            </div>
+            <button class="send-btn" id="sendBtn" onclick="sendMessage()" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>
+                </svg>
+            </button>
+        </div>
+
+        <!-- Floating Dock Bar -->
+        <div class="floating-dock hidden" id="floatingDock">
+            <button class="dock-btn dock-btn-menu" id="dockMenuBtn" onclick="dockGoToMenu()" title="">
+                <span class="dock-btn-icon">🏠</span>
+                <span class="dock-btn-label" id="dockMenuLabel">Menú</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button class="dock-btn dock-btn-voice" id="dockVoiceBtn" onclick="toggleAudio()" title="">
+                <span class="dock-btn-icon" id="dockVoiceIcon">🔇</span>
+                <span class="dock-btn-label" id="dockVoiceLabel">Audio</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button class="dock-btn dock-btn-wa" id="dockWhatsAppBtn" onclick="dockOpenWhatsApp()" title="">
+                <span class="dock-btn-icon">💬</span>
+                <span class="dock-btn-label" id="dockWaLabel">Ayuda</span>
+            </button>
+            <div class="dock-divider" id="dockTrackDivider"></div>
+            <button class="dock-btn dock-btn-track" id="dockTrackBtn" onclick="dockOpenTracking()" title="">
+                <span class="dock-btn-icon">📦</span>
+                <span class="dock-btn-label" id="dockTrackLabel">Seguimiento</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // ==================== TEMA (DARK/LIGHT) ====================
+        function initTheme() {
+            const saved = localStorage.getItem('chat_theme') || 'dark';
+            document.documentElement.setAttribute('data-theme', saved);
+            updateThemeIcon(saved);
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme') || 'dark';
+            const next = current === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('chat_theme', next);
+            updateThemeIcon(next);
+        }
+
+        function updateThemeIcon(theme) {
+            const btn = document.getElementById('themeToggle');
+            if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+        }
+
+        // Init theme ASAP to avoid flash
+        initTheme();
+
+        // ==================== CONFIGURACIÓN ====================
+
+        // Obtener salonId de la URL: /chat/salon_maria o ?salon=salon_maria
+        const pathParts = window.location.pathname.split('/');
+        const salonIdFromPath = pathParts[pathParts.length - 1];
+        const urlParams = new URLSearchParams(window.location.search);
+        const SALON_ID = urlParams.get('salon') || salonIdFromPath || '';
+
+        // Servidor (mismo origen)
+        const SERVER_URL = window.location.origin;
+        // Backend: Supabase (funcion `bot` + `push`, Realtime para avisos en vivo)
+        const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1';
+        const SB_URL = 'https://fpiocfqsroszjgesleat.supabase.co';
+        const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZwaW9jZnFzcm9zempnZXNsZWF0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzEyMDk1NTQsImV4cCI6MjA4Njc4NTU1NH0.G6ZUIcQu37pM9EMQTGuD81sBl3DlDf93darkyL0Xed8'; // clave anon (publica por diseño)
+        let TENANT_ID = SALON_ID; // id real del restaurante (SALON_ID puede ser un slug)
+
+        // ==================== VARIABLES ====================
+
+        let clientId = null;
+        let conversationId = null;
+        let clientName = '';
+        let isConnected = false;
+        let currentLanguage = localStorage.getItem('chat_language') || 'es';
+        let isDeliveryMode = false; // Detect delivery vs turnos mode
+        let contactPhone = null; // Restaurant WhatsApp phone
+        let businessName = ''; // Restaurant name for WhatsApp
+
+        // ==================== MONEDA / CURRENCY ====================
+        const CURRENCIES = [
+            { code: 'ARS', symbol: '$', label: '🇦🇷 $ ARS', spoken: 'pesos' },
+            { code: 'USD', symbol: 'US$', label: '🇺🇸 US$ USD', spoken: 'dólares' },
+            { code: 'BRL', symbol: 'R$', label: '🇧🇷 R$ BRL', spoken: 'reales' },
+            { code: 'EUR', symbol: '€', label: '🇪🇺 € EUR', spoken: 'euros' },
+            { code: 'MXN', symbol: 'MX$', label: '🇲🇽 MX$ MXN', spoken: 'pesos mexicanos' },
+            { code: 'COP', symbol: 'COL$', label: '🇨🇴 COL$ COP', spoken: 'pesos colombianos' },
+            { code: 'CLP', symbol: 'CL$', label: '🇨🇱 CL$ CLP', spoken: 'pesos chilenos' },
+            { code: 'PEN', symbol: 'S/', label: '🇵🇪 S/ PEN', spoken: 'soles' },
+            { code: 'UYU', symbol: '$U', label: '🇺🇾 $U UYU', spoken: 'pesos uruguayos' },
+            { code: 'VES', symbol: 'Bs', label: '🇻🇪 Bs VES', spoken: 'bolívares' },
+            { code: 'PYG', symbol: '₲', label: '🇵🇾 ₲ PYG', spoken: 'guaraníes' },
+            { code: 'GBP', symbol: '£', label: '🇬🇧 £ GBP', spoken: 'libras' },
+        ];
+        let selectedCurrencySpoken = (CURRENCIES.find(c => c.code === (localStorage.getItem('currency_preference') || 'ARS')) || CURRENCIES[0]).spoken;
+        let selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
+        let selectedCurrencySymbol = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).symbol;
+
+        function changeCurrency(code) {
+            const currency = CURRENCIES.find(c => c.code === code);
+            if (currency) {
+                selectedCurrencyCode = currency.code;
+                selectedCurrencySymbol = currency.symbol;
+                selectedCurrencySpoken = currency.spoken;
+                localStorage.setItem('currency_preference', code);
+            }
+        }
+
+        // Reemplaza el símbolo $ por la moneda elegida en mensajes del bot
+        function applyCurrencyToText(text) {
+            if (!text || selectedCurrencySymbol === '$') return text;
+            // Match $ followed by a digit (price pattern)
+            return text.replace(/\$(\d)/g, selectedCurrencySymbol + '$1');
+        }
+
+        // Para TTS: reemplaza símbolos de moneda por su nombre hablado
+        function applyCurrencyForSpeech(text) {
+            if (!text) return text;
+            // Replace common currency symbol patterns with spoken name
+            return text
+                .replace(/US\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/MX\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/COL\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/CL\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/R\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$U\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/Bs\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/S\/\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/₲\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/£\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/€\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken)
+                .replace(/\$\s?([\.\d,]+)/g, '$1 ' + selectedCurrencySpoken);
+        }
+
+        // ==================== TRADUCCIONES ====================
+
+        // Delivery mode translations (override)
+        const deliveryTranslations = {
+            es: {
+                notifTitle: '¡No te pierdas tus pedidos!',
+                notifText: 'Activá las notificaciones y te enviaremos <strong>actualizaciones</strong> de tu pedido, <strong>promociones exclusivas</strong> y confirmaciones al instante. ¡Seguí tu delivery en tiempo real! ✨',
+                errorDefault: 'El restaurante no está disponible en este momento.',
+                notifPromptTitle: '🎁 ¡Activá las notificaciones!',
+                notifPromptLine1: '✅ Estado de tus pedidos',
+                notifPromptLine2: '✅ Ofertas y promociones exclusivas',
+                notifPromptLine3: '✅ Confirmaciones al instante',
+            },
+            en: {
+                notifTitle: "Don't miss your orders!",
+                notifText: "Enable notifications and we'll send you <strong>order updates</strong>, <strong>exclusive promotions</strong> and instant confirmations. Track your delivery in real time! ✨",
+                errorDefault: 'The restaurant is not available at this time.',
+                notifPromptTitle: '🎁 Enable notifications!',
+                notifPromptLine1: '✅ Order status updates',
+                notifPromptLine2: '✅ Exclusive offers and promotions',
+                notifPromptLine3: '✅ Instant confirmations',
+            },
+            pt: {
+                notifTitle: 'Não perca seus pedidos!',
+                notifText: 'Ative as notificações e enviaremos <strong>atualizações</strong> do seu pedido, <strong>promoções exclusivas</strong> e confirmações instantâneas. Acompanhe seu delivery em tempo real! ✨',
+                errorDefault: 'O restaurante não está disponível no momento.',
+                notifPromptTitle: '🎁 Ative as notificações!',
+                notifPromptLine1: '✅ Status dos seus pedidos',
+                notifPromptLine2: '✅ Ofertas e promoções exclusivas',
+                notifPromptLine3: '✅ Confirmações instantâneas',
+            }
+        };
+
+        const translations = {
+            es: {
+                welcomeTitle: '¡Hola!',
+                welcomeSubtitle: 'Para comenzar, por favor ingresá tu nombre:',
+                namePlaceholder: 'Tu nombre',
+                startChat: 'Comenzar Chat',
+                notifTitle: '¡No te pierdas tu turno!',
+                notifText: 'Activá las notificaciones y te enviaremos <strong>recordatorios</strong> antes de tu cita, <strong>promociones exclusivas</strong> y confirmaciones al instante. ¡Nunca más olvides un turno! ✨',
+                statusOnline: 'En línea',
+                loading: 'Conectando...',
+                errorTitle: 'No se pudo conectar',
+                errorDefault: 'El salón no está disponible en este momento.',
+                messagePlaceholder: 'Escribí tu mensaje...',
+                notifPromptTitle: '🎁 ¡Activá las notificaciones!',
+                notifPromptLine1: '✅ Recordatorios de tus turnos',
+                notifPromptLine2: '✅ Ofertas y promociones exclusivas',
+                notifPromptLine3: '✅ Confirmaciones al instante',
+                notifPromptBtn: '¡Activar!',
+                notifEnabled: '🎉 ¡Notificaciones activadas!',
+                notifEnabledBody: 'Te avisaremos sobre tus turnos',
+                // Banner principal bienvenida
+                welcomeAdTitle: '━━━ Soluciones Tecnológicas ━━━',
+                welcomeAdSubtitle: 'Simplifica tu trabajo y tenelo en la palma de tu mano',
+                welcomeAdDesc: 'Bot con IA, apps de gestión y recordatorios automáticos.',
+                welcomeAdApps: '📱 Logística • Servicios • Ventas • Restaurantes • Lavaderos y más...',
+                welcomePromoTitle: '🎁 Oferta Especial',
+                welcomePromoDesc: '2 meses GRATIS + configuración. ¡Recomendá 2 amigos!',
+                welcomeBtnWeb: '🌐 Visitar Web',
+                welcomeBtnApps: '📱 Ver Apps',
+                // Banner espacio publicitario
+                adSpaceTitle: '📢 Tu Publicidad Aquí',
+                adSpaceSubtitle: '¡Llegá a miles de clientes!',
+                adSpaceCta: 'Contactar →'
+            },
+            en: {
+                welcomeTitle: 'Hello!',
+                welcomeSubtitle: 'To get started, please enter your name:',
+                namePlaceholder: 'Your name',
+                startChat: 'Start Chat',
+                notifTitle: "Don't miss your appointment!",
+                notifText: 'Enable notifications and we\'ll send you <strong>reminders</strong> before your appointment, <strong>exclusive promotions</strong> and instant confirmations. Never forget an appointment again! ✨',
+                statusOnline: 'Online',
+                loading: 'Connecting...',
+                errorTitle: 'Connection failed',
+                errorDefault: 'The salon is not available at this time.',
+                messagePlaceholder: 'Write your message...',
+                notifPromptTitle: '🎁 Enable notifications!',
+                notifPromptLine1: '✅ Appointment reminders',
+                notifPromptLine2: '✅ Exclusive offers and promotions',
+                notifPromptLine3: '✅ Instant confirmations',
+                notifPromptBtn: 'Enable!',
+                notifEnabled: '🎉 Notifications enabled!',
+                notifEnabledBody: "We'll notify you about your appointments",
+                // Welcome banner
+                welcomeAdTitle: '━━━ Tech Solutions ━━━',
+                welcomeAdSubtitle: 'Simplify your work and have it in your hand',
+                welcomeAdDesc: 'AI Bot, management apps and automatic reminders.',
+                welcomeAdApps: '📱 Logistics • Services • Sales • Restaurants • Car Washes & more...',
+                welcomePromoTitle: '🎁 Special Offer',
+                welcomePromoDesc: '2 months FREE + setup. Refer 2 friends!',
+                welcomeBtnWeb: '🌐 Visit Website',
+                welcomeBtnApps: '📱 See Apps',
+                // Ad space banner
+                adSpaceTitle: '📢 Your Ad Here',
+                adSpaceSubtitle: 'Reach thousands of customers!',
+                adSpaceCta: 'Contact →'
+            },
+            pt: {
+                welcomeTitle: 'Olá!',
+                welcomeSubtitle: 'Para começar, por favor digite seu nome:',
+                namePlaceholder: 'Seu nome',
+                startChat: 'Iniciar Chat',
+                notifTitle: 'Não perca seu horário!',
+                notifText: 'Ative as notificações e enviaremos <strong>lembretes</strong> antes do seu horário, <strong>promoções exclusivas</strong> e confirmações instantâneas. Nunca mais esqueça um horário! ✨',
+                statusOnline: 'Online',
+                loading: 'Conectando...',
+                errorTitle: 'Falha na conexão',
+                errorDefault: 'O salão não está disponível no momento.',
+                messagePlaceholder: 'Escreva sua mensagem...',
+                notifPromptTitle: '🎁 Ative as notificações!',
+                notifPromptLine1: '✅ Lembretes de horários',
+                notifPromptLine2: '✅ Ofertas e promoções exclusivas',
+                notifPromptLine3: '✅ Confirmações instantâneas',
+                notifPromptBtn: 'Ativar!',
+                notifEnabled: '🎉 Notificações ativadas!',
+                notifEnabledBody: 'Vamos avisar sobre seus horários',
+                // Banner principal boas-vindas
+                welcomeAdTitle: '━━━ Soluções Tecnológicas ━━━',
+                welcomeAdSubtitle: 'Simplifique seu trabalho e tenha na palma da mão',
+                welcomeAdDesc: 'Bot com IA, apps de gestão e lembretes automáticos.',
+                welcomeAdApps: '📱 Logística • Serviços • Vendas • Restaurantes • Lava-rápidos e mais...',
+                welcomePromoTitle: '🎁 Oferta Especial',
+                welcomePromoDesc: '2 meses GRÁTIS + configuração. Indique 2 amigos!',
+                welcomeBtnWeb: '🌐 Visitar Site',
+                welcomeBtnApps: '📱 Ver Apps',
+                // Banner espaço publicitário
+                adSpaceTitle: '📢 Sua Publicidade Aqui',
+                adSpaceSubtitle: 'Alcance milhares de clientes!',
+                adSpaceCta: 'Contatar →'
+            }
+        };
+
+        // Función para cambiar idioma
+        function changeLanguage(lang) {
+            currentLanguage = lang;
+            localStorage.setItem('chat_language', lang);
+            applyTranslations();
+            updateDockLabels();
+        }
+
+        // Aplicar traducciones a todos los elementos
+        function applyTranslations() {
+            let t = translations[currentLanguage];
+            
+            // If in delivery mode, override certain translations
+            if (isDeliveryMode && deliveryTranslations[currentLanguage]) {
+                t = { ...t, ...deliveryTranslations[currentLanguage] };
+            }
+
+            // Welcome screen
+            document.getElementById('welcomeTitle').textContent = t.welcomeTitle;
+            document.getElementById('welcomeSubtitle').textContent = t.welcomeSubtitle;
+            document.getElementById('nameInput').placeholder = t.namePlaceholder;
+            document.getElementById('startChatBtn').textContent = t.startChat;
+
+            // Header & status
+            document.getElementById('statusText').textContent = t.statusOnline;
+
+            // Loading & error
+            document.getElementById('loadingText').textContent = t.loading;
+            document.getElementById('errorTitle').textContent = t.errorTitle;
+
+            // Message input
+            document.getElementById('messageInput').placeholder = t.messagePlaceholder;
+
+            // Set language selector value
+            document.getElementById('languageSelect').value = currentLanguage;
+
+            // Currency label translation
+            const currencyLabels = { es: '💲 Moneda', en: '💲 Currency', pt: '💲 Moeda' };
+            const currLabel = document.getElementById('currencyLabel');
+            if (currLabel) currLabel.textContent = currencyLabels[currentLanguage] || currencyLabels.es;
+
+            // Banners de bienvenida
+            if (document.getElementById('welcomeAdTitle')) {
+                document.getElementById('welcomeAdTitle').textContent = t.welcomeAdTitle;
+                document.getElementById('welcomeAdSubtitle').textContent = t.welcomeAdSubtitle;
+                document.getElementById('welcomeAdDesc').textContent = t.welcomeAdDesc;
+                document.getElementById('welcomeAdApps').textContent = t.welcomeAdApps;
+                document.getElementById('welcomePromoTitle').textContent = t.welcomePromoTitle;
+                document.getElementById('welcomePromoDesc').textContent = t.welcomePromoDesc;
+                document.getElementById('welcomeBtnWeb').innerHTML = t.welcomeBtnWeb;
+                document.getElementById('welcomeBtnApps').innerHTML = t.welcomeBtnApps;
+            }
+
+            // Banner espacio publicitario
+            if (document.getElementById('adSpaceTitle')) {
+                document.getElementById('adSpaceTitle').textContent = t.adSpaceTitle;
+                document.getElementById('adSpaceSubtitle').textContent = t.adSpaceSubtitle;
+                document.getElementById('adSpaceCta').textContent = t.adSpaceCta;
+            }
+        }
+
+        // ==================== ELEMENTOS DOM ====================
+
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const errorScreen = document.getElementById('errorScreen');
+        const errorMessage = document.getElementById('errorMessage');
+        const welcomeScreen = document.getElementById('welcomeScreen');
+        const chatHeader = document.getElementById('chatHeader');
+        const chatContainer = document.getElementById('chatContainer');
+        const inputArea = document.getElementById('inputArea');
+        const typingIndicator = document.getElementById('typingIndicator');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const salonNameEl = document.getElementById('salonName');
+        const nameInput = document.getElementById('nameInput');
+
+        // ==================== INICIALIZACIÓN ====================
+
+        async function init() {
+            // Aplicar idioma guardado
+            applyTranslations();
+
+            // Poblar dropdown de moneda
+            const currencySelect = document.getElementById('currencySelect');
+            if (currencySelect) {
+                currencySelect.innerHTML = CURRENCIES.map(c =>
+                    `<option value="${c.code}" ${c.code === selectedCurrencyCode ? 'selected' : ''}>${c.label}</option>`
+                ).join('');
+            }
+
+            if (!SALON_ID || SALON_ID === 'chat') {
+                showError('No se especificó el salón. Usá una URL como: /chat/nombre_salon');
+                return;
+            }
+
+            try {
+                // Obtener config del salón/restaurante
+                const response = await fetch(`${FN}/bot/config/${encodeURIComponent(SALON_ID)}`);
+
+                if (!response.ok) {
+                    let b = {}; try { b = await response.json(); } catch (e) {}
+                    const e = new Error('Salón no encontrado'); e.code = b.code; throw e;
+                }
+
+                const config = await response.json();
+                TENANT_ID = config.restaurantId || SALON_ID;
+
+                // Detect delivery mode from businessType
+                isDeliveryMode = config.businessType === 'delivery';
+                
+                // Update page title based on mode
+                if (isDeliveryMode) {
+                    document.title = config.businessName ? `Delivery - ${config.businessName}` : 'Delivery Bot';
+                }
+
+                // Actualizar UI con datos del salón/restaurante
+                if (config.businessName) {
+                    salonNameEl.textContent = config.businessName;
+                    if (!isDeliveryMode) {
+                        document.title = `Chat - ${config.businessName}`;
+                    }
+                }
+
+                if (config.primaryColor) {
+                    document.documentElement.style.setProperty('--primary-color', config.primaryColor);
+                }
+
+                // Store contact phone for WhatsApp dock button
+                if (config.contactPhone) {
+                    contactPhone = config.contactPhone.replace(/\D/g, '');
+                }
+                businessName = config.businessName || '';
+
+                // Re-apply translations now that we know the mode
+                applyTranslations();
+
+                // Mostrar pantalla de bienvenida
+                hideLoading();
+                showWelcome();
+
+            } catch (error) {
+                console.error('Error inicializando:', error);
+                if (error && error.code === 'subscription_inactive') { showError('Este local no está recibiendo pedidos por el momento.'); return; }
+                const errorMsg = isDeliveryMode 
+                    ? 'El restaurante no está disponible. Verificá la URL e intentá de nuevo.'
+                    : 'El salón no está disponible. Verificá la URL e intentá de nuevo.';
+                showError(errorMsg);
+            }
+        }
+
+        // ==================== CONEXIÓN (HTTP + Realtime) ====================
+
+        let rtClient = null, rtChannel = null, lastSeenAt = null;
+        const seenIds = new Set();
+        let botQueue = Promise.resolve();
+
+        async function botApi(path, body) {
+            const r = await fetch(`${FN}/bot/${path}`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+            });
+            let j = null; try { j = await r.json(); } catch (e) {}
+            if (!j) throw new Error('http ' + r.status);
+            return j;
+        }
+
+        // Muestra un mensaje del bot (respuesta, historial o aviso en vivo) una sola vez
+        function renderIncoming(msg, animate, live) {
+            if (!msg || (msg.id && seenIds.has(msg.id))) return;
+            if (msg.id) seenIds.add(msg.id);
+            if (msg._dbAt && (!lastSeenAt || msg._dbAt > lastSeenAt)) lastSeenAt = msg._dbAt;
+            const isClient = msg.senderType === 'client';
+            if (!isClient) hideTyping();
+            const content = msg.content || msg.text || '';
+            if (content) addMessage(content, isClient ? 'user' : (msg.senderType === 'bot' ? 'bot' : msg.senderType), animate, msg.buttons || null);
+            if (msg.countdown && (live || new Date(msg.countdown.estimatedReadyAt) > new Date())) {
+                renderClientCountdown(msg.countdown.estimatedReadyAt, msg.countdown.orderNumber);
+            }
+            if (live && msg.redirect) {
+                setTimeout(() => { window.open(msg.redirect, '_blank'); }, 800);
+            }
+        }
+
+        async function syncMissed() {
+            try {
+                const r = await botApi('history', { tenantId: TENANT_ID, clientId, after: lastSeenAt || undefined });
+                (r.messages || []).forEach(m => renderIncoming(m, false, false));
+            } catch (e) { console.warn('sync', e); }
+        }
+
+        function subscribeRealtime() {
+            if (rtChannel || !window.supabase) return;
+            rtClient = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+            rtChannel = rtClient.channel(`bot:${TENANT_ID}_${clientId}`)
+                .on('broadcast', { event: 'bot_response' }, ({ payload }) => renderIncoming(payload, true, true))
+                .on('broadcast', { event: 'order_ready' }, ({ payload }) => markCountdownAsReady(payload.orderNumber))
+                .subscribe((status) => { if (status === 'SUBSCRIBED') syncMissed(); });
+        }
+        document.addEventListener('visibilitychange', () => { if (!document.hidden && isConnected) syncMissed(); });
+
+        // Los mensajes se envian de a uno y en orden
+        function postToBot(content) {
+            botQueue = botQueue.then(async () => {
+                showTyping();
+                try {
+                    const res = await botApi('message', { tenantId: TENANT_ID, clientId, content, clientName, language: currentLanguage });
+                    hideTyping();
+                    if (!res.success) { addMessage(res.error || 'No se pudo enviar el mensaje. Intentá de nuevo.', 'system'); return; }
+                    renderIncoming(res.message, true, true);
+                } catch (e) {
+                    hideTyping();
+                    addMessage('No se pudo enviar el mensaje. Intentá de nuevo.', 'system');
+                }
+            });
+            return botQueue;
+        }
+
+        function connectSocket() {
+            joinChat();
+            renewPushSubscriptionOnConnect();
+            // Escuchar carrito/pedidos desde la tienda (BroadcastChannel)
+            try {
+                const orderChannel = new BroadcastChannel('tienda_orders');
+                orderChannel.onmessage = (event) => {
+                    if (event.data.type === 'cart_ready' && isConnected && conversationId) {
+                        const { items, mode } = event.data;
+                        postToBot(`carrito_tienda_${mode}_${JSON.stringify(items)}`);
+                        addMessage('🛒 Items seleccionados en la tienda', 'user');
+                    } else if (event.data.type === 'order_confirmed' && isConnected && conversationId) {
+                        const { orderId, orderNumber, mode } = event.data;
+                        showTrackingButton(orderId);
+                        postToBot(`pedido_tienda_${orderId}_${orderNumber}_${mode}`);
+                        addMessage(`✅ ¡Pedido #${orderNumber} confirmado!`, 'user');
+                    }
+                };
+            } catch (e) { console.warn('BroadcastChannel not supported'); }
+        }
+
+        async function joinChat() {
+            const savedClientId = localStorage.getItem(`chat_clientId_${SALON_ID}`) || undefined;
+            try {
+                const res = await botApi('join', { tenantId: TENANT_ID, clientName, clientId: savedClientId, language: currentLanguage });
+                if (!res.success) { showError(res.error || 'No se pudo conectar al chat'); return; }
+                clientId = res.clientId; conversationId = res.conversationId; isConnected = true;
+                try {
+                    localStorage.setItem(`chat_clientId_${SALON_ID}`, clientId);
+                    localStorage.setItem(`chat_convId_${SALON_ID}`, conversationId);
+                } catch (e) {}
+                (res.history || []).forEach(m => renderIncoming(m, false, false));
+                subscribeRealtime();
+            } catch (e) {
+                console.error('join', e);
+                showError('No se pudo conectar al chat');
+            }
+        }
+
+        // ==================== ACCIONES DEL USUARIO ====================
+
+        function startChat() {
+            clientName = nameInput.value.trim();
+
+            if (!clientName) {
+                nameInput.focus();
+                nameInput.style.borderColor = '#ef4444';
+                return;
+            }
+
+            // Guardar nombre en localStorage
+            localStorage.setItem(`chat_name_${SALON_ID}`, clientName);
+
+            // Mostrar chat
+            welcomeScreen.style.display = 'none';
+            chatHeader.style.display = 'flex';
+            chatContainer.style.display = 'flex';
+            inputArea.style.display = 'flex';
+
+            // Show floating dock
+            showFloatingDock();
+
+            // Conectar socket
+            connectSocket();
+
+            // Inicializar notificaciones push (si no fue denegado previamente)
+            if (!localStorage.getItem(`notif_denied_${SALON_ID}`)) {
+                initPushNotifications();
+            }
+
+            // Focus en input
+            messageInput.focus();
+        }
+
+        // ==================== FLOATING DOCK ====================
+        function showFloatingDock() {
+            const dock = document.getElementById('floatingDock');
+            if (dock) {
+                dock.classList.remove('hidden');
+                updateDockLabels();
+            }
+        }
+
+        function updateDockLabels() {
+            const menuLabel = document.getElementById('dockMenuLabel');
+            const waLabel = document.getElementById('dockWaLabel');
+            const voiceLabel = document.getElementById('dockVoiceLabel');
+            const menuBtn = document.getElementById('dockMenuBtn');
+            const waBtn = document.getElementById('dockWhatsAppBtn');
+            const voiceBtn = document.getElementById('dockVoiceBtn');
+            
+            const labels = {
+                es: { menu: 'Menú', help: 'Ayuda', voice: 'Audio', track: 'Seguimiento', menuTip: 'Ir al menú principal', helpTip: 'Contactar por WhatsApp', voiceTip: 'Activar/desactivar lectura de mensajes', trackTip: 'Ver estado de tu pedido' },
+                en: { menu: 'Menu', help: 'Help', voice: 'Audio', track: 'Tracking', menuTip: 'Go to main menu', helpTip: 'Contact via WhatsApp', voiceTip: 'Toggle message reading', trackTip: 'Track your order' },
+                pt: { menu: 'Menu', help: 'Ajuda', voice: 'Áudio', track: 'Rastreio', menuTip: 'Ir ao menu principal', helpTip: 'Contatar por WhatsApp', voiceTip: 'Ativar/desativar leitura de mensagens', trackTip: 'Acompanhar seu pedido' }
+            };
+            const l = labels[currentLanguage] || labels.es;
+            if (menuLabel) menuLabel.textContent = l.menu;
+            if (waLabel) waLabel.textContent = l.help;
+            if (voiceLabel) voiceLabel.textContent = l.voice;
+            if (menuBtn) menuBtn.title = l.menuTip;
+            if (waBtn) waBtn.title = l.helpTip;
+            if (voiceBtn) voiceBtn.title = l.voiceTip;
+            const trackLabel = document.getElementById('dockTrackLabel');
+            const trackBtn = document.getElementById('dockTrackBtn');
+            if (trackLabel) trackLabel.textContent = l.track;
+            if (trackBtn) trackBtn.title = l.trackTip;
+        }
+
+        function dockGoToMenu() {
+            const btn = document.getElementById('dockMenuBtn');
+            if (btn) btn.classList.add('haptic-pop');
+            setTimeout(() => btn && btn.classList.remove('haptic-pop'), 200);
+
+            // Send "menu" to restart the bot flow
+            if (isConnected) {
+                messageInput.value = 'menu';
+                sendMessage();
+            }
+        }
+
+        let lastTrackingOrderId = null;
+
+        function showTrackingButton(orderId) {
+            lastTrackingOrderId = orderId;
+            const btn = document.getElementById('dockTrackBtn');
+            const divider = document.getElementById('dockTrackDivider');
+            if (btn) btn.classList.remove('hidden');
+            if (divider) divider.classList.remove('hidden');
+        }
+
+        function dockOpenTracking() {
+            const btn = document.getElementById('dockTrackBtn');
+            if (btn) btn.classList.add('haptic-pop');
+            setTimeout(() => btn && btn.classList.remove('haptic-pop'), 200);
+
+            // Si ya tenemos un orderId en memoria, abrir directamente
+            if (lastTrackingOrderId) {
+                window.open(`/track/${lastTrackingOrderId}`, '_blank');
+                return;
+            }
+
+            // Consultar BD por el último pedido activo usando bot_client_key
+            const botClientKey = `${TENANT_ID}_${clientId}`;
+            fetch(`${FN}/bot/latest-order?botClientKey=${encodeURIComponent(botClientKey)}`)
+                .then(r => r.json())
+                .then(data => {
+                    if (data.orderId) {
+                        lastTrackingOrderId = data.orderId;
+                        window.open(`/track/${data.orderId}`, '_blank');
+                    } else {
+                        if (!document.querySelector('.tracking-no-order-msg')) {
+                            const msgs = { es: 'Aún no hay un pedido para hacer seguimiento.', en: 'No order to track yet.', pt: 'Ainda não há pedido para rastrear.' };
+                            addMessage(msgs[currentLanguage] || msgs.es, 'system');
+                            // Mark last system message to avoid duplicates
+                            const allMsgs = document.querySelectorAll('.message.system');
+                            if (allMsgs.length) allMsgs[allMsgs.length - 1].classList.add('tracking-no-order-msg');
+                        }
+                    }
+                })
+                .catch(() => {
+                    if (!document.querySelector('.tracking-no-order-msg')) {
+                        const msgs = { es: 'Aún no hay un pedido para hacer seguimiento.', en: 'No order to track yet.', pt: 'Ainda não há pedido para rastrear.' };
+                        addMessage(msgs[currentLanguage] || msgs.es, 'system');
+                        const allMsgs = document.querySelectorAll('.message.system');
+                        if (allMsgs.length) allMsgs[allMsgs.length - 1].classList.add('tracking-no-order-msg');
+                    }
+                });
+        }
+
+        function dockOpenWhatsApp() {
+            const btn = document.getElementById('dockWhatsAppBtn');
+            if (btn) btn.classList.add('haptic-pop');
+            setTimeout(() => btn && btn.classList.remove('haptic-pop'), 200);
+
+            const greetings = {
+                es: `Hola! Necesito ayuda con mi pedido en ${businessName || 'el restaurante'}. ¿Me pueden asistir?`,
+                en: `Hi! I need help with my order at ${businessName || 'the restaurant'}. Can you assist me?`,
+                pt: `Olá! Preciso de ajuda com meu pedido em ${businessName || 'o restaurante'}. Podem me ajudar?`
+            };
+
+            const msg = encodeURIComponent(greetings[currentLanguage] || greetings.es);
+            
+            if (contactPhone) {
+                window.open(`https://wa.me/${contactPhone}?text=${msg}`, '_blank');
+            } else {
+                // No phone configured — show inline message
+                addMessage('bot', getHelpNoPhoneMessage());
+            }
+        }
+
+        function getHelpNoPhoneMessage() {
+            const msgs = {
+                es: '📞 El restaurante no tiene WhatsApp configurado aún. Escribí "menu" para volver al inicio o seguí usando el bot.',
+                en: '📞 The restaurant hasn\'t set up WhatsApp yet. Type "menu" to go back or keep using the bot.',
+                pt: '📞 O restaurante ainda não configurou WhatsApp. Digite "menu" para voltar ou continue usando o bot.'
+            };
+            return msgs[currentLanguage] || msgs.es;
+        }
+
+        function dockOpenVoice() {
+            // Legacy — reemplazado por toggleAudio()
+        }
+
+        // ==================== TEXT-TO-SPEECH (Audio) ====================
+        let audioEnabled = false;
+
+        function toggleAudio() {
+            const dockBtn = document.getElementById('dockVoiceBtn');
+            const dockIcon = document.getElementById('dockVoiceIcon');
+            const welcomeBtn = document.getElementById('welcomeAudioBtn');
+            const welcomeIcon = document.getElementById('welcomeAudioIcon');
+
+            if (dockBtn) { dockBtn.classList.add('haptic-pop'); setTimeout(() => dockBtn.classList.remove('haptic-pop'), 200); }
+            if (welcomeBtn) { welcomeBtn.style.transform = 'scale(0.9)'; setTimeout(() => welcomeBtn.style.transform = '', 200); }
+
+            audioEnabled = !audioEnabled;
+            localStorage.setItem(`chat_audio_${SALON_ID}`, audioEnabled ? '1' : '0');
+
+            if (audioEnabled) {
+                if (dockBtn) dockBtn.classList.add('audio-active');
+                if (dockIcon) dockIcon.textContent = '🔊';
+                if (welcomeIcon) welcomeIcon.textContent = '🔊';
+                if (welcomeBtn) { welcomeBtn.style.background = 'var(--primary-color, #f97316)'; welcomeBtn.style.color = '#fff'; welcomeBtn.style.borderColor = 'var(--primary-color, #f97316)'; }
+                // Confirmar activación
+                const greetings = { es: 'Audio activado', en: 'Audio enabled', pt: 'Áudio ativado' };
+                speakText(greetings[currentLanguage] || greetings.es);
+                // Si estamos en welcome screen, leer el contenido
+                const ws = document.getElementById('welcomeScreen');
+                if (ws && ws.style.display !== 'none') {
+                    setTimeout(() => speakWelcomeScreen(), 1500);
+                }
+            } else {
+                if (dockBtn) dockBtn.classList.remove('audio-active');
+                if (dockIcon) dockIcon.textContent = '🔇';
+                if (welcomeIcon) welcomeIcon.textContent = '🔇';
+                if (welcomeBtn) { welcomeBtn.style.background = 'var(--input-field-bg)'; welcomeBtn.style.color = 'var(--text-primary)'; welcomeBtn.style.borderColor = 'var(--glass-border)'; }
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function speakText(text) {
+            if (!audioEnabled || !window.speechSynthesis) return;
+            // Cancelar cualquier lectura en curso
+            window.speechSynthesis.cancel();
+            // Limpiar texto: remover emojis, markdown, caracteres especiales
+            let clean = text
+                .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{1F900}-\u{1F9FF}\u{200D}\u{20E3}\u{E0020}-\u{E007F}]/gu, '')
+                .replace(/[\*_~`#]/g, '')
+                .replace(/━+/g, '')
+                .replace(/\d️⃣/g, '')
+                .replace(/<[^>]*>/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!clean) return;
+            // Reemplazar símbolos de moneda por nombre hablado
+            clean = applyCurrencyForSpeech(clean);
+            const utterance = new SpeechSynthesisUtterance(clean);
+            const langMap = { es: 'es-AR', en: 'en-US', pt: 'pt-BR' };
+            utterance.lang = langMap[currentLanguage] || 'es-AR';
+            utterance.rate = 0.85;
+            utterance.pitch = 0.95;
+            utterance.volume = 1;
+
+            // Seleccionar una voz clara y pausada
+            const voices = window.speechSynthesis.getVoices();
+            const langCode = (langMap[currentLanguage] || 'es-AR').split('-')[0];
+            // Preferir voces Google (más naturales y claras)
+            const googleVoice = voices.find(v => v.lang.startsWith(langCode) && v.name.includes('Google'));
+            // Fallback: voz masculina si existe
+            const maleVoice = voices.find(v => v.lang.startsWith(langCode) && /male|masculin|hombre|Jorge|Andrés|Diego/i.test(v.name));
+            const anyVoice = voices.find(v => v.lang.startsWith(langCode));
+            if (googleVoice) utterance.voice = googleVoice;
+            else if (maleVoice) utterance.voice = maleVoice;
+            else if (anyVoice) utterance.voice = anyVoice;
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function speakWelcomeScreen() {
+            if (!audioEnabled) return;
+            const title = document.getElementById('welcomeTitle');
+            const subtitle = document.getElementById('welcomeSubtitle');
+            const text = (title ? title.textContent : '') + '. ' + (subtitle ? subtitle.textContent : '');
+            speakText(text);
+        }
+
+        // Restaurar estado de audio
+        (function restoreAudioState() {
+            if (localStorage.getItem(`chat_audio_${SALON_ID}`) === '1') {
+                audioEnabled = true;
+                // Actualizar botón welcome screen
+                const welcomeIcon = document.getElementById('welcomeAudioIcon');
+                const welcomeBtn = document.getElementById('welcomeAudioBtn');
+                if (welcomeIcon) welcomeIcon.textContent = '🔊';
+                if (welcomeBtn) { welcomeBtn.style.background = 'var(--primary-color, #f97316)'; welcomeBtn.style.color = '#fff'; welcomeBtn.style.borderColor = 'var(--primary-color, #f97316)'; }
+                // Actualizar dock cuando se muestre
+                const observer = new MutationObserver(() => {
+                    const btn = document.getElementById('dockVoiceBtn');
+                    const icon = document.getElementById('dockVoiceIcon');
+                    if (btn && !btn.classList.contains('audio-active')) {
+                        btn.classList.add('audio-active');
+                        if (icon) icon.textContent = '🔊';
+                    }
+                });
+                observer.observe(document.body, { childList: true, subtree: true });
+            }
+        })();
+
+        function sendMessage() {
+            const content = messageInput.value.trim();
+
+            if (!content || !isConnected) return;
+
+            // Enviar mensaje
+            postToBot(content);
+
+            // Agregar mensaje a la UI inmediatamente
+            addMessage(content, 'user');
+
+            // Limpiar input
+            messageInput.value = '';
+            messageInput.style.height = 'auto';
+            sendBtn.disabled = true;
+        }
+
+        // ==================== UI HELPERS ====================
+
+        function addMessage(content, type, animate = true, buttons = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+
+            let displayContent = content;
+            // When buttons are present, strip inline text options to avoid duplication
+            if (buttons && buttons.length > 0 && type === 'bot') {
+                displayContent = displayContent
+                    .split('\n')
+                    .filter(line => {
+                        const trimmed = line.trim();
+                        // Strip lines like "A. ✅ ..." or "B. ❌ ..." or "V. 💵 ..."
+                        if (/^[A-Z]{1,2}\.\s/.test(trimmed)) return false;
+                        // Strip lines like "1. ✅ ..." or "2. ❌ ..." (numbered options with dot)
+                        if (/^\d+\.\s/.test(trimmed) && !trimmed.includes('$')) return false;
+                        // Strip lines like "1️⃣ ..." option lines (but keep numbered item lists from cart)
+                        // Only strip if it looks like a menu option (emoji + text, not item listing with price)
+                        if (/^\d️⃣\s/.test(trimmed) && !trimmed.includes('$')) return false;
+                        // Strip "Respondé con..." / "Elegí una..." / "Respondé con la letra"
+                        if (/^(Respondé|Elegí|Por favor respond|O respond|Escribí el número|Ingresá el)/i.test(trimmed)) return false;
+                        return true;
+                    })
+                    .join('\n')
+                    .replace(/\n{3,}/g, '\n\n') // Clean up excess blank lines
+                    .trim();
+            }
+
+            // Convertir saltos de línea a <br>
+            // Aplicar moneda seleccionada a precios del bot
+            if (type === 'bot') {
+                displayContent = applyCurrencyToText(displayContent);
+            }
+            messageDiv.innerHTML = displayContent.replace(/\n/g, '<br>');
+
+            if (!animate) {
+                messageDiv.style.animation = 'none';
+            }
+
+            // Render clickable buttons if present (Tarea 1)
+            if (buttons && buttons.length > 0 && type === 'bot') {
+                const btnContainer = document.createElement('div');
+                btnContainer.className = 'bot-buttons';
+                buttons.forEach(btn => {
+                    const button = document.createElement('button');
+                    button.className = `bot-btn bot-btn-${btn.style || 'primary'}`;
+                    button.textContent = btn.label;
+                    button.onclick = () => {
+                        // Handle tracking button — opens tracking page in new tab
+                        if (btn.value && btn.value.startsWith('track_')) {
+                            const trackOrderId = btn.value.replace('track_', '');
+                            showTrackingButton(trackOrderId);
+                            window.open(`/track/${trackOrderId}`, '_blank');
+                            return;
+                        }
+                        sendBotAction(btn.value);
+                        // Disable all buttons after click
+                        btnContainer.querySelectorAll('button').forEach(b => {
+                            b.disabled = true;
+                            b.classList.add('bot-btn-used');
+                        });
+                        button.classList.add('bot-btn-selected');
+                    };
+                    btnContainer.appendChild(button);
+                });
+                messageDiv.appendChild(btnContainer);
+            }
+
+            chatContainer.appendChild(messageDiv);
+
+            // Add timestamp
+            if (type !== 'system') {
+                const timeSpan = document.createElement('div');
+                timeSpan.className = 'message-time';
+                const now = new Date();
+                timeSpan.textContent = now.toLocaleTimeString(currentLanguage === 'en' ? 'en-US' : currentLanguage === 'pt' ? 'pt-BR' : 'es-AR', { hour: '2-digit', minute: '2-digit' });
+                messageDiv.appendChild(timeSpan);
+            }
+
+            scrollToBottom();
+
+            // Leer mensaje del bot en voz alta si audio está habilitado
+            if (type === 'bot' && audioEnabled) {
+                speakText(displayContent);
+            }
+
+            // Detectar si es un mensaje de confirmación de turno para mostrar banner
+            if (type === 'bot' && shouldShowAdBanner(content)) {
+                setTimeout(() => showAdBanner(), 1500);
+            }
+        }
+
+        // Send bot action (simulates user typing a letter/number)
+        function sendBotAction(value) {
+            postToBot(value);
+            addMessage(value, 'user');
+        }
+
+        // Track active countdowns so we can mark them as ready
+        let activeCountdowns = {};
+
+        // Render countdown timer for order preparation (Tarea 5)
+        function renderClientCountdown(estimatedReadyAt, orderNumber) {
+            // Remove existing countdown for same order
+            const existing = document.getElementById(`countdown-${orderNumber}`);
+            if (existing) existing.remove();
+            if (activeCountdowns[orderNumber]) clearInterval(activeCountdowns[orderNumber]);
+
+            const countdownDiv = document.createElement('div');
+            countdownDiv.className = 'client-countdown-card';
+            countdownDiv.id = `countdown-${orderNumber}`;
+            const totalTime = new Date(estimatedReadyAt) - new Date();
+
+            const updateCountdown = () => {
+                const diff = new Date(estimatedReadyAt) - new Date();
+                if (diff <= 0) {
+                    countdownDiv.innerHTML = `
+                        <div class="countdown-done">
+                            🎉 <strong>¡Pedido #${orderNumber} LISTO!</strong><br>
+                            <span style="font-size:13px;color:#666;">Retiralo en el mostrador</span>
+                        </div>`;
+                    clearInterval(activeCountdowns[orderNumber]);
+                    delete activeCountdowns[orderNumber];
+                    return;
+                }
+                const mins = Math.floor(diff / 60000);
+                const secs = Math.floor((diff % 60000) / 1000);
+                const pct = Math.max(0, (diff / totalTime) * 100);
+                countdownDiv.innerHTML = `
+                    <div class="countdown-active">
+                        👨‍🍳 Preparando pedido #${orderNumber}
+                        <div class="countdown-timer">⏱️ ${mins}:${secs.toString().padStart(2, '0')}</div>
+                        <div class="countdown-bar">
+                            <div class="countdown-progress" style="width: ${pct}%"></div>
+                        </div>
+                    </div>`;
+            };
+
+            const interval = setInterval(updateCountdown, 1000);
+            activeCountdowns[orderNumber] = interval;
+            updateCountdown();
+
+            chatContainer.appendChild(countdownDiv);
+            scrollToBottom();
+        }
+
+        // Mark an existing countdown as ready (called when kitchen finishes)
+        function markCountdownAsReady(orderNumber) {
+            const countdownDiv = document.getElementById(`countdown-${orderNumber}`);
+            if (countdownDiv) {
+                // Stop the interval
+                if (activeCountdowns[orderNumber]) {
+                    clearInterval(activeCountdowns[orderNumber]);
+                    delete activeCountdowns[orderNumber];
+                }
+                countdownDiv.innerHTML = `
+                    <div class="countdown-done">
+                        🎉 <strong>¡Pedido #${orderNumber} LISTO!</strong><br>
+                        <span style="font-size:13px;color:#666;">Retiralo en el mostrador</span>
+                    </div>`;
+                scrollToBottom();
+            }
+        }
+
+        // Approval countdown (5 min) for cart from tienda (Tarea 6)
+        let approvalCountdownInterval = null;
+        function startApprovalCountdown() {
+            // Remove any existing countdown
+            const existing = document.getElementById('approvalCountdown');
+            if (existing) existing.remove();
+            if (approvalCountdownInterval) clearInterval(approvalCountdownInterval);
+
+            let approvalSeconds = 5 * 60; // 5 minutes
+            const countdownDiv = document.createElement('div');
+            countdownDiv.className = 'approval-countdown';
+            countdownDiv.id = 'approvalCountdown';
+            chatContainer.appendChild(countdownDiv);
+
+            approvalCountdownInterval = setInterval(() => {
+                approvalSeconds--;
+                const mins = Math.floor(approvalSeconds / 60);
+                const secs = approvalSeconds % 60;
+                countdownDiv.innerHTML = `<span>⏱️ Confirmá en <strong>${mins}:${secs.toString().padStart(2, '0')}</strong> o se vaciará el carrito</span>`;
+
+                if (approvalSeconds <= 60) {
+                    countdownDiv.classList.add('countdown-urgent');
+                }
+
+                if (approvalSeconds <= 0) {
+                    clearInterval(approvalCountdownInterval);
+                    approvalCountdownInterval = null;
+                    countdownDiv.innerHTML = '<span>⏰ Tiempo agotado. Carrito vaciado.</span>';
+                    postToBot('timeout_carrito');
+                }
+            }, 1000);
+            scrollToBottom();
+        }
+
+        // Detectar si el mensaje indica que se completó una acción principal
+        function shouldShowAdBanner(content) {
+            const lowerContent = content.toLowerCase();
+            const confirmationKeywords = [
+                // Turno confirmado/reservado
+                '✅ ¡turno confirmado!',
+                '✅ ¡horário confirmado!',
+                '✅ appointment confirmed!',
+                'turno reservado',
+                'horário reservado',
+                'appointment booked',
+                '¡perfecto! tu turno',
+                'perfeito! seu horário',
+                'perfect! your appointment',
+                'te esperamos',
+                'esperamos você',
+                'we look forward',
+
+                // Turno cancelado/eliminado
+                '✅ turno cancelado',
+                '✅ horário cancelado',
+                '✅ appointment cancelled',
+                'turno eliminado',
+                'horário eliminado',
+                'appointment deleted',
+                'cancelado correctamente',
+                'cancelado com sucesso',
+                'successfully cancelled',
+                'ha sido cancelado',
+                'foi cancelado',
+                'has been cancelled',
+
+                // Turno modificado/editado
+                '✅ turno modificado',
+                '✅ horário modificado',
+                '✅ appointment modified',
+                'turno actualizado',
+                'horário atualizado',
+                'appointment updated',
+                'modificado correctamente',
+                'modificado com sucesso',
+                'successfully modified',
+                'cambios guardados',
+                'alterações salvas',
+                'changes saved',
+
+                // Ver mis turnos (al final de la lista)
+                'esos son tus turnos',
+                'esses são seus horários',
+                'those are your appointments',
+                'no tenés turnos',
+                'você não tem horários',
+                'you have no appointments',
+                'tus próximos turnos',
+                'seus próximos horários',
+                'your upcoming appointments'
+            ];
+
+            // No mostrar si ya se mostró en los últimos 3 minutos
+            const lastShown = localStorage.getItem(`ad_shown_${SALON_ID}`);
+            if (lastShown && (Date.now() - parseInt(lastShown)) < 3 * 60 * 1000) {
+                return false;
+            }
+
+            return confirmationKeywords.some(kw => lowerContent.includes(kw));
+        }
+
+        // Mostrar banner publicitario
+        function showAdBanner() {
+            // Marcar que se mostró
+            localStorage.setItem(`ad_shown_${SALON_ID}`, Date.now().toString());
+
+            // Traducciones del banner
+            const adTexts = {
+                es: {
+                    title: '━━━━━ Soluciones Tecnológicas ━━━━━',
+                    subtitle: 'Simplifica tu trabajo y tenelo en la palma de tu mano',
+                    description: 'Bot con IA, apps de gestión y recordatorios automáticos. ¡Aumentá tus reservas un 40%!',
+                    apps: '📱 Nuestras Apps: Logística • Servicios • Ventas • Restaurantes • Lavaderos y más...',
+                    promoTitle: '🎁 Oferta Especial',
+                    promoText: '2 meses GRATIS + configuración incluida. ¡Solo por tiempo limitado! Recomendanos 2 amigos y obtené este beneficio.',
+                    btnWeb: '🌐 Visitar Web',
+                    btnApps: '📱 Ver Apps'
+                },
+                en: {
+                    title: '━━━━━ Tech Solutions ━━━━━',
+                    subtitle: 'Simplify your work and have it in the palm of your hand',
+                    description: 'AI Bot, management apps and automatic reminders. Increase your bookings by 40%!',
+                    apps: '📱 Our Apps: Logistics • Services • Sales • Restaurants • Car Washes and more...',
+                    promoTitle: '🎁 Special Offer',
+                    promoText: '2 months FREE + setup included. Limited time only! Refer 2 friends and get this benefit.',
+                    btnWeb: '🌐 Visit Website',
+                    btnApps: '📱 See Apps'
+                },
+                pt: {
+                    title: '━━━━━ Soluções Tecnológicas ━━━━━',
+                    subtitle: 'Simplifique seu trabalho e tenha na palma da mão',
+                    description: 'Bot com IA, apps de gestão e lembretes automáticos. Aumente suas reservas em 40%!',
+                    apps: '📱 Nossos Apps: Logística • Serviços • Vendas • Restaurantes • Lava-rápidos e mais...',
+                    promoTitle: '🎁 Oferta Especial',
+                    promoText: '2 meses GRÁTIS + configuração incluída. Só por tempo limitado! Indique 2 amigos e ganhe este benefício.',
+                    btnWeb: '🌐 Visitar Site',
+                    btnApps: '📱 Ver Apps'
+                }
+            };
+
+            const t = adTexts[currentLanguage] || adTexts.es;
+
+            const bannerWrapper = document.createElement('div');
+            bannerWrapper.className = 'chat-ad-banner-wrapper';
+            bannerWrapper.innerHTML = `
+                <a href="https://alasexpressweb.com" target="_blank" class="chat-ad-banner" style="display: block; text-decoration: none; cursor: pointer;">
+                    <button class="ad-close" onclick="event.preventDefault(); event.stopPropagation(); this.closest('.chat-ad-banner-wrapper').remove();">✕</button>
+
+                    <!-- Logo y nombre de empresa -->
+                    <div class="ad-logo">
+                        <img src="/Logo.png" alt="Alas Express Web" onerror="this.style.display='none'">
+                        <span class="ad-logo-text">🚀 ALAS EXPRESS WEB</span>
+                    </div>
+
+                    <div class="ad-title">${t.title}</div>
+                    <div class="ad-subtitle" style="font-size: 14px; color: #a5b4fc; margin-bottom: 10px; font-weight: 500;">${t.subtitle}</div>
+                    <div class="ad-description">${t.description}</div>
+                    <div class="ad-apps" style="font-size: 11px; color: #94a3b8; margin-bottom: 12px; line-height: 1.4;">${t.apps}</div>
+
+                    <!-- Caja de promoción -->
+                    <div class="ad-promo-box">
+                        <div class="ad-promo-title">${t.promoTitle}</div>
+                        <div class="ad-promo-desc">${t.promoText}</div>
+                    </div>
+
+                    <div class="ad-buttons">
+                        <span class="ad-btn ad-btn-primary">
+                            ${t.btnWeb}
+                        </span>
+                        <span class="ad-btn ad-btn-secondary">
+                            ${t.btnApps}
+                        </span>
+                    </div>
+                </a>
+            `;
+
+            chatContainer.appendChild(bannerWrapper);
+            scrollToBottom();
+        }
+
+        function showTyping() {
+            typingIndicator.classList.add('show');
+            scrollToBottom();
+        }
+
+        function hideTyping() {
+            typingIndicator.classList.remove('show');
+        }
+
+        function scrollToBottom() {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        function showWelcome() {
+            welcomeScreen.style.display = 'flex';
+
+            // Verificar si ya hay un nombre guardado
+            const savedName = localStorage.getItem(`chat_name_${SALON_ID}`);
+            if (savedName) {
+                nameInput.value = savedName;
+            }
+
+            nameInput.focus();
+
+            // Si audio está habilitado, leer la pantalla de bienvenida
+            if (audioEnabled) {
+                setTimeout(() => speakWelcomeScreen(), 500);
+            }
+        }
+
+        function hideLoading() {
+            loadingOverlay.classList.add('hidden');
+        }
+
+        function showError(message) {
+            loadingOverlay.classList.add('hidden');
+            errorMessage.textContent = message;
+            errorScreen.classList.add('show');
+        }
+
+        // ==================== EVENT LISTENERS ====================
+
+        // Input: habilitar/deshabilitar botón
+        messageInput.addEventListener('input', () => {
+            sendBtn.disabled = !messageInput.value.trim();
+
+            // Auto-resize textarea
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 120) + 'px';
+        });
+
+        // Enter para enviar (Shift+Enter para nueva línea)
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        // Enter en nombre para comenzar
+        nameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                startChat();
+            }
+        });
+
+        // Reset border color on input
+        nameInput.addEventListener('input', () => {
+            nameInput.style.borderColor = '#e5e7eb';
+        });
+
+        // ==================== PUSH NOTIFICATIONS (Web Push estándar) ====================
+
+        let pushSubscription = null;
+
+        // Inicializar Push Notifications
+        async function initPushNotifications() {
+            // Verificar soporte
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+                console.log('⚠️ Push notifications no soportadas en este navegador');
+                return;
+            }
+
+            try {
+                // Registrar Service Worker
+                const registration = await navigator.serviceWorker.register('/sw.js');
+                console.log('✅ Service Worker registrado:', registration.scope);
+
+                // Esperar a que esté activo
+                await navigator.serviceWorker.ready;
+                console.log('✅ Service Worker listo');
+
+                // Verificar estado actual del permiso
+                const permission = Notification.permission;
+
+                if (permission === 'granted') {
+                    // Ya tenemos permiso, suscribir directamente
+                    await subscribeToPush(registration);
+                } else if (permission === 'default') {
+                    // Mostrar botón para solicitar permiso después de un momento
+                    setTimeout(() => {
+                        showNotificationPrompt();
+                    }, 5000);
+                }
+            } catch (error) {
+                console.error('❌ Error inicializando Push:', error);
+            }
+        }
+
+        // Mostrar prompt para solicitar permiso
+        function showNotificationPrompt() {
+            const t = translations[currentLanguage];
+
+            // Crear elemento de prompt
+            const prompt = document.createElement('div');
+            prompt.id = 'notificationPrompt';
+            prompt.innerHTML = `
+                <div style="
+                    position: fixed;
+                    bottom: 100px;
+                    left: 50%;
+                    transform: translateX(-50%);
+                    background: white;
+                    padding: 16px 20px;
+                    border-radius: 12px;
+                    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+                    display: flex;
+                    align-items: center;
+                    gap: 12px;
+                    z-index: 1000;
+                    max-width: 90%;
+                    animation: slideUp 0.3s ease;
+                ">
+                    <span style="font-size: 28px;">🔔</span>
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600; color: #1f2937; margin-bottom: 6px; font-size: 15px;">${t.notifPromptTitle}</div>
+                        <div style="font-size: 13px; color: #4b5563; line-height: 1.4;">
+                            ${t.notifPromptLine1}<br>
+                            ${t.notifPromptLine2}<br>
+                            ${t.notifPromptLine3}
+                        </div>
+                    </div>
+                    <button id="allowNotifBtn" style="
+                        background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+                        color: white;
+                        border: none;
+                        padding: 10px 18px;
+                        border-radius: 8px;
+                        cursor: pointer;
+                        font-weight: 600;
+                        font-size: 14px;
+                        box-shadow: 0 2px 8px rgba(99,102,241,0.3);
+                        transition: transform 0.2s;
+                    ">${t.notifPromptBtn}</button>
+                    <button id="denyNotifBtn" style="
+                        background: transparent;
+                        border: none;
+                        color: #9ca3af;
+                        cursor: pointer;
+                        font-size: 20px;
+                    ">✕</button>
+                </div>
+            `;
+
+            // Agregar estilos de animación
+            const style = document.createElement('style');
+            style.textContent = `
+                @keyframes slideUp {
+                    from { opacity: 0; transform: translateX(-50%) translateY(20px); }
+                    to { opacity: 1; transform: translateX(-50%) translateY(0); }
+                }
+            `;
+            document.head.appendChild(style);
+
+            document.body.appendChild(prompt);
+
+            // Event listeners
+            document.getElementById('allowNotifBtn').addEventListener('click', async () => {
+                prompt.remove();
+                await requestNotificationPermission();
+            });
+
+            document.getElementById('denyNotifBtn').addEventListener('click', () => {
+                prompt.remove();
+                localStorage.setItem(`notif_denied_${SALON_ID}`, 'true');
+            });
+        }
+
+        // Solicitar permiso de notificación
+        async function requestNotificationPermission() {
+            try {
+                const t = translations[currentLanguage];
+                const permission = await Notification.requestPermission();
+
+                if (permission === 'granted') {
+                    console.log('✅ Permiso de notificaciones concedido');
+                    const registration = await navigator.serviceWorker.ready;
+                    await subscribeToPush(registration);
+
+                    // Mostrar notificación de bienvenida
+                    registration.showNotification(t.notifEnabled, {
+                        body: t.notifEnabledBody,
+                        icon: '/icon-192.png',
+                        badge: '/badge-72.png',
+                        tag: 'welcome'
+                    });
+                } else {
+                    console.log('❌ Permiso de notificaciones denegado');
+                }
+            } catch (error) {
+                console.error('Error solicitando permiso:', error);
+            }
+        }
+
+        // Suscribir a Web Push
+        async function subscribeToPush(registration) {
+            try {
+                // Obtener la clave VAPID del servidor
+                let vapidPublicKey;
+                try {
+                    const vapidResponse = await fetch(`${FN}/push/vapid-key`);
+                    const vapidData = await vapidResponse.json();
+                    vapidPublicKey = vapidData.publicKey;
+                    console.log('🔑 VAPID key obtenida del servidor');
+                } catch (e) {
+                    console.warn('⚠️ No se pudo obtener la clave VAPID:', e);
+                    return;
+                }
+
+                // Obtener o crear suscripción
+                let subscription = await registration.pushManager.getSubscription();
+
+                // Si hay suscripción pero con clave diferente, cancelar y re-suscribir
+                if (subscription) {
+                    const storedKey = localStorage.getItem(`vapidKey_${SALON_ID}`);
+                    if (storedKey && storedKey !== vapidPublicKey) {
+                        console.log('🔄 VAPID key cambió, re-suscribiendo...');
+                        await subscription.unsubscribe();
+                        subscription = null;
+                    }
+                }
+
+                if (!subscription) {
+                    subscription = await registration.pushManager.subscribe({
+                        userVisibleOnly: true,
+                        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+                    });
+                    console.log('✅ Nueva suscripción push creada');
+                } else {
+                    console.log('✅ Suscripción push existente encontrada');
+                }
+
+                // Guardar en localStorage
+                localStorage.setItem(`vapidKey_${SALON_ID}`, vapidPublicKey);
+                localStorage.setItem(`pushSubscription_${SALON_ID}`, JSON.stringify(subscription.toJSON()));
+
+                pushSubscription = subscription;
+
+                // Enviar suscripción al servidor
+                await savePushSubscription(subscription);
+
+            } catch (error) {
+                console.error('Error suscribiendo a push:', error);
+            }
+        }
+
+        // Guardar suscripción en el servidor
+        async function savePushSubscription(subscription) {
+            try {
+                const subData = subscription.toJSON ? subscription.toJSON() : subscription;
+
+                const response = await fetch(`${FN}/push/subscribe`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        tenantId: TENANT_ID,
+                        clientName: clientName,
+                        subscription: subData,
+                        source: 'chat_web',
+                        language: currentLanguage,
+                        timestamp: Date.now()
+                    })
+                });
+
+                if (response.ok) {
+                    console.log('✅ Suscripción push guardada en servidor');
+                } else {
+                    console.error('Error guardando suscripción:', await response.text());
+                }
+            } catch (error) {
+                console.error('Error enviando suscripción:', error);
+            }
+        }
+
+        // Renovar suscripción automáticamente cuando el usuario se conecta al chat
+        async function renewPushSubscriptionOnConnect() {
+            if (Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+                try {
+                    const registration = await navigator.serviceWorker.ready;
+                    await subscribeToPush(registration);
+                    console.log('🔄 Suscripción push renovada al conectar');
+                } catch (e) {
+                    console.warn('No se pudo renovar suscripción push:', e);
+                }
+            }
+        }
+
+        // Convertir VAPID key
+        function urlBase64ToUint8Array(base64String) {
+            const padding = '='.repeat((4 - base64String.length % 4) % 4);
+            const base64 = (base64String + padding)
+                .replace(/-/g, '+')
+                .replace(/_/g, '/');
+
+            const rawData = window.atob(base64);
+            const outputArray = new Uint8Array(rawData.length);
+
+            for (let i = 0; i < rawData.length; ++i) {
+                outputArray[i] = rawData.charCodeAt(i);
+            }
+            return outputArray;
+        }
+
+        // ==================== INICIAR ====================
+
+        init();
+    </script>
+</body>
+</html>
+
