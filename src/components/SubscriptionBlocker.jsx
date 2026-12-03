@@ -44,13 +44,13 @@ const SubscriptionBlocker = ({ children }) => {
 
     // Verificación remota: verify-subscription consulta a Mercado Pago y el
     // servidor registra el pago. El navegador NUNCA escribe la suscripción.
-    const handleVerifyStatus = async ({ fromReturn = false } = {}) => {
+    const handleVerifyStatus = async ({ fromReturn = false, preapprovalId = null } = {}) => {
         if (!restaurant) return;
         setVerifying(true);
         try {
             if (!fromReturn) toast({ title: t.verifying_toast, description: t.verifying_toast_desc });
             const { data, error } = await supabase.functions.invoke('verify-subscription', {
-                body: { email: restaurant.email, restaurant_id: restaurant.id, lang },
+                body: { email: restaurant.email, restaurant_id: restaurant.id, lang, preapproval_id: preapprovalId || sessionStorage.getItem('mp_preapproval_id') || undefined },
             });
             if (error) throw new Error(error.message || 'Error de conexión');
 
@@ -82,13 +82,18 @@ const SubscriptionBlocker = ({ children }) => {
         if (!restaurant) { setStatus('active'); return; }
         (async () => {
             const ok = await checkLocalSubscription();
-            const fromMP = searchParams.get('from') === 'mp' || searchParams.get('preapproval_id');
+            const preId = searchParams.get('preapproval_id');
+            if (preId) sessionStorage.setItem('mp_preapproval_id', preId);
+            const fromMP = searchParams.get('from') === 'mp' || preId;
             if (fromMP && !returnHandledRef.current) {
                 returnHandledRef.current = true;
                 setSearchParams({}, { replace: true });
                 if (!ok) {
                     // Pequeña espera para que MP termine de procesar
-                    setTimeout(() => handleVerifyStatus({ fromReturn: true }), 1500);
+                    setTimeout(async () => {
+                        await handleVerifyStatus({ fromReturn: true, preapprovalId: preId });
+                        sessionStorage.removeItem('mp_preapproval_id');
+                    }, 1500);
                 }
             }
         })();
