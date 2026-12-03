@@ -6,11 +6,11 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { Loader2, ShieldCheck, CalendarX } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription } from '@/lib/subscription';
 
 // `subscription` viene del padre (SubscriptionBlocker) para que ambos paneles
 // usen exactamente el mismo cálculo de estado. Si no se pasa, el panel no muestra estado.
-const SubscriptionPanel = ({ restaurant, subscription = null }) => {
+const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }) => {
   const { lang, formatDateShort } = useSettings();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -20,6 +20,17 @@ const SubscriptionPanel = ({ restaurant, subscription = null }) => {
 
   const mpConfig = getMpConfig(restaurant, lang);
   const currency = mpConfig.CURRENCY;
+  // Si el padre no pasa la suscripción (p. ej. la pestaña del AdminPanel), la lee aquí.
+  const [ownSub, setOwnSub] = useState(null);
+  useEffect(() => {
+    if (subscriptionProp || !restaurant?.id) return;
+    let alive = true;
+    fetchLatestSubscription(supabase, restaurant.id)
+      .then((d) => { if (alive) setOwnSub(d); })
+      .catch((e) => console.error('Error fetching subscription:', e));
+    return () => { alive = false; };
+  }, [restaurant?.id, subscriptionProp]);
+  const subscription = subscriptionProp || ownSub;
   const current = isSubscriptionCurrent(subscription);
 
   useEffect(() => {
