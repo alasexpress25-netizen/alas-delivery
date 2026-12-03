@@ -16,9 +16,13 @@ jobs:
           SUPABASE_URL: https://fpiocfqsroszjgesleat.supabase.co
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" \
+          if [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "El secret SUPABASE_ANON_KEY esta vacio o no existe"
+            exit 1
+          fi
+          code=$(curl -s -o response.txt -w "%{http_code}" \
             "$SUPABASE_URL/rest/v1/subscription_plans?select=id&limit=1" \
-            -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+            -H "apikey: $SUPABASE_ANON_KEY")
           echo "HTTP $code"
+          cat response.txt
           if [ "$code" -ge 400 ]; then exit 1; fi
