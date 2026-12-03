@@ -1,11 +1,13 @@
 name: Supabase keepalive
 
 # Evita que el proyecto gratuito de Supabase se pause por inactividad.
-# Hace una consulta real a la base cada 3 dias.
+# Hace una consulta de lectura real a la base cada 3 dias.
 on:
   schedule:
     - cron: '0 12 */3 * *'
   workflow_dispatch:
+
+permissions: {}
 
 jobs:
   ping:
@@ -20,9 +22,12 @@ jobs:
             echo "El secret SUPABASE_ANON_KEY esta vacio o no existe"
             exit 1
           fi
-          code=$(curl -s -o response.txt -w "%{http_code}" \
-            "$SUPABASE_URL/rest/v1/subscription_plans?select=id&limit=1" \
+          code=$(curl -s --max-time 30 -o response.txt -w "%{http_code}" \
+            "$SUPABASE_URL/rest/v1/public_restaurants?select=*&limit=1" \
             -H "apikey: $SUPABASE_ANON_KEY")
           echo "HTTP $code"
-          cat response.txt
-          if [ "$code" -ge 400 ]; then exit 1; fi
+          if [ "$code" -ge 400 ]; then
+            cat response.txt
+            exit 1
+          fi
+          echo "OK - Supabase respondio"
