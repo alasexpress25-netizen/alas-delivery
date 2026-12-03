@@ -2,6 +2,7 @@
   "name": "Alas Delivery - Sistema de Gestión de Envíos y Retiros",
   "short_name": "Alas Delivery",
   "description": "Sistema de gestión para negocios de envío y retiro - Pizzerías, heladerías y más",
+  "id": "/alas-delivery/",
   "start_url": "/alas-delivery/",
   "scope": "/alas-delivery/",
   "display": "standalone",
