@@ -8,6 +8,12 @@ import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
 import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription } from '@/lib/subscription';
 
+const CANCELLED_TXT = {
+  es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
+  en: 'Subscription cancelled: your access stays active until',
+  pt: 'Assinatura cancelada: seu acesso continua ativo até',
+};
+
 // `subscription` viene del padre (SubscriptionBlocker) para que ambos paneles
 // usen exactamente el mismo cálculo de estado. Si no se pasa, el panel no muestra estado.
 const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }) => {
@@ -25,9 +31,19 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
   useEffect(() => {
     if (subscriptionProp || !restaurant?.id) return;
     let alive = true;
-    fetchLatestSubscription(supabase, restaurant.id)
-      .then((d) => { if (alive) setOwnSub(d); })
-      .catch((e) => console.error('Error fetching subscription:', e));
+    const read = () => fetchLatestSubscription(supabase, restaurant.id)
+      .then((d) => { if (alive) setOwnSub(d); });
+    (async () => {
+      try { await read(); } catch (e) { console.error('Error fetching subscription:', e); }
+      // Sincroniza con Mercado Pago (corrige avisos perdidos) y vuelve a leer la base.
+      try {
+        const { error } = await supabase.functions.invoke('verify-subscription', {
+          body: { restaurant_id: restaurant.id },
+        });
+        if (error) throw error;
+        await read();
+      } catch (e) { console.error('verify-subscription:', e); }
+    })();
     return () => { alive = false; };
   }, [restaurant?.id, subscriptionProp]);
   const subscription = subscriptionProp || ownSub;
@@ -74,6 +90,9 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
           <h2 className="text-xl font-bold text-green-800">{t.active_plan}</h2>
           <p className="text-green-700">{subscription.subscription_plans?.name}</p>
           <p className="text-xs text-slate-500 mt-2">{t.expires}: {formatDateShort(subscription.end_date)}</p>
+          {subscription.estado === 'cancelled' && (
+            <p className="text-xs font-medium text-amber-700 mt-2">{CANCELLED_TXT[lang] || CANCELLED_TXT.es} {formatDateShort(subscription.end_date)}</p>
+          )}
         </div>
       </div>
     );
