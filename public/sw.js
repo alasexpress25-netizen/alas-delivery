@@ -35,8 +35,8 @@ self.addEventListener('push', (event) => {
   const title = data.title || '🔔 Notificación';
   const options = {
     body: data.body || 'Tenés una actualización',
-    icon: data.icon || '/icons/icon-192x192.png',
-    badge: '/icons/icon-192x192.png',
+    icon: data.icon || '/alas-delivery/icons/icon-192x192.png',
+    badge: '/alas-delivery/icons/icon-192x192.png',
     tag: data.tag || 'general',
     data: data.data || {},
     vibrate: [200, 100, 200],
@@ -59,7 +59,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clientList) {
         if ('focus' in client) return client.focus();
       }
-      if (clients.openWindow) return clients.openWindow('/');
+      if (clients.openWindow) return clients.openWindow('/alas-delivery/');
     })
   );
 });

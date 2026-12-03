@@ -323,7 +323,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
       <div className="bg-slate-800 p-4 shadow-lg border-b border-slate-700 flex justify-between items-center sticky top-0 z-10">
         <div className="flex items-center gap-3">
           <img
-            src="/icons/icon-192x192.png"
+            src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
             alt="Resto Go Logo"
             className="w-10 h-10 rounded-full object-cover border-2 border-slate-600"
           />

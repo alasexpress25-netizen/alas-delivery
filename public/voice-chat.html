@@ -999,7 +999,7 @@
         function openVoiceTracking() {
             // Si ya tenemos un orderId en memoria, abrir directamente
             if (lastTrackingOrderId) {
-                const trackUrl = `/voice-track/${lastTrackingOrderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                const trackUrl = `/alas-delivery/voice-track/${lastTrackingOrderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
                 window.open(trackUrl, '_blank');
                 return;
             }
@@ -1010,7 +1010,7 @@
                 .then(data => {
                     if (data.orderId) {
                         lastTrackingOrderId = data.orderId;
-                        const trackUrl = `/voice-track/${data.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                        const trackUrl = `/alas-delivery/voice-track/${data.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
                         window.open(trackUrl, '_blank');
                     } else {
                         const msgs = { es: 'Aún no hay un pedido para hacer seguimiento.', en: 'No order to track yet.', pt: 'Ainda não há pedido para rastrear.' };
@@ -1027,7 +1027,7 @@
 
         function exitToChat() {
             // Go back to the regular chat
-            window.location.href = `/chat/${SALON_ID}`;
+            window.location.href = `/alas-delivery/chat/${SALON_ID}`;
         }
 
         // ==================== VOICE CHAT INIT ====================
@@ -1214,7 +1214,7 @@
                         if (trackBtn) trackBtn.style.display = '';
                         
                         speakAndThen(responseText, () => {
-                            const trackUrl = `/voice-track/${data.orderCreated.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
+                            const trackUrl = `/alas-delivery/voice-track/${data.orderCreated.orderId}?lang=${currentLanguage}&salon=${SALON_ID}`;
                             window.location.href = trackUrl;
                         });
                     } else {
@@ -1559,7 +1559,7 @@
             if (Notification.permission === 'denied') return;
             
             try {
-                const registration = await navigator.serviceWorker.register('/sw.js');
+                const registration = await navigator.serviceWorker.register('/alas-delivery/sw.js');
                 await navigator.serviceWorker.ready;
                 
                 if (Notification.permission === 'default') {

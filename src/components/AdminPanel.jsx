@@ -166,7 +166,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <div className="flex items-center gap-4">
                 <div className="flex flex-col items-center">
                   <img 
-                    src="/icons/icon-192x192.png" 
+                    src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} 
                     alt="Alas Delivery Logo" 
                     className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-md object-cover border-2 border-slate-100"
                   />

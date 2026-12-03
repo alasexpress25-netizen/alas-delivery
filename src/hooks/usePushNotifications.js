@@ -45,7 +45,7 @@ export function usePushNotifications({ restaurantId, clientName, tableNumber, en
 
     try {
       // Registrar Service Worker
-      const registration = await navigator.serviceWorker.register('/sw.js');
+      const registration = await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
       await navigator.serviceWorker.ready;
 
       // Verificar permiso
@@ -134,8 +134,8 @@ export function usePushNotifications({ restaurantId, clientName, tableNumber, en
       const registration = await navigator.serviceWorker.ready;
       registration.showNotification(title, {
         body,
-        icon: '/icons/icon-192x192.png',
-        badge: '/icons/icon-192x192.png',
+        icon: `${import.meta.env.BASE_URL}icons/icon-192x192.png`,
+        badge: `${import.meta.env.BASE_URL}icons/icon-192x192.png`,
         tag,
         vibrate: [200, 100, 200],
         requireInteraction: true
@@ -143,7 +143,7 @@ export function usePushNotifications({ restaurantId, clientName, tableNumber, en
     } catch (e) {
       // Fallback: Notification API directa
       try {
-        new Notification(title, { body, icon: '/icons/icon-192x192.png', tag });
+        new Notification(title, { body, icon: `${import.meta.env.BASE_URL}icons/icon-192x192.png`, tag });
       } catch (e2) {
         console.warn('No se pudo mostrar notificación:', e2);
       }

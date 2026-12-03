@@ -101,7 +101,7 @@ export const AuthProvider = ({ children }) => {
           email, 
           password,
           options: {
-            emailRedirectTo: `${window.location.origin}/`,
+            emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
             data: {
               restaurant_name: restaurantName,
               restaurant_email: email,
@@ -184,7 +184,7 @@ export const AuthProvider = ({ children }) => {
     try {
       // Explicitly redirect to the update-password route
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/update-password`, 
+        redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}update-password`, 
       });
       
       if (error) throw error;

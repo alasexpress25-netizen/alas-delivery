@@ -153,7 +153,7 @@
         // Back to tienda link
         if (slug) {
             const backBtn = document.getElementById('backToTiendaBtn');
-            if (backBtn) { backBtn.href = `/tienda/${slug}`; backBtn.style.display = 'inline-flex'; }
+            if (backBtn) { backBtn.href = `/alas-delivery/tienda/${slug}`; backBtn.style.display = 'inline-flex'; }
         }
 
         // ==================== AUDIO / TTS ====================
@@ -435,7 +435,7 @@
             if (!currentOrder || !currentOrder.restaurant_id) return;
             if (Notification.permission === 'denied') return;
             try {
-                const registration = await navigator.serviceWorker.register('/sw.js');
+                const registration = await navigator.serviceWorker.register('/alas-delivery/sw.js');
                 await navigator.serviceWorker.ready;
                 if (Notification.permission === 'default') {
                     const permission = await Notification.requestPermission();

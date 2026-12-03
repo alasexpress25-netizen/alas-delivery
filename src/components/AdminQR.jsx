@@ -126,16 +126,16 @@ const AdminQR = ({ restaurant }) => {
   // ── URL generation based on QR type ──
   const getUrl = (qr) => {
     if (qr.type === 'role' && qr.role_key) {
-      return `${window.location.origin}/?role=${qr.role_key}&r=${restaurant.id}`;
+      return `${window.location.origin}${import.meta.env.BASE_URL}?role=${qr.role_key}&r=${restaurant.id}`;
     }
     if (qr.type === 'table' && qr.table_number != null) {
-      return `${window.location.origin}/?mesa=${qr.table_number}&r=${restaurant.id}`;
+      return `${window.location.origin}${import.meta.env.BASE_URL}?mesa=${qr.table_number}&r=${restaurant.id}`;
     }
     if (qr.type === 'cliente') {
-      if (restaurant.slug) return `${window.location.origin}/tienda/${restaurant.slug}`;
-      return `${window.location.origin}/tienda/${restaurant.id}`;
+      if (restaurant.slug) return `${window.location.origin}${import.meta.env.BASE_URL}tienda/${restaurant.slug}`;
+      return `${window.location.origin}${import.meta.env.BASE_URL}tienda/${restaurant.id}`;
     }
-    return `${window.location.origin}/?r=${restaurant.id}`;
+    return `${window.location.origin}${import.meta.env.BASE_URL}?r=${restaurant.id}`;
   };
 
   const getQrImageUrl = (qr) => {
