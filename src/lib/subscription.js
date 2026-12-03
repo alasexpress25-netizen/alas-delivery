@@ -28,7 +28,7 @@ export async function fetchLatestSubscription(supabase, restaurantId) {
 export const MP_CONFIG = {
   AR: {
     CHECKOUT_URL: 'https://www.mercadopago.com.ar/subscriptions/checkout',
-    PLAN_ID: 'd551f696c9a94904ae2d1eadaa8d9919',
+    PLAN_ID: '9caab4f90f0749b49b482b3b87f8d907',
     CURRENCY: 'ARS',
     LABEL: 'Mercado Pago Argentina',
   },
