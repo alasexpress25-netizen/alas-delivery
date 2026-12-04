@@ -8,68 +8,103 @@ import { fetchAccessInfo } from '@/lib/subscription';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 
+// Las fotos nuevas van a Cloudflare R2 (vía la Edge Function `r2-media`, que valida
+// sesión, dueño del local y plan pago). Las fotos viejas siguen en Supabase Storage
+// (bucket `menu-images`) y se siguen mostrando y borrando como antes.
 const STORAGE_BUCKET = 'menu-images';
+const R2_PUBLIC_URL = (import.meta.env.VITE_R2_PUBLIC_URL || 'https://pub-f83b182a697048e8a93d60916fc73d59.r2.dev').replace(/\/+$/, '');
+const MAX_IMAGE_BYTES = 1024 * 1024;          // tope de la foto que se sube: 1 MB
+const MAX_ORIGINAL_BYTES = 15 * 1024 * 1024;  // foto original: más que esto ni se intenta procesar
 
-// ─── Image Upload Helper ───
-const uploadImage = async (file, restaurantId) => {
-  // Resize image to max 800x600 for performance
-  const resized = await resizeImage(file, 800, 600);
-  const ext = 'webp';
-  const fileName = `${restaurantId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+class UploadError extends Error {}
 
-  const { data, error } = await supabase.storage
-    .from(STORAGE_BUCKET)
-    .upload(fileName, resized, {
-      contentType: 'image/webp',
-      upsert: false,
-    });
-
-  if (error) throw error;
-
-  const { data: urlData } = supabase.storage
-    .from(STORAGE_BUCKET)
-    .getPublicUrl(data.path);
-
-  return urlData.publicUrl;
+const UPLOAD_ERR_TXT = {
+  es: { notImage: 'El archivo no es una imagen.', tooBigOriginal: 'La foto original pesa demasiado (máx. 15 MB).', cantShrink: 'No se pudo reducir la foto a menos de 1 MB. Probá con otra imagen.', locked: 'Las fotos se activan con tu suscripción.', generic: 'No se pudo subir la foto. Probá de nuevo.' },
+  en: { notImage: 'The file is not an image.', tooBigOriginal: 'The original photo is too large (max 15 MB).', cantShrink: 'The photo could not be reduced below 1 MB. Try another image.', locked: 'Photos unlock with your subscription.', generic: 'The photo could not be uploaded. Please try again.' },
+  pt: { notImage: 'O arquivo não é uma imagem.', tooBigOriginal: 'A foto original é muito grande (máx. 15 MB).', cantShrink: 'Não foi possível reduzir a foto para menos de 1 MB. Tente outra imagem.', locked: 'As fotos são ativadas com a sua assinatura.', generic: 'Não foi possível enviar a foto. Tente novamente.' },
 };
 
-const deleteImage = async (imageUrl) => {
+// ─── Image Upload Helper ───
+const uploadImage = async (file, restaurantId, lang = 'es') => {
+  const tx = UPLOAD_ERR_TXT[lang] || UPLOAD_ERR_TXT.es;
+  if (!file.type.startsWith('image/')) throw new UploadError(tx.notImage);
+  if (file.size > MAX_ORIGINAL_BYTES) throw new UploadError(tx.tooBigOriginal);
+
+  // Se achica a WebP y se baja calidad/tamaño hasta entrar en 1 MB (normalmente queda en 50–150 KB).
+  const resized = await shrinkToLimit(file, MAX_IMAGE_BYTES);
+  if (!resized) throw new UploadError(tx.cantShrink);
+
+  const form = new FormData();
+  form.append('restaurant_id', restaurantId);
+  form.append('file', resized, 'foto.webp');
+  const { data, error } = await supabase.functions.invoke('r2-media', { body: form });
+
+  if (error) {
+    let code = '';
+    try { code = (await error.context?.json?.())?.error || ''; } catch { /* sin cuerpo */ }
+    if (code === 'photos_locked') throw new UploadError(tx.locked);
+    if (code === 'too_large') throw new UploadError(tx.cantShrink);
+    throw new UploadError(tx.generic);
+  }
+  if (!data?.url) throw new UploadError(tx.generic);
+  return data.url;
+};
+
+const deleteImage = async (imageUrl, restaurantId) => {
   if (!imageUrl) return;
   try {
-    // Extract path from URL: .../object/public/menu-images/RESTAURANT_ID/FILE.webp
+    // Foto nueva (R2): la borra la Edge Function.
+    if (imageUrl.startsWith(`${R2_PUBLIC_URL}/`)) {
+      await supabase.functions.invoke('r2-media', {
+        body: { action: 'delete', restaurant_id: restaurantId, url: imageUrl },
+      });
+      return;
+    }
+    // Foto vieja (Supabase Storage): .../object/public/menu-images/RESTAURANT_ID/FILE.webp
     const parts = imageUrl.split(`/${STORAGE_BUCKET}/`);
     if (parts.length < 2) return;
-    const path = parts[1];
-    await supabase.storage.from(STORAGE_BUCKET).remove([path]);
+    await supabase.storage.from(STORAGE_BUCKET).remove([parts[1]]);
   } catch (err) {
     console.warn('Could not delete old image:', err);
   }
 };
 
-const resizeImage = (file, maxW, maxH) => {
-  return new Promise((resolve) => {
-    const img = new Image();
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let w = img.width, h = img.height;
-        if (w > maxW) { h = (h * maxW) / w; w = maxW; }
-        if (h > maxH) { w = (w * maxH) / h; h = maxH; }
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, w, h);
-        canvas.toBlob((blob) => resolve(blob), 'image/webp', 0.85);
-      };
-      img.src = e.target.result;
-    };
-    reader.readAsDataURL(file);
-  });
+const loadImage = (file) => new Promise((resolve, reject) => {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+  img.onerror = () => { URL.revokeObjectURL(url); reject(new UploadError('image')); };
+  img.src = url;
+});
+
+const canvasToWebp = (canvas, quality) =>
+  new Promise((resolve) => canvas.toBlob((b) => resolve(b), 'image/webp', quality));
+
+// Intenta 800x600 con calidad 0.85 y, si pesa más del límite, baja calidad y luego tamaño.
+const shrinkToLimit = async (file, maxBytes) => {
+  const img = await loadImage(file);
+  const sizes = [[800, 600], [640, 480], [480, 360]];
+  const qualities = [0.85, 0.7, 0.55, 0.4];
+  for (const [maxW, maxH] of sizes) {
+    let w = img.width, h = img.height;
+    if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+    if (h > maxH) { w = (w * maxH) / h; h = maxH; }
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w));
+    canvas.height = Math.max(1, Math.round(h));
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const q of qualities) {
+      const blob = await canvasToWebp(canvas, q);
+      // Si el navegador no sabe exportar WebP devuelve PNG: no sirve.
+      if (!blob || blob.type !== 'image/webp') return null;
+      if (blob.size <= maxBytes) return blob;
+    }
+  }
+  return null;
 };
 
 // ─── Image Upload Component ───
-const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: parentLoading, locked, onLocked }) => {
+const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: parentLoading, locked, onLocked, lang }) => {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -80,14 +115,14 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
     if (!file || !file.type.startsWith('image/')) return;
     setUploading(true);
     try {
-      const url = await uploadImage(file, restaurantId);
+      const url = await uploadImage(file, restaurantId, lang);
       onUpload(url);
     } catch (err) {
       console.error('Upload error:', err);
       toast({
         variant: "destructive",
         title: "Error al subir imagen",
-        description: err.message || String(err),
+        description: err instanceof UploadError ? err.message : (UPLOAD_ERR_TXT[lang] || UPLOAD_ERR_TXT.es).generic,
       });
     }
     setUploading(false);
@@ -266,7 +301,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
     try {
       const { error } = await supabase.from('menu_items').delete().eq('id', id);
       if (error) throw error;
-      if (item?.image_url) deleteImage(item.image_url);
+      if (item?.image_url) deleteImage(item.image_url, restaurant.id);
       fetchMenuItems();
       toast({ title: t('item_deleted') });
     } catch (error) {
@@ -308,7 +343,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
     try {
       // Delete old image if it changed
       if (editingItem.image_url && editingItem.image_url !== editImageUrl) {
-        deleteImage(editingItem.image_url);
+        deleteImage(editingItem.image_url, restaurant.id);
       }
 
       const { error } = await supabase
@@ -384,13 +419,14 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
               imageUrl={newItemImageUrl}
               onUpload={(url) => setNewItemImageUrl(url)}
               onRemove={() => {
-                if (newItemImageUrl) deleteImage(newItemImageUrl);
+                if (newItemImageUrl) deleteImage(newItemImageUrl, restaurant.id);
                 setNewItemImageUrl(null);
               }}
               restaurantId={restaurant.id}
               loading={loading}
               locked={photosLocked}
               onLocked={handlePhotoLocked}
+              lang={lang}
             />
           </div>
 
@@ -529,6 +565,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                 loading={loading}
                 locked={photosLocked}
                 onLocked={handlePhotoLocked}
+                lang={lang}
               />
             </div>
             {/* Name */}
