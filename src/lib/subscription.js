@@ -11,6 +11,26 @@ export function isSubscriptionCurrent(sub, now = new Date()) {
   return !Number.isNaN(end.getTime()) && end >= now;
 }
 
+// Estado de acceso de un local: 'paid' | 'trial' | 'expired'.
+// Lo decide UNA sola función en la base (restaurant_access_state), la misma que usan
+// la tienda, el bot y verify-subscription. El fin de la prueba es restaurants.subscription_expires_at.
+export async function fetchAccessInfo(supabase, restaurantId) {
+  const [stateRes, restRes] = await Promise.all([
+    supabase.rpc('restaurant_access_state', { p_restaurant_id: restaurantId }),
+    supabase.from('restaurants').select('subscription_expires_at').eq('id', restaurantId).maybeSingle(),
+  ]);
+  if (stateRes.error) throw stateRes.error;
+  const state = ['paid', 'trial'].includes(stateRes.data) ? stateRes.data : 'expired';
+  return { state, trialEndsAt: restRes.data?.subscription_expires_at ?? null };
+}
+
+// Días que quedan de prueba (redondeo hacia arriba: "queda 1 día" hasta que vence).
+export function trialDaysLeft(trialEndsAt, now = new Date()) {
+  if (!trialEndsAt) return 0;
+  const ms = new Date(trialEndsAt).getTime() - now.getTime();
+  return Number.isNaN(ms) ? 0 : Math.max(0, Math.ceil(ms / 86400000));
+}
+
 // Devuelve la suscripción más reciente del restaurante (o null).
 export async function fetchLatestSubscription(supabase, restaurantId) {
   const { data, error } = await supabase
