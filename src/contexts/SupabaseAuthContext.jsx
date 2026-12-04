@@ -180,6 +180,48 @@ export const AuthProvider = ({ children }) => {
       }
   }, [toast]);
 
+  // Login y registro sin contraseña: Supabase envía un código de 6 dígitos al correo.
+  // createUser=false (login): un correo inexistente NO crea cuenta.
+  // createUser=true (registro): crea el usuario y guarda el nombre del local en los metadatos;
+  // el local se crea solo en el primer login (auto_setup_restaurant).
+  const sendOtp = useCallback(async ({ email, restaurantName, createUser }) => {
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: !!createUser,
+          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
+          ...(createUser ? { data: { restaurant_name: restaurantName, restaurant_email: email } } : {}),
+        },
+      });
+      if (error) {
+        const noAccount = error.code === 'otp_disabled' || /signups not allowed/i.test(error.message || '');
+        if (!noAccount) {
+          toast({ variant: 'destructive', title: getTranslation('error'), description: getTranslation('otp_send_error') });
+        }
+        return { error, noAccount };
+      }
+      return { success: true };
+    } catch (err) {
+      toast({ variant: 'destructive', title: getTranslation('error'), description: getTranslation('unexpected_error') });
+      return { error: err };
+    }
+  }, [toast]);
+
+  const verifyOtp = useCallback(async ({ email, token }) => {
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+      if (error || !data?.session) {
+        toast({ variant: 'destructive', title: getTranslation('login_error'), description: getTranslation('otp_invalid') });
+        return { error: error || new Error('no_session') };
+      }
+      return { success: true };
+    } catch (err) {
+      toast({ variant: 'destructive', title: getTranslation('error'), description: getTranslation('unexpected_error') });
+      return { error: err };
+    }
+  }, [toast]);
+
   const resetPassword = useCallback(async (email) => {
     try {
       // Explicitly redirect to the update-password route
@@ -234,9 +276,11 @@ export const AuthProvider = ({ children }) => {
     setClientRestaurant,
     refreshRestaurant,
     signIn,
+    sendOtp,
+    verifyOtp,
     resetPassword,
     signOut
-  }), [user, session, restaurant, loading, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, resetPassword, signOut]);
+  }), [user, session, restaurant, loading, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, resetPassword, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
