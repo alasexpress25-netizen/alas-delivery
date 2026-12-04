@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { translations } from '@/lib/translations';
+import { recordAccess } from '@/lib/recordAccess';
 
 const AuthContext = createContext(undefined);
 
@@ -82,6 +83,7 @@ export const AuthProvider = ({ children }) => {
     
     if (currentUser && !isRecovery) {
       await loadRestaurantContext(currentUser.id, currentUser);
+      if (!currentUser.app_metadata?.staff) recordAccess(currentUser.id); // Etapa 4: no bloquea ni espera
     } else {
       setRestaurant(null);
     }
