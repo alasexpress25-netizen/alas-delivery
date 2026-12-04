@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { Loader2, ShieldAlert, RefreshCw, LogOut, SearchCheck, Check, CreditCard } from 'lucide-react';
+import { Loader2, ShieldAlert, RefreshCw, LogOut, SearchCheck, Check, CreditCard, Clock } from 'lucide-react';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import SubscriptionPanel from './SubscriptionPanel';
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -9,7 +9,13 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/components/ui/use-toast';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft } from '@/lib/subscription';
+
+const TRIAL_TXT = {
+    es: { left: (n) => `Prueba gratis: te quedan ${n} ${n === 1 ? 'día' : 'días'}`, cta: 'Suscribirme' },
+    en: { left: (n) => `Free trial: ${n} ${n === 1 ? 'day' : 'days'} left`, cta: 'Subscribe' },
+    pt: { left: (n) => `Teste grátis: ${n === 1 ? 'resta 1 dia' : `restam ${n} dias`}`, cta: 'Assinar' },
+};
 
 const SubscriptionBlocker = ({ children }) => {
     const { restaurant, loading: authLoading, signOut } = useAuth();
@@ -17,6 +23,7 @@ const SubscriptionBlocker = ({ children }) => {
     const { toast } = useToast();
     const [status, setStatus] = useState('loading');
     const [subscription, setSubscription] = useState(null);
+    const [access, setAccess] = useState(null); // { state: 'paid' | 'trial' | 'expired', trialEndsAt }
     const [verifying, setVerifying] = useState(false);
     const [paymentSuccess, setPaymentSuccess] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -25,20 +32,30 @@ const SubscriptionBlocker = ({ children }) => {
     const t = translations[lang] || translations.es;
     const mpConfig = getMpConfig(restaurant, lang);
 
-    // Una sola fuente de verdad: la misma regla que usan tienda y bot.
-    // Devuelve true si la suscripción está vigente.
+    // Una sola fuente de verdad: la función restaurant_access_state de la base
+    // (la misma que usan tienda y bot). Devuelve { ok, state }.
+    // ok = tiene acceso (paid o trial). Si la consulta de estado falla, se usa la regla local
+    // de suscripción paga para no cortar a quien ya pagó; la prueba no se concede a ciegas.
     const checkLocalSubscription = useCallback(async () => {
-        if (!restaurant) return false;
+        if (!restaurant) return { ok: false, state: 'expired' };
         try {
             const sub = await fetchLatestSubscription(supabase, restaurant.id);
             setSubscription(sub);
-            const ok = isSubscriptionCurrent(sub);
+            let info;
+            try {
+                info = await fetchAccessInfo(supabase, restaurant.id);
+            } catch (e) {
+                console.error('Access state failed', e);
+                info = { state: isSubscriptionCurrent(sub) ? 'paid' : 'expired', trialEndsAt: null };
+            }
+            setAccess(info);
+            const ok = info.state === 'paid' || info.state === 'trial';
             setStatus(ok ? 'active' : 'inactive');
-            return ok;
+            return { ok, state: info.state };
         } catch (err) {
             console.error('Check failed', err);
             setStatus((prev) => (prev === 'active' ? prev : 'inactive'));
-            return false;
+            return { ok: false, state: 'expired' };
         }
     }, [restaurant]);
 
@@ -55,8 +72,9 @@ const SubscriptionBlocker = ({ children }) => {
             if (error) throw new Error(error.message || 'Error de conexión');
 
             // Siempre se vuelve a leer la base: manda lo que quedó registrado.
-            const ok = await checkLocalSubscription();
-            if (ok || data?.status === 'active') {
+            const { state } = await checkLocalSubscription();
+            // En prueba también hay acceso, pero "pago aceptado" solo si ya está paga.
+            if (state === 'paid' || data?.status === 'active') {
                 if (fromReturn) setPaymentSuccess(true);
                 else toast({ title: t.sub_synced_title, description: t.sub_synced_desc, className: 'bg-green-50 border-green-200 text-green-800' });
             } else if (fromReturn) {
@@ -81,14 +99,15 @@ const SubscriptionBlocker = ({ children }) => {
         if (authLoading) return;
         if (!restaurant) { setStatus('active'); return; }
         (async () => {
-            const ok = await checkLocalSubscription();
+            const { state } = await checkLocalSubscription();
             const preId = searchParams.get('preapproval_id');
             if (preId) sessionStorage.setItem('mp_preapproval_id', preId);
             const fromMP = searchParams.get('from') === 'mp' || preId;
             if (fromMP && !returnHandledRef.current) {
                 returnHandledRef.current = true;
                 setSearchParams({}, { replace: true });
-                if (!ok) {
+                if (state !== 'paid') {
+                    // Aunque haya prueba vigente, al volver de MP se verifica el pago.
                     // Pequeña espera para que MP termine de procesar
                     setTimeout(async () => {
                         await handleVerifyStatus({ fromReturn: true, preapprovalId: preId });
@@ -135,7 +154,29 @@ const SubscriptionBlocker = ({ children }) => {
         );
     }
 
-    if (status === 'active') return <>{children}</>;
+    if (status === 'active') {
+        if (access?.state === 'trial') {
+            const tt = TRIAL_TXT[lang] || TRIAL_TXT.es;
+            const days = trialDaysLeft(access.trialEndsAt);
+            const urgent = days <= 3;
+            return (
+                <>
+                    <div className={`flex flex-wrap items-center justify-center gap-3 px-4 py-2 text-sm font-medium ${urgent ? 'bg-amber-100 text-amber-900' : 'bg-blue-50 text-blue-900'}`}>
+                        <span className="inline-flex items-center gap-2"><Clock className="w-4 h-4" />{tt.left(days)}</span>
+                        <Button
+                            size="sm"
+                            onClick={() => { window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id); }}
+                            className="h-7 bg-blue-600 hover:bg-blue-700 text-white"
+                        >
+                            {tt.cta}
+                        </Button>
+                    </div>
+                    {children}
+                </>
+            );
+        }
+        return <>{children}</>;
+    }
 
     return (
         <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4">
@@ -210,7 +251,7 @@ const SubscriptionBlocker = ({ children }) => {
                      </div>
                      
                      <div className="flex-1 flex flex-col justify-center">
-                        <SubscriptionPanel restaurant={restaurant} subscription={subscription} />
+                        <SubscriptionPanel restaurant={restaurant} subscription={subscription} access={access} />
                      </div>
 
                      <div className="mt-8 flex items-center justify-center gap-2 text-xs text-slate-400">

@@ -3,10 +3,10 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
-import { Loader2, ShieldCheck, CalendarX } from 'lucide-react';
+import { Loader2, ShieldCheck, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
@@ -14,9 +14,33 @@ const CANCELLED_TXT = {
   pt: 'Assinatura cancelada: seu acesso continua ativo até',
 };
 
-// `subscription` viene del padre (SubscriptionBlocker) para que ambos paneles
-// usen exactamente el mismo cálculo de estado. Si no se pasa, el panel no muestra estado.
-const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }) => {
+const TRIAL_TXT = {
+  es: {
+    title: 'Prueba gratis activa',
+    left: (n) => `Te quedan ${n} ${n === 1 ? 'día' : 'días'}`,
+    until: 'Hasta el',
+    note: 'Para seguir después de la prueba y poder subir fotos, suscribite.',
+    ended: 'Tu prueba gratis terminó el',
+  },
+  en: {
+    title: 'Free trial active',
+    left: (n) => `${n} ${n === 1 ? 'day' : 'days'} left`,
+    until: 'Until',
+    note: 'Subscribe to keep going after the trial and to upload photos.',
+    ended: 'Your free trial ended on',
+  },
+  pt: {
+    title: 'Teste grátis ativo',
+    left: (n) => (n === 1 ? 'Resta 1 dia' : `Restam ${n} dias`),
+    until: 'Até',
+    note: 'Assine para continuar depois do teste e poder enviar fotos.',
+    ended: 'Seu teste grátis terminou em',
+  },
+};
+
+// `subscription` y `access` vienen del padre (SubscriptionBlocker) para que ambos paneles
+// usen exactamente el mismo cálculo de estado. Si no se pasan (pestaña del AdminPanel), los lee aquí.
+const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, access: accessProp = null }) => {
   const { lang, formatDateShort } = useSettings();
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -26,13 +50,20 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
 
   const mpConfig = getMpConfig(restaurant, lang);
   const currency = mpConfig.CURRENCY;
-  // Si el padre no pasa la suscripción (p. ej. la pestaña del AdminPanel), la lee aquí.
+  // Si el padre no pasa la suscripción ni el acceso, se leen aquí.
   const [ownSub, setOwnSub] = useState(null);
+  const [ownAccess, setOwnAccess] = useState(null);
+  const needsOwn = !accessProp; // el bloqueador pasa todo; la pestaña del AdminPanel no pasa nada
   useEffect(() => {
-    if (subscriptionProp || !restaurant?.id) return;
+    if (!needsOwn || !restaurant?.id) return;
     let alive = true;
-    const read = () => fetchLatestSubscription(supabase, restaurant.id)
-      .then((d) => { if (alive) setOwnSub(d); });
+    const read = async () => {
+      const [sub, acc] = await Promise.all([
+        fetchLatestSubscription(supabase, restaurant.id),
+        fetchAccessInfo(supabase, restaurant.id).catch((e) => { console.error('access state:', e); return null; }),
+      ]);
+      if (alive) { setOwnSub(sub); setOwnAccess(acc); }
+    };
     (async () => {
       try { await read(); } catch (e) { console.error('Error fetching subscription:', e); }
       // Sincroniza con Mercado Pago (corrige avisos perdidos) y vuelve a leer la base.
@@ -45,9 +76,14 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
       } catch (e) { console.error('verify-subscription:', e); }
     })();
     return () => { alive = false; };
-  }, [restaurant?.id, subscriptionProp]);
+  }, [restaurant?.id, needsOwn]);
   const subscription = subscriptionProp || ownSub;
-  const current = isSubscriptionCurrent(subscription);
+  const access = accessProp || ownAccess;
+  // Estado: lo decide la base. Si aún no llegó, se usa la regla local de suscripción paga.
+  const state = access?.state ?? (isSubscriptionCurrent(subscription) ? 'paid' : 'expired');
+  const current = state === 'paid';
+  const trial = state === 'trial';
+  const tt = TRIAL_TXT[lang] || TRIAL_TXT.es;
 
   useEffect(() => {
     let alive = true;
@@ -88,9 +124,9 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
         <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center">
           <ShieldCheck className="w-12 h-12 text-green-600 mx-auto mb-3" />
           <h2 className="text-xl font-bold text-green-800">{t.active_plan}</h2>
-          <p className="text-green-700">{subscription.subscription_plans?.name}</p>
-          <p className="text-xs text-slate-500 mt-2">{t.expires}: {formatDateShort(subscription.end_date)}</p>
-          {subscription.estado === 'cancelled' && (
+          <p className="text-green-700">{subscription?.subscription_plans?.name}</p>
+          <p className="text-xs text-slate-500 mt-2">{t.expires}: {subscription?.end_date ? formatDateShort(subscription.end_date) : '—'}</p>
+          {subscription?.estado === 'cancelled' && subscription?.end_date && (
             <p className="text-xs font-medium text-amber-700 mt-2">{CANCELLED_TXT[lang] || CANCELLED_TXT.es} {formatDateShort(subscription.end_date)}</p>
           )}
         </div>
@@ -103,13 +139,27 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null }
 
   return (
     <div className="grid gap-4 w-full">
-      <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
-        <CalendarX className="w-8 h-8 text-red-500 mx-auto mb-2" />
-        <h2 className="text-lg font-bold text-red-700">{t.plan_expired}</h2>
-        <p className="text-xs text-red-600 mt-1">
-          {subscription?.end_date ? `${t.expired_on} ${formatDateShort(subscription.end_date)}` : t.no_end_date}
-        </p>
-      </div>
+      {trial ? (
+        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-center">
+          <Clock className="w-8 h-8 text-blue-600 mx-auto mb-2" />
+          <h2 className="text-lg font-bold text-blue-800">{tt.title}</h2>
+          <p className="text-sm font-medium text-blue-700 mt-1">{tt.left(trialDaysLeft(access?.trialEndsAt))}</p>
+          {access?.trialEndsAt && <p className="text-xs text-blue-600 mt-1">{tt.until} {formatDateShort(access.trialEndsAt)}</p>}
+          <p className="text-xs text-slate-500 mt-2">{tt.note}</p>
+        </div>
+      ) : (
+        <div className="bg-red-50 border border-red-200 rounded-xl p-4 text-center">
+          <CalendarX className="w-8 h-8 text-red-500 mx-auto mb-2" />
+          <h2 className="text-lg font-bold text-red-700">{t.plan_expired}</h2>
+          <p className="text-xs text-red-600 mt-1">
+            {subscription?.end_date
+              ? `${t.expired_on} ${formatDateShort(subscription.end_date)}`
+              : access?.trialEndsAt
+                ? `${tt.ended} ${formatDateShort(access.trialEndsAt)}`
+                : t.no_end_date}
+          </p>
+        </div>
+      )}
 
       {list.map((plan) => {
         const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
