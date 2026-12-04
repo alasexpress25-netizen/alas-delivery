@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -231,6 +231,16 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             </Dialog>
 
             <FiscalIdDialog restaurant={restaurant} />
+
+            {/* Se abre en otra pestaña para no perder la sesión del panel */}
+            <a
+              href={`${import.meta.env.BASE_URL}privacidad`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-start sm:justify-center gap-2 h-10 px-4 rounded-md border border-input bg-background text-sm font-medium hover:bg-accent hover:text-accent-foreground w-full sm:w-auto"
+            >
+              <Shield className="w-4 h-4" /> <span>{t('privacy_link')}</span>
+            </a>
 
             <Dialog open={isTimezoneOpen} onOpenChange={setIsTimezoneOpen}>
                 <DialogTrigger asChild>
