@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
+import { Link } from 'react-router-dom';
 import { ownerLogin } from '@/lib/ownerApi';
 
 // Chrome ignora autocomplete="off" en campos type=password. Si el navegador permite ocultar el texto por CSS,
@@ -324,12 +325,18 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                               {loading ? <span className="animate-spin">⏳</span> : t('otp_send_btn')}
                           </Button>
                           <p className="text-[11px] text-slate-400 text-center">{t('otp_hint')}</p>
+                          {mode === 'register' && (
+                            <p className="text-[11px] text-slate-500 text-center">
+                              {t('privacy_accept')}{' '}<Link to="/privacidad" className="underline text-violet-600">{t('privacy_link')}</Link>
+                            </p>
+                          )}
                       </form>
                   </div>
               </motion.div>
 
               {/* Footer */}
               <p className="text-slate-500 text-sm mt-6">Alas Delivery © {new Date().getFullYear()} — {t('all_rights_reserved')}</p>
+              <Link to="/privacidad" className="mt-2 text-xs text-slate-400 underline hover:text-slate-200">{t('privacy_link')}</Link>
               {onOwnerAccess && (
                 <button type="button" onClick={() => { setOwnerOpen(true); setOwnerMsg(''); }} className="mt-3 text-[11px] text-slate-700 hover:text-slate-500">admin</button>
               )}

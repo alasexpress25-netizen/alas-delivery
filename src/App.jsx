@@ -11,6 +11,7 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { getOwnerToken } from '@/lib/ownerApi';
 
 // Lazy load heavy components for better initial load performance
+const PrivacyPolicy = lazy(() => import('@/components/PrivacyPolicy'));
 const AdminPanel = lazy(() => import('@/components/AdminPanel'));
 const AdminOwner = lazy(() => import('@/components/AdminOwner'));
 const KitchenPanel = lazy(() => import('@/components/KitchenPanel'));
@@ -152,6 +153,7 @@ function App() {
         
         
         <Routes>
+          <Route path="/privacidad" element={<Suspense fallback={<LoadingFallback />}><PrivacyPolicy /></Suspense>} />
           <Route path="*" element={<AppContent />} />
         </Routes>
         
