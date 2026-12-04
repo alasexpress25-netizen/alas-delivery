@@ -3,6 +3,7 @@ import { LogOut, RefreshCw, Search, ShieldAlert, Trash2, Users, Clock, Settings2
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { ownerCall, clearOwnerToken } from '@/lib/ownerApi';
+import { formatCnpj, formatCuit } from '@/lib/fiscalId';
 
 const fmtDate = (v) => (v ? new Date(v).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—');
 const fmtDateTime = (v) => (v ? new Date(v).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—');
@@ -44,6 +45,27 @@ const RowActions = ({ row, run, busy }) => (
 );
 
 const Empty = ({ children }) => <div className="text-center text-slate-400 py-10 text-sm">{children}</div>;
+
+
+// CNPJ -> consulta pública en BrasilAPI (datos públicos, JSON). CUIT -> la consulta oficial de ARCA exige captcha y no se
+// puede prellenar: se copia el número al portapapeles y se abre la página oficial. Solo se abre al hacer clic.
+const FiscalLink = ({ cnpj, cuit }) => {
+  const cls = 'text-violet-400 hover:text-violet-300 underline underline-offset-2';
+  if (cnpj) {
+    return (
+      <a href={`https://brasilapi.com.br/api/cnpj/v1/${encodeURIComponent(cnpj)}`} target="_blank" rel="noopener noreferrer"
+        title="Consultar CNPJ (BrasilAPI)" className={cls}>{formatCnpj(cnpj)}</a>
+    );
+  }
+  if (cuit) {
+    return (
+      <a href="https://seti.afip.gob.ar/padron-puc-constancia-internet/ConsultaConstanciaAction.do" target="_blank" rel="noopener noreferrer"
+        title="Copia el CUIT y abre la consulta de ARCA (pide un código de seguridad)"
+        onClick={() => { try { navigator.clipboard?.writeText(cuit); } catch { /* ignorar */ } }} className={cls}>{formatCuit(cuit)}</a>
+    );
+  }
+  return <span>—</span>;
+};
 
 export default function AdminOwner({ onLogout }) {
   const { toast } = useToast();
@@ -96,7 +118,7 @@ export default function AdminOwner({ onLogout }) {
     const q = search.trim().toLowerCase();
     return users.filter((u) =>
       (stateFilter === 'all' || u.state === stateFilter) &&
-      (!q || [u.name, u.email, u.country].some((v) => String(v || '').toLowerCase().includes(q))));
+      (!q || [u.name, u.email, u.country, u.cnpj, u.cuit].some((v) => String(v || '').toLowerCase().includes(q))));
   }, [users, search, stateFilter]);
 
   const counts = useMemo(() => ({
@@ -157,7 +179,7 @@ export default function AdminOwner({ onLogout }) {
           <div className="overflow-x-auto rounded-xl border border-slate-700">
             <table className="w-full text-sm">
               <thead className="bg-slate-800 text-slate-400 text-xs uppercase">
-                <tr>{['Local', 'Correo', 'País', 'Registro', 'Estado', 'Días', 'Último acceso', 'Visitas', 'Disp.', 'Marca', 'Acciones'].map((h) => <th key={h} className="text-left px-3 py-2 font-medium whitespace-nowrap">{h}</th>)}</tr>
+                <tr>{['Local', 'Correo', 'País', 'CNPJ/CUIT', 'Registro', 'Estado', 'Días', 'Último acceso', 'Visitas', 'Disp.', 'Marca', 'Acciones'].map((h) => <th key={h} className="text-left px-3 py-2 font-medium whitespace-nowrap">{h}</th>)}</tr>
               </thead>
               <tbody>
                 {filtered.map((u) => (
@@ -165,6 +187,7 @@ export default function AdminOwner({ onLogout }) {
                     <td className="px-3 py-2 font-medium">{u.name}</td>
                     <td className="px-3 py-2 text-slate-300">{u.email || '—'}</td>
                     <td className="px-3 py-2">{u.country || '—'}</td>
+                    <td className="px-3 py-2 whitespace-nowrap text-slate-300"><FiscalLink cnpj={u.cnpj} cuit={u.cuit} /></td>
                     <td className="px-3 py-2 whitespace-nowrap">{fmtDate(u.created_at)}</td>
                     <td className="px-3 py-2"><StateBadge s={u.state} /></td>
                     <td className="px-3 py-2">{u.days_left ?? '—'}</td>

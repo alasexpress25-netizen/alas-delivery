@@ -21,6 +21,7 @@ import SubscriptionPanel from './SubscriptionPanel';
 import AdminQuickSale from './AdminQuickSale';
 import AdminDelivery from './AdminDelivery';
 import AdminQR from './AdminQR';
+import FiscalIdDialog from './FiscalIdDialog';
 
 const AdminPanel = ({ onLogout, restaurant }) => {
   const { toast } = useToast();
@@ -228,6 +229,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                   </div>
               </DialogContent>
             </Dialog>
+
+            <FiscalIdDialog restaurant={restaurant} />
 
             <Dialog open={isTimezoneOpen} onOpenChange={setIsTimezoneOpen}>
                 <DialogTrigger asChild>
