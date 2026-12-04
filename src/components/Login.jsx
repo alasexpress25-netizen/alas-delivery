@@ -8,6 +8,10 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { ownerLogin } from '@/lib/ownerApi';
 
+// Chrome ignora autocomplete="off" en campos type=password. Si el navegador permite ocultar el texto por CSS,
+// se usa un campo de texto enmascarado para que no ofrezca autorrelleno; si no, queda type=password.
+const OWNER_MASK_OK = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
+
 const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAccess }) => {
   const { restaurant, sendOtp, verifyOtp, signOut, user } = useAuth();
   const { toast } = useToast();
@@ -334,7 +338,12 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setOwnerOpen(false)}>
                   <form onSubmit={handleOwnerLogin} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 shadow-2xl">
                     <h3 className="text-lg font-semibold text-slate-900">Acceso del propietario</h3>
-                    <input type="password" autoFocus autoComplete="off" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)}
+                    <input
+                      type={OWNER_MASK_OK ? 'text' : 'password'}
+                      name="owner-access-code" autoFocus autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+                      data-lpignore="true" data-1p-ignore="true" data-form-type="other"
+                      style={OWNER_MASK_OK ? { WebkitTextSecurity: 'disc' } : undefined}
+                      value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)}
                       placeholder="Contraseña" className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" />
                     {ownerMsg && <p className="text-sm text-red-600">{ownerMsg}</p>}
                     <div className="flex gap-2">
