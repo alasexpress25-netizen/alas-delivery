@@ -6,8 +6,9 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
+import { ownerLogin } from '@/lib/ownerApi';
 
-const Login = ({ onRoleSelect, initialRole = null, staffOnly = false }) => {
+const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAccess }) => {
   const { restaurant, sendOtp, verifyOtp, signOut, user } = useAuth();
   const { toast } = useToast();
   const { t, setLang, lang } = useSettings();
@@ -22,7 +23,26 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false }) => {
   
   const [roleMode, setRoleMode] = useState(initialRole);
   const [pin, setPin] = useState('');
-  
+  const [ownerOpen, setOwnerOpen] = useState(false);
+  const [ownerPass, setOwnerPass] = useState('');
+  const [ownerBusy, setOwnerBusy] = useState(false);
+  const [ownerMsg, setOwnerMsg] = useState('');
+
+  const handleOwnerLogin = async (e) => {
+    e.preventDefault();
+    if (!ownerPass || ownerBusy) return;
+    setOwnerBusy(true); setOwnerMsg('');
+    try {
+      const res = await ownerLogin(ownerPass);
+      if (res.ok) { setOwnerPass(''); setOwnerOpen(false); onOwnerAccess?.(res.token); return; }
+      if (res.error === 'locked') setOwnerMsg(`Demasiados intentos. Probá de nuevo en ${res.minutes || 15} minutos.`);
+      else if (res.error === 'invalid') setOwnerMsg('Contraseña incorrecta.');
+      else setOwnerMsg('No se pudo entrar. Probá de nuevo.');
+    } finally {
+      setOwnerBusy(false); setOwnerPass('');
+    }
+  };
+
 
   useEffect(() => {
     if (restaurant) {
@@ -306,6 +326,26 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false }) => {
 
               {/* Footer */}
               <p className="text-slate-500 text-sm mt-6">Alas Delivery © {new Date().getFullYear()} — {t('all_rights_reserved')}</p>
+              {onOwnerAccess && (
+                <button type="button" onClick={() => { setOwnerOpen(true); setOwnerMsg(''); }} className="mt-3 text-[11px] text-slate-700 hover:text-slate-500">admin</button>
+              )}
+
+              {ownerOpen && (
+                <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setOwnerOpen(false)}>
+                  <form onSubmit={handleOwnerLogin} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 shadow-2xl">
+                    <h3 className="text-lg font-semibold text-slate-900">Acceso del propietario</h3>
+                    <input type="password" autoFocus autoComplete="off" value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)}
+                      placeholder="Contraseña" className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" />
+                    {ownerMsg && <p className="text-sm text-red-600">{ownerMsg}</p>}
+                    <div className="flex gap-2">
+                      <Button type="button" variant="outline" className="flex-1 text-slate-700" onClick={() => setOwnerOpen(false)}>Cancelar</Button>
+                      <Button type="submit" disabled={ownerBusy || !ownerPass} className="flex-1 bg-violet-600 text-white hover:bg-violet-700">
+                        {ownerBusy ? <span className="animate-spin">⏳</span> : 'Entrar'}
+                      </Button>
+                    </div>
+                  </form>
+                </div>
+              )}
           </div>
       );
   }

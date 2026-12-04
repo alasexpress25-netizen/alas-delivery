@@ -8,9 +8,11 @@ import Login from '@/components/Login';
 import { Loader2 } from 'lucide-react';
 import SubscriptionBlocker from '@/components/SubscriptionBlocker';
 import { supabase } from '@/lib/customSupabaseClient';
+import { getOwnerToken } from '@/lib/ownerApi';
 
 // Lazy load heavy components for better initial load performance
 const AdminPanel = lazy(() => import('@/components/AdminPanel'));
+const AdminOwner = lazy(() => import('@/components/AdminOwner'));
 const KitchenPanel = lazy(() => import('@/components/KitchenPanel'));
 const CashierPanel = lazy(() => import('@/components/CashierPanel'));
 const DeliveryPanel = lazy(() => import('@/components/DeliveryPanel'));
@@ -29,6 +31,7 @@ const AppContent = () => {
   const { restaurant, setClientRestaurant, loading, user, signOut } = useAuth();
   const [activeRole, setActiveRole] = useState(null);
   const [pendingRole, setPendingRole] = useState(null);
+  const [ownerToken, setOwnerTokenState] = useState(() => getOwnerToken());
   const isStaffSession = user?.app_metadata?.staff === true;
   const staffSessionRole = isStaffSession ? user.app_metadata.role : null;
   const [searchParams] = useSearchParams();
@@ -78,6 +81,19 @@ const AppContent = () => {
     setActiveRole(null);
   };
 
+  // Panel del propietario (token firmado de corta duración; cada llamada la valida el servidor)
+  if (ownerToken) {
+    return (
+      <div className="min-h-screen bg-slate-900 font-sans">
+        <div className="container mx-auto px-2 sm:px-4 py-6">
+          <Suspense fallback={<LoadingFallback />}>
+            <AdminOwner onLogout={() => setOwnerTokenState(null)} />
+          </Suspense>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) return <LoadingFallback />;
 
   const content = (
@@ -85,7 +101,7 @@ const AppContent = () => {
         <div className="container mx-auto px-2 sm:px-4 py-6">
           <Suspense fallback={<LoadingFallback />}>
             {!activeRole ? (
-              <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} />
+              <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} onOwnerAccess={setOwnerTokenState} />
             ) : (
               <>
                 {activeRole.role === 'owner' && <AdminPanel onLogout={handleLogoutRole} restaurant={restaurant} />}
