@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
+import { fetchAccessInfo } from '@/lib/subscription';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 
@@ -68,13 +69,14 @@ const resizeImage = (file, maxW, maxH) => {
 };
 
 // ─── Image Upload Component ───
-const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: parentLoading }) => {
+const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: parentLoading, locked, onLocked }) => {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
 
   const { toast } = useToast();
   const handleFile = async (file) => {
+    if (locked) { onLocked?.(); return; }
     if (!file || !file.type.startsWith('image/')) return;
     setUploading(true);
     try {
@@ -105,7 +107,7 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
             type="button"
-            onClick={() => fileRef.current?.click()}
+            onClick={() => (locked ? onLocked?.() : fileRef.current?.click())}
             className="p-2 bg-white/90 rounded-full hover:bg-white"
             disabled={uploading || parentLoading}
           >
@@ -130,7 +132,7 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
       onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
       onDragLeave={() => setDragOver(false)}
       onDrop={handleDrop}
-      onClick={() => !uploading && fileRef.current?.click()}
+      onClick={() => !uploading && (locked ? onLocked?.() : fileRef.current?.click())}
       className={`w-full aspect-[4/3] border-2 border-dashed rounded-lg flex flex-col items-center justify-center cursor-pointer transition-colors
         ${dragOver ? 'border-blue-500 bg-blue-50' : 'border-slate-300 hover:border-blue-400 hover:bg-slate-50'}
         ${uploading ? 'opacity-50 pointer-events-none' : ''}`}
@@ -153,9 +155,31 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
 };
 
 // ─── Main Component ───
-const MenuAdmin = ({ restaurant }) => {
+const PHOTO_LOCK_TXT = {
+  es: { title: 'Las fotos se activan con tu suscripción', desc: 'Durante la prueba gratis no se pueden subir fotos.' },
+  en: { title: 'Photos unlock with your subscription', desc: 'Photos cannot be uploaded during the free trial.' },
+  pt: { title: 'As fotos são ativadas com a sua assinatura', desc: 'Durante o teste grátis não é possível enviar fotos.' },
+};
+
+const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
   const { toast } = useToast();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
+  // Fotos solo con suscripción paga. El bloqueo real está en las políticas de Storage;
+  // aquí solo se avisa. Si falla la consulta no se bloquea en pantalla (el servidor decide).
+  const [photosLocked, setPhotosLocked] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    if (!restaurant?.id) return undefined;
+    fetchAccessInfo(supabase, restaurant.id)
+      .then(({ state }) => { if (alive) setPhotosLocked(state !== 'paid'); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [restaurant?.id]);
+  const handlePhotoLocked = () => {
+    const tx = PHOTO_LOCK_TXT[lang] || PHOTO_LOCK_TXT.es;
+    toast({ title: tx.title, description: tx.desc });
+    onGoSubscribe?.();
+  };
   const [menuItems, setMenuItems] = useState([]);
   const [newItemName, setNewItemName] = useState('');
   const [newItemPrice, setNewItemPrice] = useState('');
@@ -365,6 +389,8 @@ const MenuAdmin = ({ restaurant }) => {
               }}
               restaurantId={restaurant.id}
               loading={loading}
+              locked={photosLocked}
+              onLocked={handlePhotoLocked}
             />
           </div>
 
@@ -501,6 +527,8 @@ const MenuAdmin = ({ restaurant }) => {
                 onRemove={() => setEditImageUrl(null)}
                 restaurantId={restaurant.id}
                 loading={loading}
+                locked={photosLocked}
+                onLocked={handlePhotoLocked}
               />
             </div>
             {/* Name */}

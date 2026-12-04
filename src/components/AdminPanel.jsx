@@ -32,6 +32,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showLangSelector, setShowLangSelector] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('dashboard');
   const lastFetchRef = useRef(Date.now());
 
   useEffect(() => {
@@ -281,7 +282,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         </div>
       </div>
 
-      <Tabs defaultValue="dashboard" className="w-full">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
         <div className="bg-white p-2 rounded-xl shadow-sm mb-6 overflow-x-auto scrollbar-hide">
           <TabsList className="w-full justify-start h-auto flex-nowrap bg-transparent gap-2 min-w-max p-1">
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
@@ -341,7 +342,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
         <TabsContent value="caja"><AdminCashbox restaurant={restaurant} /></TabsContent>
         <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>
-        <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} /></div></TabsContent>
+        <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos"><AdminDiscounts restaurant={restaurant} /></TabsContent>
         <TabsContent value="qr"><AdminQR restaurant={restaurant} /></TabsContent>
         <TabsContent value="subscription">
