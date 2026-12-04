@@ -7,7 +7,6 @@ import { Toaster } from '@/components/ui/toaster';
 import Login from '@/components/Login';
 import { Loader2 } from 'lucide-react';
 import SubscriptionBlocker from '@/components/SubscriptionBlocker';
-import UpdatePassword from '@/components/UpdatePassword';
 import { supabase } from '@/lib/customSupabaseClient';
 
 // Lazy load heavy components for better initial load performance
@@ -25,24 +24,6 @@ const LoadingFallback = () => (
     </div>
   </div>
 );
-
-// Component to listen for Password Recovery events globally
-const PasswordResetListener = () => {
-  const navigate = useNavigate();
-  
-  useEffect(() => {
-    const { data: authListener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        navigate('/update-password');
-      }
-    });
-    return () => {
-      authListener.subscription.unsubscribe();
-    };
-  }, [navigate]);
-
-  return null;
-};
 
 const AppContent = () => {
   const { restaurant, setClientRestaurant, loading, user, signOut } = useAuth();
@@ -153,10 +134,8 @@ function App() {
           <meta name="theme-color" content="#0f172a" />
         </Helmet>
         
-        <PasswordResetListener />
         
         <Routes>
-          <Route path="/update-password" element={<UpdatePassword />} />
           <Route path="*" element={<AppContent />} />
         </Routes>
         

@@ -222,30 +222,6 @@ export const AuthProvider = ({ children }) => {
     }
   }, [toast]);
 
-  const resetPassword = useCallback(async (email) => {
-    try {
-      // Explicitly redirect to the update-password route
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}${import.meta.env.BASE_URL}update-password`, 
-      });
-      
-      if (error) throw error;
-      
-      toast({ 
-        title: getTranslation('email_sent'), 
-        description: getTranslation('check_inbox_reset')
-      });
-      return { success: true };
-    } catch (error) {
-      toast({ 
-        variant: "destructive", 
-        title: getTranslation('recovery_error'), 
-        description: error.message || getTranslation('email_send_failed')
-      });
-      return { error };
-    }
-  }, [toast]);
-
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut();
@@ -278,9 +254,8 @@ export const AuthProvider = ({ children }) => {
     signIn,
     sendOtp,
     verifyOtp,
-    resetPassword,
     signOut
-  }), [user, session, restaurant, loading, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, resetPassword, signOut]);
+  }), [user, session, restaurant, loading, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
