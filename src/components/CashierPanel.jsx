@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText } from 'lucide-react';
+import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -8,10 +8,15 @@ import { useToast } from '@/components/ui/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import AdminQuickSale from './AdminQuickSale';
 import AdminCashbox from './AdminCashbox';
+import CashierTables from './CashierTables';
+import { fetchEntitlements, hasModule } from '@/lib/subscription';
+import { useCashierT } from '@/lib/cashierI18n';
 
 const CashierPanel = ({ onLogout, restaurant }) => {
   const { t } = useSettings();
   const { toast } = useToast();
+  const ct = useCashierT();
+  const [entitlements, setEntitlements] = useState(null);
   const [activeTab, setActiveTab] = useState('quick_sale');
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -22,6 +27,12 @@ const CashierPanel = ({ onLogout, restaurant }) => {
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const lastFetchRef = useRef(Date.now());
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
+  }, [restaurant?.id]);
+  const salonOn = hasModule(entitlements, 'salon');
 
   const fetchNotifications = useCallback(async () => {
     if (!restaurant) return;
@@ -232,7 +243,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
       {/* Main Content */}
       <div className="container mx-auto px-4 py-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 bg-white shadow-sm p-2 rounded-xl">
+          <TabsList className={`grid w-full ${salonOn ? 'grid-cols-3' : 'grid-cols-2'} bg-white shadow-sm p-2 rounded-xl`}>
             <TabsTrigger 
               value="quick_sale" 
               className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
@@ -247,11 +258,25 @@ const CashierPanel = ({ onLogout, restaurant }) => {
               <Wallet className="w-4 h-4" />
               <span>{t('tab_cashbox')}</span>
             </TabsTrigger>
+            {salonOn && (
+              <TabsTrigger
+                value="tables"
+                className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
+              >
+                <Armchair className="w-4 h-4" />
+                <span>{ct('tab')}</span>
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="quick_sale">
             <AdminQuickSale restaurant={restaurant} />
           </TabsContent>
+          {salonOn && (
+            <TabsContent value="tables">
+              <CashierTables restaurant={restaurant} />
+            </TabsContent>
+          )}
           <TabsContent value="cashbox">
             <AdminCashbox restaurant={restaurant} />
           </TabsContent>
