@@ -158,10 +158,12 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - **Aceptación:** escaneo el QR de la mesa 3, pido, cocina lo ve, el mozo recibe el aviso (se prueba al final, con las demás fases).
 
 ### Fase 6 — Caja y cobros de salón
-- [ ] Cobro por mesa (cierre de cuenta, medios de pago, descuentos) integrado a `payments` y `AdminCashbox`.
-- [ ] Al cobrar, la mesa vuelve a "libre".
-- [ ] `CashierPanel` y dashboard: ventas de salón + delivery en una misma vista, filtrables por canal.
-- **Aceptación:** el arqueo de caja del día suma salón + delivery + mostrador sin duplicados.
+- [x] Cobro por mesa en la base (`migration_fase6_cobro.sql`, aplicada): `cashier_open_tables()` lista las mesas con comandas abiertas (mozo, ayudante, aviso de cuenta pedida) y `cashier_collect_table(mesa, comandas, medio, descuento extra)` cobra en una sola transacción, con bloqueo (dos cajeros no cobran la misma comanda). Genera **un pago por mozo responsable** (comisiones), reparte el redondeo en el último, marca las comandas `paid`, libera la mesa si no quedan comandas abiertas y apaga los avisos de la mesa. Los precios salen de la base; el cliente solo elige comandas, medio y descuento.
+- [x] `CashierTables.jsx` + `lib/cashierI18n.js` (es/pt; en cae a es): pestaña **Mesas** en `CashierPanel` (visible si el plan incluye `salon`). Lista de mesas con total y marca de "pidió la cuenta", detalle con comandas seleccionables (cobro parcial/por comanda), medio de pago con su recargo o descuento, descuento extra y total. Tiempo real + refresco cada 30 s.
+- [x] Los pagos entran en `payments`, así que `AdminCashbox` (historial y totales del día) ya los muestra junto con la venta rápida.
+- [ ] Falta: pestaña de cobro de mesas en `AdminPanel` (el dueño puede cobrar con la misma función), y vista de ventas por canal (salón / delivery / mostrador) en dashboard y arqueo.
+- [ ] Falta: venta rápida del mozo (`WaiterQuickSale`), decisión pendiente.
+- **Aceptación:** el arqueo de caja del día suma salón + delivery + mostrador sin duplicados (se prueba al final).
 
 ### Fase 7 — Pulido y robustez
 - [ ] Realtime con pantalla en reposo (Wake Lock + refetch al volver; ya documentado en `PROMPT-REALTIME-TODOS-LOS-ROLES.md`) en todos los paneles nuevos.
@@ -223,7 +225,7 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
 | 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): aplicada |
 | 5 | Hecha en código y desplegada; falta probar con todo al final | 5-dic-2026 | `ClientView`, función `mesa` v1, `migration_fase5_mesa.sql`; push con app cerrada queda en 5b |
-| 6 | Pendiente | | |
+| 6 | Hecha en base y cajero; faltan dueño y vista por canal | 5-dic-2026 | `CashierTables`, `cashier_collect_table` |
 | 7 | Pendiente | | |
 | 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
 | 8 | Pendiente | | |
