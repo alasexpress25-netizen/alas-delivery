@@ -5,22 +5,22 @@
       // Restaura la ruta que llego desde 404.html (GitHub Pages)
       (function () {
         var q = new URLSearchParams(location.search).get('p');
-        if (q !== null) history.replaceState(null, '', '/alas-delivery/' + q);
+        if (q !== null) history.replaceState(null, '', '/' + q);
       })();
     </script>
     <script>
       // Enlaces publicos /tienda/<slug>, /chat/<slug>, /voice-chat/<slug>, /track/<id>, /voice-track/<id> y /ecommerce-track/<id> -> paginas estaticas
       (function () {
-        var m = location.pathname.match(/^\/alas-delivery\/(tienda|chat|voice-chat|track|voice-track|ecommerce-track)\/([^\/]+)\/?$/);
+        var m = location.pathname.match(/^\/(tienda|chat|voice-chat|track|voice-track|ecommerce-track)\/([^\/]+)\/?$/);
         if (!m) return;
         var extra = location.search ? '&' + location.search.slice(1) : '';
         var k = m[1], v = encodeURIComponent(m[2]);
         location.replace(
-          k === 'tienda' ? '/alas-delivery/tienda.html?slug=' + v + extra
-          : k === 'chat' ? '/alas-delivery/chat.html?salon=' + v + extra
-          : k === 'voice-chat' ? '/alas-delivery/voice-chat.html?salon=' + v + extra
-          : k === 'voice-track' ? '/alas-delivery/voice-track.html?id=' + v + extra
-          : '/alas-delivery/ecommerce-track.html?id=' + v + extra);
+          k === 'tienda' ? '/tienda.html?slug=' + v + extra
+          : k === 'chat' ? '/chat.html?salon=' + v + extra
+          : k === 'voice-chat' ? '/voice-chat.html?salon=' + v + extra
+          : k === 'voice-track' ? '/voice-track.html?id=' + v + extra
+          : '/ecommerce-track.html?id=' + v + extra);
       })();
     </script>
     <meta charset="UTF-8" />

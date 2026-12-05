@@ -52,9 +52,9 @@ Variables opcionales (ver `.env.example`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_A
 ### Hosting: GitHub Pages
 
 El sitio se publica solo con GitHub Actions (`.github/workflows/deploy.yml`) en cada push a `main`.
-Dominio: `delivery.alastecno.com` (archivo `public/CNAME`). `public/404.html` resuelve los enlaces `/tienda/<slug>`, `/chat/<slug>`, etc. y las rutas de la app.
-Pasos únicos: Settings → Pages → Source: **GitHub Actions**; DNS: CNAME `delivery` → `<usuario>.github.io`; activar Enforce HTTPS.
-Después: agregar `https://delivery.alastecno.com` en Supabase → Authentication → URL Configuration y cargar el secret `PUBLIC_URL`.
+Dominio: `alasdelivery.alastecno.com` (archivo `public/CNAME`). `public/404.html` resuelve los enlaces `/tienda/<slug>`, `/chat/<slug>`, etc. y las rutas de la app.
+Pasos únicos: Settings → Pages → Source: **GitHub Actions**; DNS: CNAME `alasdelivery` → `<usuario>.github.io`; activar Enforce HTTPS.
+Después: agregar `https://alasdelivery.alastecno.com` en Supabase → Authentication → URL Configuration y cargar el secret `PUBLIC_URL`.
 
 ## Hecho y verificado
 

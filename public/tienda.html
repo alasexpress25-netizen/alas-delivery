@@ -1114,7 +1114,7 @@
         speakTienda(`Pedido confirmado. Número de pedido ${data.orderNumber || ''}. ${state.mode === 'takeaway' ? 'Mostrá esta pantalla al retirar.' : 'Tu pedido está siendo preparado.'}`);  
 
         // Open ecommerce tracking page in new tab
-        const trackUrl = `/alas-delivery/ecommerce-track/${data.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+        const trackUrl = `/ecommerce-track/${data.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
         window.open(trackUrl, '_blank');
 
         // Request push notification permission for order updates
@@ -1192,7 +1192,7 @@
 
     function openTracking() {
       if (!state.orderId) return;
-      const trackUrl = `/alas-delivery/ecommerce-track/${state.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+      const trackUrl = `/ecommerce-track/${state.orderId}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
       window.open(trackUrl, '_blank');
     }
 
@@ -1321,7 +1321,7 @@
 
     async function subscribePush(orderId) {
       try {
-        const registration = await navigator.serviceWorker.register('/alas-delivery/sw.js');
+        const registration = await navigator.serviceWorker.register('/sw.js');
         await navigator.serviceWorker.ready;
 
         // Get VAPID key

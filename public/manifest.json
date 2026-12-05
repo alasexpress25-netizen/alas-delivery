@@ -2,22 +2,22 @@
   "name": "Alas Delivery - Sistema de Gestión de Envíos y Retiros",
   "short_name": "Alas Delivery",
   "description": "Sistema de gestión para negocios de envío y retiro - Pizzerías, heladerías y más",
-  "id": "/alas-delivery/",
-  "start_url": "/alas-delivery/",
-  "scope": "/alas-delivery/",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#ea580c",
   "orientation": "any",
   "icons": [
     {
-      "src": "/alas-delivery/icons/icon-192x192.png",
+      "src": "/icons/icon-192x192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "/alas-delivery/icons/icon-512x512.png",
+      "src": "/icons/icon-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"

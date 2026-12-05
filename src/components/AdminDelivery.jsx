@@ -43,7 +43,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   // Generate tienda link
   useEffect(() => {
     if (restaurant && restaurant.slug) {
-      setTiendaLink(`https://alasexpress25-netizen.github.io/alas-delivery/tienda.html?slug=${encodeURIComponent(restaurant.slug)}`);
+      setTiendaLink(`${window.location.origin}/tienda.html?slug=${encodeURIComponent(restaurant.slug)}`);
     }
   }, [restaurant]);
 

@@ -4,19 +4,19 @@
 // GitHub Pages sirve este archivo para cualquier ruta que no existe como archivo.
 (function () {
   var l = location;
-  var m = l.pathname.match(/^\/alas-delivery\/(tienda|chat|voice-chat|track|voice-track|ecommerce-track)\/([^\/]+)\/?$/);
+  var m = l.pathname.match(/^\/(tienda|chat|voice-chat|track|voice-track|ecommerce-track)\/([^\/]+)\/?$/);
   if (m) {
     var extra = l.search ? '&' + l.search.slice(1) : '';
     var k = m[1], v = encodeURIComponent(m[2]);
     l.replace(
-      k === 'tienda' ? '/alas-delivery/tienda.html?slug=' + v + extra
-      : k === 'chat' ? '/alas-delivery/chat.html?salon=' + v + extra
-      : k === 'voice-chat' ? '/alas-delivery/voice-chat.html?salon=' + v + extra
-      : k === 'voice-track' ? '/alas-delivery/voice-track.html?id=' + v + extra
-      : '/alas-delivery/ecommerce-track.html?id=' + v + extra);
+      k === 'tienda' ? '/tienda.html?slug=' + v + extra
+      : k === 'chat' ? '/chat.html?salon=' + v + extra
+      : k === 'voice-chat' ? '/voice-chat.html?salon=' + v + extra
+      : k === 'voice-track' ? '/voice-track.html?id=' + v + extra
+      : '/ecommerce-track.html?id=' + v + extra);
     return;
   }
   // Otras rutas de la app React: volver a index.html y restaurar la ruta
-  l.replace(l.origin + '/alas-delivery/?p=' + encodeURIComponent(l.pathname.replace(/^\/alas-delivery\/?/, '') + l.search + l.hash));
+  l.replace(l.origin + '/?p=' + encodeURIComponent(l.pathname.replace(/^\//, '') + l.search + l.hash));
 })();
 </script></head><body></body></html>

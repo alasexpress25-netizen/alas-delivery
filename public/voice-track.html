@@ -514,8 +514,8 @@
 
             // Build back link
             const backUrl = salonId
-                ? `/alas-delivery/voice-chat/${salonId}?lang=${currentLanguage}`
-                : `/alas-delivery/voice-chat?lang=${currentLanguage}`;
+                ? `/voice-chat/${salonId}?lang=${currentLanguage}`
+                : `/voice-chat?lang=${currentLanguage}`;
             document.getElementById('backBtn').href = backUrl;
 
             // Apply initial audio button state
@@ -754,7 +754,7 @@
             if (Notification.permission === 'denied') return;
 
             try {
-                const registration = await navigator.serviceWorker.register('/alas-delivery/sw.js');
+                const registration = await navigator.serviceWorker.register('/sw.js');
                 await navigator.serviceWorker.ready;
 
                 if (Notification.permission === 'default') {
