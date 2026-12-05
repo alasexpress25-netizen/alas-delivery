@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { pinInputProps } from '@/lib/pinInput';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package } from 'lucide-react';
@@ -316,7 +317,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
             <div>
               <label className="text-sm font-medium text-slate-900 mb-1 block">{t('current_pin')}</label>
               <input 
-                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                {...pinInputProps('cashier-pin')} placeholder="••••"
                 value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
                 className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
                 maxLength={4}
@@ -325,7 +326,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
             <div>
               <label className="text-sm font-medium text-slate-900 mb-1 block">{t('new_pin')}</label>
               <input 
-                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                {...pinInputProps('cashier-pin')} placeholder="••••"
                 value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
                 className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
                 maxLength={4}
@@ -334,7 +335,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
             <div>
               <label className="text-sm font-medium text-slate-900 mb-1 block">{t('confirm_new_pin')}</label>
               <input 
-                type="password" inputMode="numeric" pattern="\d{4}" placeholder="••••"
+                {...pinInputProps('cashier-pin')} placeholder="••••"
                 value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
                 className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
                 maxLength={4}

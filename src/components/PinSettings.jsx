@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { pinInputProps } from '@/lib/pinInput';
 import { Lock, Check } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -54,9 +55,7 @@ const PinSettings = () => {
             {label}
           </div>
           <input
-            type="password"
-            inputMode="numeric"
-            autoComplete="new-password"
+            {...pinInputProps(`staff-pin-${key}`)}
             maxLength={8}
             value={values[key] || ''}
             onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value.replace(/[^0-9]/g, '') }))}

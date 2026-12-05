@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { pinInputProps } from '@/lib/pinInput';
 import { motion } from 'framer-motion';
 import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -500,9 +501,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                </select>
              )}
              <input 
-                type="password"
-                inputMode="numeric"
-                autoComplete="off"
+                {...pinInputProps('role-pin')}
                 placeholder={t('pin_security')}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ''))}

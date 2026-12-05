@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { pinInputProps } from '@/lib/pinInput';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { Loader2, UserPlus, KeyRound, UserX, UserCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -126,7 +127,7 @@ const AdminStaff = ({ restaurant }) => {
                 </div>
                 {pinFor === w.id && (
                   <div className="flex gap-2">
-                    <Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={8} value={pinValue}
+                    <Input {...pinInputProps('waiter-pin')} maxLength={8} value={pinValue}
                       onChange={(e) => setPinValue(e.target.value.replace(/\D/g, ''))} placeholder={st('new_pin')} className="max-w-[220px]"
                       onKeyDown={(e) => e.key === 'Enter' && savePin(w)} />
                     <Button size="sm" onClick={() => savePin(w)} className="bg-slate-900 text-white">{st('save')}</Button>
