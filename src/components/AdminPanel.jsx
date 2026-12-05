@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -22,6 +22,10 @@ import AdminQuickSale from './AdminQuickSale';
 import AdminDelivery from './AdminDelivery';
 import AdminQR from './AdminQR';
 import FiscalIdDialog from './FiscalIdDialog';
+import AdminTables from './AdminTables';
+import AdminStaff from './AdminStaff';
+import { fetchEntitlements, hasModule } from '@/lib/subscription';
+import { useSalonT } from '@/lib/salonI18n';
 
 const AdminPanel = ({ onLogout, restaurant }) => {
   const { toast } = useToast();
@@ -35,6 +39,17 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const lastFetchRef = useRef(Date.now());
+  const st = useSalonT();
+  const [entitlements, setEntitlements] = useState(null);
+  const [salonEnabled, setSalonEnabled] = useState(!!restaurant?.salon_enabled);
+
+  // Módulos del local (los decide la base). Las pestañas del salón existen solo si el plan o la prueba lo incluyen.
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
+  }, [restaurant?.id]);
+  const salonModule = hasModule(entitlements, 'salon');
+  const salonActive = salonModule && salonEnabled;
 
   useEffect(() => {
       setScope('admin');
@@ -302,6 +317,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
             <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />
+            {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
+            {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
             <TabTrigger value="descuentos" icon={Percent} label={t('tab_config')} />
             <TabTrigger value="qr" icon={QrCode} label={t('tab_qr')} />
@@ -357,7 +374,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos"><AdminDiscounts restaurant={restaurant} /></TabsContent>
-        <TabsContent value="qr"><AdminQR restaurant={restaurant} /></TabsContent>
+        {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
+        {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
+        <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} /></TabsContent>
         <TabsContent value="subscription">
              <SubscriptionPanel restaurant={restaurant} />
         </TabsContent>

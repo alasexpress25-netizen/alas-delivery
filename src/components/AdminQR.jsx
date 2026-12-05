@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Flame, Wallet, Truck, Bike, Copy, ExternalLink, Download, Plus, Trash2, ToggleLeft, ToggleRight, ShoppingBag, Loader2, RefreshCw, Hash, UserCircle } from 'lucide-react';
+import { Flame, Wallet, Truck, Bike, Copy, ExternalLink, Download, Plus, Trash2, ToggleLeft, ToggleRight, ShoppingBag, Loader2, RefreshCw, Hash, UserCircle, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { supabase } from '@/lib/customSupabaseClient';
+import { useSalonT } from '@/lib/salonI18n';
 
 // Default role definitions used as seed when no QR codes exist for a restaurant
 const ROLE_DEFAULTS = {
@@ -11,6 +12,7 @@ const ROLE_DEFAULTS = {
   cashier:  { icon: Wallet, iconColor: 'text-cyan-600',    bgColor: 'bg-cyan-100' },
   delivery: { icon: Truck,  iconColor: 'text-green-600',   bgColor: 'bg-green-100' },
   driver:   { icon: Bike,   iconColor: 'text-emerald-600', bgColor: 'bg-emerald-100' },
+  waiter:   { icon: Users,  iconColor: 'text-indigo-600',  bgColor: 'bg-indigo-100' },
 };
 
 const TYPE_ICONS = {
@@ -19,14 +21,14 @@ const TYPE_ICONS = {
   cliente: UserCircle,
 };
 
-const AdminQR = ({ restaurant }) => {
+// salonActive: el local tiene el módulo salón Y el dueño lo encendió. Sin eso no se muestran QR de mesas ni de mozos.
+const AdminQR = ({ restaurant, salonActive = false }) => {
   const { toast } = useToast();
   const { t } = useSettings();
+  const st = useSalonT();
   const [qrCodes, setQrCodes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
-  const [newTableNumber, setNewTableNumber] = useState('');
-  const [addingTable, setAddingTable] = useState(false);
 
   // ── Seed default role QR codes for a new restaurant ──
   // IMPORTANT: Must be declared BEFORE fetchQrCodes (which references it) to avoid TDZ
@@ -110,6 +112,16 @@ const AdminQR = ({ restaurant }) => {
         } catch (_) { /* ignore */ }
       }
 
+      // Salón activo: el acceso de mozos es un QR de rol más (el índice único evita duplicados)
+      if (salonActive && !data.some(q => q.type === 'role' && q.role_key === 'waiter')) {
+        const { data: wq, error: wErr } = await supabase
+          .from('qr_codes')
+          .insert({ restaurant_id: restaurant.id, type: 'role', role_key: 'waiter', label: st('qr_waiter'), description: st('qr_waiter_desc'), enabled: true })
+          .select()
+          .single();
+        if (!wErr && wq) data.push(wq);
+      }
+
       setQrCodes(data);
     } catch (err) {
       console.error('[AdminQR] Error fetching QR codes:', err);
@@ -117,7 +129,7 @@ const AdminQR = ({ restaurant }) => {
     } finally {
       setLoading(false);
     }
-  }, [restaurant?.id, seedDefaultQrCodes, t, toast]);
+  }, [restaurant?.id, salonActive, seedDefaultQrCodes, st, t, toast]);
 
   useEffect(() => {
     fetchQrCodes();
@@ -172,48 +184,6 @@ const AdminQR = ({ restaurant }) => {
       toast({ title: qr.enabled ? '🔴 QR deshabilitado' : '🟢 QR habilitado' });
     } catch (err) {
       toast({ variant: 'destructive', title: t('error'), description: err.message });
-    }
-  };
-
-  // ── Add mesa QR ──
-  const handleAddTable = async () => {
-    const num = parseInt(newTableNumber, 10);
-    if (isNaN(num) || num < 1) {
-      toast({ variant: 'destructive', title: t('error'), description: 'Ingrese un número de mesa válido' });
-      return;
-    }
-
-    // Check if table already exists for this restaurant
-    const exists = qrCodes.some(q => q.type === 'table' && q.table_number === num);
-    if (exists) {
-      toast({ variant: 'destructive', title: t('error'), description: `La mesa ${num} ya tiene un QR` });
-      return;
-    }
-
-    setAddingTable(true);
-    try {
-      const { data, error } = await supabase
-        .from('qr_codes')
-        .insert({
-          restaurant_id: restaurant.id,
-          type: 'table',
-          table_number: num,
-          label: `${t('table_number') || 'Mesa'} ${num}`,
-          description: `QR para mesa ${num}`,
-          enabled: true,
-        })
-        .select()
-        .single();
-
-      if (error) throw error;
-
-      setQrCodes(prev => [...prev, data]);
-      setNewTableNumber('');
-      toast({ title: `✅ QR Mesa ${num} creado` });
-    } catch (err) {
-      toast({ variant: 'destructive', title: t('error'), description: err.message });
-    } finally {
-      setAddingTable(false);
     }
   };
 
@@ -287,7 +257,10 @@ const AdminQR = ({ restaurant }) => {
   };
 
   // Group QR codes by type for display
-  const roleQrs = qrCodes.filter(q => q.type === 'role');
+  const roleQrs = qrCodes.filter(q => q.type === 'role' && (salonActive || q.role_key !== 'waiter'));
+  const tableQrs = salonActive
+    ? qrCodes.filter(q => q.type === 'table').sort((x, y) => x.table_number - y.table_number)
+    : [];
   const clienteQrs = qrCodes.filter(q => q.type === 'cliente');
 
   if (loading) {
@@ -359,6 +332,32 @@ const AdminQR = ({ restaurant }) => {
                 onDownload={handleDownload}
                 onToggle={handleToggle}
                 onDelete={handleDelete}
+                truncateUrl={truncateUrl}
+                t={t}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ── QR de mesas (se crean en la pestaña Mesas) ── */}
+      {tableQrs.length > 0 && (
+        <div className="space-y-4">
+          <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">{st('qr_tables')}</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {tableQrs.map(qr => (
+              <QrCard
+                key={qr.id}
+                qr={qr}
+                visuals={getQrVisuals(qr)}
+                url={getUrl(qr)}
+                qrImageUrl={getQrImageUrl(qr)}
+                copiedId={copiedId}
+                onCopy={handleCopy}
+                onOpen={handleOpen}
+                onDownload={handleDownload}
+                onToggle={handleToggle}
+                onDelete={null}
                 truncateUrl={truncateUrl}
                 t={t}
               />
