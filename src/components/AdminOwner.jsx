@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { LogOut, RefreshCw, Search, ShieldAlert, Trash2, Users, Clock, Settings2, Check } from 'lucide-react';
+import { LogOut, RefreshCw, Search, ShieldAlert, Trash2, Users, Clock, Settings2, Check, MailWarning } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { ownerCall, clearOwnerToken } from '@/lib/ownerApi';
@@ -23,6 +23,7 @@ const ReviewBadge = ({ s }) => s ? (
   </span>
 ) : null;
 
+const MODULE_NAME = { salon: 'Atención en el salón', inventory: 'Inventario' };
 const btn = 'px-2 py-1 rounded-md text-xs border border-slate-600 text-slate-200 hover:bg-slate-700 disabled:opacity-40';
 
 // Acciones manuales por local (nunca automáticas)
@@ -75,6 +76,7 @@ export default function AdminOwner({ onLogout }) {
   const [users, setUsers] = useState([]);
   const [flags, setFlags] = useState([]);
   const [expired, setExpired] = useState([]);
+  const [requests, setRequests] = useState([]);
   const [search, setSearch] = useState('');
   const [stateFilter, setStateFilter] = useState('all');
 
@@ -97,11 +99,12 @@ export default function AdminOwner({ onLogout }) {
 
   const load = useCallback(async () => {
     setBusy(true);
-    const [c, u, f, x] = await Promise.all([call('get_config'), call('list_users'), call('list_flags'), call('list_expired')]);
+    const [c, u, f, x, rq] = await Promise.all([call('get_config'), call('list_users'), call('list_flags'), call('list_expired'), call('list_requests')]);
     if (c) setConfig(c.config);
     if (u) setUsers(u.users || []);
     if (f) setFlags(f.flags || []);
     if (x) setExpired(x.expired || []);
+    if (rq) setRequests(rq.requests || []);
     setBusy(false);
   }, [call]);
 
@@ -132,6 +135,7 @@ export default function AdminOwner({ onLogout }) {
     { id: 'config', label: 'Periodo de prueba', icon: Settings2 },
     { id: 'users', label: `Usuarios (${counts.total})`, icon: Users },
     { id: 'flags', label: `Para revisar (${flags.length})`, icon: ShieldAlert },
+    { id: 'requests', label: `Solicitudes de baja (${requests.filter((r) => r.status === 'pending').length})`, icon: MailWarning },
     { id: 'expired', label: `Vencidos +90 días (${expired.length})`, icon: Clock },
   ];
 
@@ -226,6 +230,27 @@ export default function AdminOwner({ onLogout }) {
         </div>
       )}
 
+      {tab === 'requests' && (
+        <div className="space-y-3">
+          <p className="text-xs text-slate-400">Clientes que pidieron dar de baja un módulo contratado. Soporte técnico se comunica con ellos y después se marca como atendida. La baja en Mercado Pago es manual.</p>
+          {requests.length === 0 && <Empty>No hay solicitudes.</Empty>}
+          {requests.map((r) => (
+            <div key={r.id} className={`rounded-xl border p-4 flex items-center gap-3 flex-wrap ${r.status === 'pending' ? 'border-amber-500/40 bg-amber-500/5' : 'border-slate-700 bg-slate-800/60 opacity-70'}`}>
+              <div className="flex-1 min-w-[220px]">
+                <div className="font-semibold">{r.restaurants?.name || '—'} <span className="text-slate-400 font-normal">· {MODULE_NAME[r.module] || r.module}</span></div>
+                <div className="text-sm text-slate-400">{r.requester_email || '—'} · {r.restaurants?.country || '—'} · {fmtDateTime(r.created_at)}</div>
+                <div className="text-xs text-slate-500">{r.email_sent ? 'Correo enviado a soporte' : 'El correo no se envió: avisar manualmente'}{r.status === 'done' ? ` · atendida ${fmtDateTime(r.resolved_at)}` : ''}</div>
+              </div>
+              {r.status === 'pending' && (
+                <Button disabled={busy} className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => run('resolve_request', { id: r.id }, 'Marcada como atendida')}>
+                  <Check className="w-4 h-4 mr-2" /> Atendida
+                </Button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
       {tab === 'expired' && (
         <div className="space-y-3">
           <p className="text-xs text-slate-400">Locales sin suscripción vigente y vencidos hace más de 90 días. El borrado es manual y definitivo (datos del local y su usuario). Las fotos ya subidas a R2 no se borran con esto.</p>
@@ -255,8 +280,10 @@ function ConfigTab({ config, busy, onSave }) {
   const [enabled, setEnabled] = useState(true);
   const [days, setDays] = useState(20);
   const [deadline, setDeadline] = useState('');
+  const [salonDays, setSalonDays] = useState(10);
+  const [invDays, setInvDays] = useState(10);
   useEffect(() => {
-    if (config) { setEnabled(!!config.trial_enabled); setDays(config.trial_days); setDeadline(config.trial_signup_deadline || ''); }
+    if (config) { setEnabled(!!config.trial_enabled); setDays(config.trial_days); setDeadline(config.trial_signup_deadline || ''); setSalonDays(config.salon_trial_days ?? 10); setInvDays(config.inventory_trial_days ?? 10); }
   }, [config]);
   if (!config) return <Empty>Cargando…</Empty>;
 
@@ -278,7 +305,23 @@ function ConfigTab({ config, busy, onSave }) {
           className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 outline-none focus:border-violet-500" />
         <p className="text-xs text-slate-500 mt-1">Después de esta fecha (hora de São Paulo) los locales nuevos nacen sin prueba.</p>
       </div>
-      <Button disabled={busy} onClick={() => onSave({ trial_enabled: enabled, trial_days: Number(days), trial_signup_deadline: deadline })}
+      <div className="border-t border-slate-700 pt-5 space-y-3">
+        <p className="text-sm text-slate-300 font-semibold">Prueba gratis de los módulos</p>
+        <p className="text-xs text-slate-500">Delivery usa la prueba general de arriba. Salón e Inventario tienen su propia prueba: arranca cuando el cliente enciende el módulo, es una sola vez por local y, al vencer, lo manda a la suscripción.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs uppercase text-slate-400 font-bold">Días · Atención en el salón</label>
+            <input type="number" min={1} max={365} value={salonDays} onChange={(e) => setSalonDays(e.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 outline-none focus:border-violet-500" />
+          </div>
+          <div>
+            <label className="text-xs uppercase text-slate-400 font-bold">Días · Inventario</label>
+            <input type="number" min={1} max={365} value={invDays} onChange={(e) => setInvDays(e.target.value)}
+              className="mt-1 w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 outline-none focus:border-violet-500" />
+          </div>
+        </div>
+      </div>
+      <Button disabled={busy} onClick={() => onSave({ trial_enabled: enabled, trial_days: Number(days), trial_signup_deadline: deadline, salon_trial_days: Number(salonDays), inventory_trial_days: Number(invDays) })}
         className="bg-violet-600 hover:bg-violet-700 text-white">
         <Check className="w-4 h-4 mr-2" /> Guardar
       </Button>

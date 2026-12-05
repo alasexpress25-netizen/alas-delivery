@@ -10,7 +10,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 
-const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
+const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitlements, onEntitlementsReload, onGoSubscribe }) => {
   const { toast } = useToast();
   const { t, formatTime } = useSettings();
   const { refreshRestaurant } = useAuth();
@@ -240,7 +240,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
 
         <div className="p-8">
             <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">Módulos</h4>
-            <AdminModules restaurant={restaurant} />
+            <AdminModules restaurant={restaurant} entitlements={entitlements} onReload={onEntitlementsReload} onGoSubscribe={onGoSubscribe} />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                 {/* DATOS DE CONTACTO */}
                 <div className="space-y-6">

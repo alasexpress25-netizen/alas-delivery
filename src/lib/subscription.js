@@ -87,7 +87,16 @@ export const MODULE_LABELS = {
 export async function fetchEntitlements(supabase, restaurantId) {
   const { data, error } = await supabase.rpc('restaurant_entitlements', { p_restaurant_id: restaurantId });
   if (error) throw error;
-  return { state: data?.state ?? 'expired', modules: Array.isArray(data?.modules) ? data.modules : [] };
+  return {
+    state: data?.state ?? 'expired',
+    modules: Array.isArray(data?.modules) ? data.modules : [],
+    // Módulos de planes pagos vigentes (distintos de los que están solo en prueba)
+    paidModules: Array.isArray(data?.paid_modules) ? data.paid_modules : [],
+    // Pruebas por módulo: { salon: { ends_at, active } }
+    trials: data?.trials && typeof data.trials === 'object' ? data.trials : {},
+    // Días de prueba que define el admin maestro: { salon: 10, inventory: 10 }
+    promoDays: data?.promo_days && typeof data.promo_days === 'object' ? data.promo_days : {},
+  };
 }
 
 // Un módulo está disponible para el local si el plan (o la prueba) lo incluye.

@@ -36,7 +36,7 @@ const RES_KEY = { pendiente: 'pending', confirmada: 'confirmed', sentada: 'seate
 
 const emptyForm = { table_number: '', customer_name: '', phone: '', party_size: '', reserved_for: '', notes: '' };
 
-const AdminTables = ({ restaurant, salonEnabled, onSalonEnabledChange }) => {
+const AdminTables = ({ restaurant, salonEnabled, onGoModules }) => {
   const { toast } = useToast();
   const { lang } = useSettings();
   const st = useSalonT();
@@ -83,13 +83,6 @@ const AdminTables = ({ restaurant, salonEnabled, onSalonEnabledChange }) => {
     document.addEventListener('visibilitychange', onVis);
     return () => { supabase.removeChannel(ch); document.removeEventListener('visibilitychange', onVis); };
   }, [rid, load]);
-
-  const toggleSalon = async () => {
-    const next = !salonEnabled;
-    const { error } = await supabase.from('restaurants').update({ salon_enabled: next }).eq('id', rid);
-    if (error) return fail(error);
-    onSalonEnabledChange?.(next);
-  };
 
   const addTables = async () => {
     const nums = parseTableInput(tableInput);
@@ -195,9 +188,7 @@ const AdminTables = ({ restaurant, salonEnabled, onSalonEnabledChange }) => {
           <h2 className="font-bold text-slate-900">{salonEnabled ? st('salon_on') : st('salon_off')}</h2>
           {!salonEnabled && <p className="text-sm text-slate-500">{st('salon_hint')}</p>}
         </div>
-        <Button onClick={toggleSalon} variant={salonEnabled ? 'outline' : 'default'} className={salonEnabled ? '' : 'bg-orange-600 hover:bg-orange-700 text-white'}>
-          {salonEnabled ? st('deactivate') : st('activate')}
-        </Button>
+        <Button onClick={onGoModules} variant="outline">{st('manage_modules')}</Button>
       </div>
 
       {salonEnabled && (

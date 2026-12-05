@@ -3,7 +3,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 
 const TXT = {
   es: {
-    salon_on: 'Salón activo', salon_off: 'Salón desactivado', salon_hint: 'Activalo para usar mesas, mozos y pedidos desde la mesa.',
+    manage_modules: 'Administrar en Módulos', salon_on: 'Salón activo', salon_off: 'Salón desactivado', salon_hint: 'Activalo para usar mesas, mozos y pedidos desde la mesa.',
     activate: 'Activar', deactivate: 'Desactivar',
     tables: 'Mesas', add_tables: 'Agregar mesas', add_tables_ph: 'Ej: 5  o  1-10', add: 'Agregar',
     no_tables: 'Todavía no hay mesas.', free: 'Libre', busy: 'Ocupada', reserved: 'Reservada', inactive: 'Inactiva',
@@ -26,7 +26,7 @@ const TXT = {
     qr_table_desc: 'El cliente pide desde su celular',
   },
   pt: {
-    salon_on: 'Salão ativo', salon_off: 'Salão desativado', salon_hint: 'Ative para usar mesas, garçons e pedidos pela mesa.',
+    manage_modules: 'Gerenciar em Módulos', salon_on: 'Salão ativo', salon_off: 'Salão desativado', salon_hint: 'Ative para usar mesas, garçons e pedidos pela mesa.',
     activate: 'Ativar', deactivate: 'Desativar',
     tables: 'Mesas', add_tables: 'Adicionar mesas', add_tables_ph: 'Ex: 5  ou  1-10', add: 'Adicionar',
     no_tables: 'Ainda não há mesas.', free: 'Livre', busy: 'Ocupada', reserved: 'Reservada', inactive: 'Inativa',
@@ -49,7 +49,7 @@ const TXT = {
     qr_table_desc: 'O cliente pede pelo celular',
   },
   en: {
-    salon_on: 'Dine-in on', salon_off: 'Dine-in off', salon_hint: 'Turn it on to use tables, waiters and table ordering.',
+    manage_modules: 'Manage in Modules', salon_on: 'Dine-in on', salon_off: 'Dine-in off', salon_hint: 'Turn it on to use tables, waiters and table ordering.',
     activate: 'Turn on', deactivate: 'Turn off',
     tables: 'Tables', add_tables: 'Add tables', add_tables_ph: 'E.g. 5  or  1-10', add: 'Add',
     no_tables: 'No tables yet.', free: 'Free', busy: 'Occupied', reserved: 'Reserved', inactive: 'Inactive',

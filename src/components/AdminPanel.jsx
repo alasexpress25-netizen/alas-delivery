@@ -50,10 +50,11 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const [salonEnabled, setSalonEnabled] = useState(!!restaurant?.salon_enabled);
 
   // Módulos del local (los decide la base). Las pestañas del salón existen solo si el plan o la prueba lo incluyen.
-  useEffect(() => {
-    if (!restaurant?.id) return;
-    fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
+  const reloadEntitlements = useCallback(() => {
+    if (!restaurant?.id) return Promise.resolve();
+    return fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
   }, [restaurant?.id]);
+  useEffect(() => { reloadEntitlements(); }, [reloadEntitlements]);
   useEffect(() => { setSalonEnabled(!!restaurant?.salon_enabled); }, [restaurant?.salon_enabled]);
   const salonModule = hasModule(entitlements, 'salon');
   const salonActive = salonModule && salonEnabled;
@@ -384,7 +385,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         )}
 
         <TabsContent value="dashboard" className="space-y-6">
-          <AdminDashboard notifications={notifications} restaurant={restaurant} onNotificationRead={handleMarkAsRead} />
+          <AdminDashboard notifications={notifications} restaurant={restaurant} onNotificationRead={handleMarkAsRead} entitlements={entitlements} onEntitlementsReload={reloadEntitlements} onGoSubscribe={() => setActiveTab('subscription')} />
         </TabsContent>
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
         <TabsContent value="caja"><AdminCashbox restaurant={restaurant} /></TabsContent>
@@ -393,7 +394,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="descuentos">
           <AdminDiscounts restaurant={restaurant} />
         </TabsContent>
-        {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
+        {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onGoModules={() => setActiveTab('dashboard')} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
         {inventoryModule && <TabsContent value="inventario"><InventoryManager restaurant={restaurant} role="owner" /></TabsContent>}
         <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} deliveryActive={deliveryOn} /></TabsContent>
