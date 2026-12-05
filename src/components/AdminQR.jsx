@@ -238,7 +238,23 @@ const AdminQR = ({ restaurant, salonActive = false }) => {
     try {
       const qrUrl = getQrImageUrl(qr);
       const response = await fetch(qrUrl);
-      const blob = await response.blob();
+      let blob = await response.blob();
+      // El QR de mesa se descarga listo para imprimir, con el mensaje para el cliente.
+      if (qr.type === 'table') {
+        try {
+          const img = await createImageBitmap(blob);
+          const W = 480; const H = 600;
+          const c = document.createElement('canvas'); c.width = W; c.height = H;
+          const g = c.getContext('2d');
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+          g.fillStyle = '#0f172a'; g.textAlign = 'center';
+          g.font = 'bold 30px sans-serif'; g.fillText(st('qr_print_title'), W / 2, 52);
+          g.drawImage(img, 40, 80, 400, 400);
+          g.font = 'bold 34px sans-serif'; g.fillText(`${st('qr_print_table')} ${qr.table_number}`, W / 2, 530);
+          g.font = '18px sans-serif'; g.fillStyle = '#475569'; g.fillText(st('qr_print_sub'), W / 2, 570);
+          blob = await new Promise((res) => c.toBlob((b) => res(b || blob), 'image/png'));
+        } catch { /* si falla el armado, se descarga el QR simple */ }
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -344,6 +360,7 @@ const AdminQR = ({ restaurant, salonActive = false }) => {
       {tableQrs.length > 0 && (
         <div className="space-y-4">
           <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">{st('qr_tables')}</h3>
+          <p className="text-xs text-slate-500">{st('qr_tables_hint')}</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {tableQrs.map(qr => (
               <QrCard

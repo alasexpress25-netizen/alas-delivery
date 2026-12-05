@@ -20,6 +20,19 @@ const api = async (path, body) => {
   }
 };
 
+// Cada celular que escanea la mesa es un cliente distinto: un identificador anonimo (no es un dato personal)
+// y un nombre opcional. Con eso cada uno ve y paga solo lo suyo, aunque haya varios en la misma mesa.
+const clientKey = (r, t) => `alas_client_${r}_${t}`;
+const loadClient = (r, t) => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(clientKey(r, t)) || 'null');
+    if (raw?.token) return raw;
+  } catch { /* sin almacenamiento */ }
+  const fresh = { token: (crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`), name: '' };
+  try { localStorage.setItem(clientKey(r, t), JSON.stringify(fresh)); } catch { /* sin almacenamiento */ }
+  return fresh;
+};
+
 const ClientView = ({ restaurantRef, table }) => {
   const { toast } = useToast();
   const { lang } = useSettings();
@@ -37,7 +50,13 @@ const ClientView = ({ restaurantRef, table }) => {
   const [busyCall, setBusyCall] = useState(null);
   const [readyBanner, setReadyBanner] = useState(false);
   const seenReady = useRef(null);
-  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}`;
+  const [client, setClient] = useState(() => loadClient(restaurantRef, table));
+  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&ct=${encodeURIComponent(client.token)}`;
+  const setName = (name) => {
+    const next = { ...client, name: name.slice(0, 30) };
+    setClient(next);
+    try { localStorage.setItem(clientKey(restaurantRef, table), JSON.stringify(next)); } catch { /* sin almacenamiento */ }
+  };
 
   const money = useCallback((n) => {
     const cur = info?.restaurant?.currency;
@@ -92,7 +111,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const sendOrder = async () => {
     if (!cart.length || sending) return;
     setSending(true);
-    const r = await api('order', { r: restaurantRef, mesa: table, items: cart.map((x) => ({ id: x.id, qty: x.qty })) });
+    const r = await api('order', { r: restaurantRef, mesa: table, ct: client.token, name: client.name.trim() || undefined, items: cart.map((x) => ({ id: x.id, qty: x.qty })) });
     setSending(false);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: ct('sent_ok') });
@@ -102,7 +121,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const callStaff = async (type) => {
     if (busyCall) return;
     setBusyCall(type);
-    const r = await api('call', { r: restaurantRef, mesa: table, type });
+    const r = await api('call', { r: restaurantRef, mesa: table, ct: client.token, type });
     setTimeout(() => setBusyCall(null), 4000);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: r.data?.already ? ct('already') : ct(type === 'call_waiter' ? 'called' : 'billed') });
@@ -167,6 +186,8 @@ const ClientView = ({ restaurantRef, table }) => {
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
         {tab === 'menu' ? (
           <>
+            <p className="text-sm text-slate-300">{ct('scan_and_order')}</p>
+            <Input value={client.name} onChange={(e) => setName(e.target.value)} placeholder={ct('your_name')} maxLength={30} className="bg-slate-800 border-slate-700 text-white" />
             <div className="relative">
               <Search className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
               <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ct('search')} className="pl-9 bg-slate-800 border-slate-700 text-white" />
@@ -203,7 +224,7 @@ const ClientView = ({ restaurantRef, table }) => {
           </>
         ) : (
           <>
-            <h3 className="font-semibold text-slate-300">{ct('open_orders')}</h3>
+            <h3 className="font-semibold text-slate-300">{ct('my_orders')}</h3>
             {orders.length === 0 ? <p className="text-slate-500 text-sm">{ct('no_orders')}</p> : (
               <div className="space-y-3">
                 {orders.map((o) => {
@@ -217,10 +238,10 @@ const ClientView = ({ restaurantRef, table }) => {
                     </div>
                   );
                 })}
-                <div className="flex justify-between font-bold text-lg px-1"><span>{ct('total')}</span><span>{money(bill)}</span></div>
+                <div className="flex justify-between font-bold text-lg px-1"><span>{ct('my_total')}</span><span>{money(bill)}</span></div>
               </div>
             )}
-            <ClientPay restaurantRef={restaurantRef} table={table} ct={ct} money={money} errText={errText} active={tab === 'table'} />
+            <ClientPay restaurantRef={restaurantRef} table={table} clientToken={client.token} ct={ct} money={money} errText={errText} active={tab === 'table'} />
             {'Notification' in window && Notification.permission === 'default' && (
               <Button variant="outline" onClick={askNotify} className="w-full border-slate-600 text-slate-200">{ct('notify_me')}</Button>
             )}

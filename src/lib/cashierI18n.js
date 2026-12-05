@@ -12,7 +12,7 @@ const TXT = {
     pay_accepted_ok: 'Pago aceptado: el cliente ya lo ve en su pantalla.', pay_rejected_ok: 'Solicitud rechazada.', pay_requested: 'Quiere pagar',
     pay_check_hint: 'Controlá que el dinero llegó antes de confirmar.',
     refresh: 'Actualizar', error: 'Error', modifier_discount: 'descuento', modifier_tax: 'recargo', unit: 'u.', offline: 'Sin conexión: reintentando…',
-    confirm_title: 'Confirmar cobro', cancel: 'Cancelar', source_qr: 'Cliente', order_time: 'Hora',
+    confirm_title: 'Confirmar cobro', cancel: 'Cancelar', source_qr: 'Cliente', order_time: 'Hora', pick_client_orders: 'Marcar solo sus comandas', clients: 'clientes',
   },
   pt: {
     tab: 'Mesas', title: 'Cobrança das mesas', none: 'Não há mesas com conta aberta.', table: 'Mesa', waiter: 'Garçom',
@@ -24,7 +24,7 @@ const TXT = {
     pay_accepted_ok: 'Pagamento aceito: o cliente já vê na tela dele.', pay_rejected_ok: 'Solicitação recusada.', pay_requested: 'Quer pagar',
     pay_check_hint: 'Confira se o dinheiro chegou antes de confirmar.',
     refresh: 'Atualizar', error: 'Erro', modifier_discount: 'desconto', modifier_tax: 'acréscimo', unit: 'un.', offline: 'Sem conexão: tentando de novo…',
-    confirm_title: 'Confirmar cobrança', cancel: 'Cancelar', source_qr: 'Cliente', order_time: 'Hora',
+    confirm_title: 'Confirmar cobrança', cancel: 'Cancelar', source_qr: 'Cliente', order_time: 'Hora', pick_client_orders: 'Marcar só os pedidos dele', clients: 'clientes',
   },
 };
 

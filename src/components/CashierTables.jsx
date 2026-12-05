@@ -6,6 +6,9 @@ import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useCashierT } from '@/lib/cashierI18n';
 
+// Una mesa puede tener varios pedidos de pago a la vez (uno por cliente). Compatible con el formato viejo (pay_request).
+const requestsOf = (t) => (Array.isArray(t?.pay_requests) ? t.pay_requests : t?.pay_request ? [t.pay_request] : []);
+
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 
 // Cobro de mesas del salón. Toda la lógica de dinero vive en la base:
@@ -95,8 +98,7 @@ const CashierTables = ({ restaurant }) => {
     load();
   };
 
-  const resolveRequest = async (accept) => {
-    const pr = current?.pay_request;
+  const resolveRequest = async (pr, accept) => {
     if (!pr) return;
     setBusy(true);
     const { error } = await supabase.rpc('cashier_resolve_payment_request', { p_request: pr.id, p_accept: accept, p_reason: accept ? null : reason.trim() || null });
@@ -104,9 +106,11 @@ const CashierTables = ({ restaurant }) => {
     if (error) { toast({ variant: 'destructive', title: st('error'), description: error.message }); load(); return; }
     toast({ title: accept ? st('pay_accepted_ok') : st('pay_rejected_ok') });
     setReason('');
-    if (accept) { setOpenTable(null); setPicked([]); }
-    load();
+    load(); // si la mesa quedó sin comandas desaparece sola; si quedan otros clientes, sigue abierta
   };
+
+  // Marcar solo las comandas de un cliente (para cobrarle por el camino normal)
+  const pickOnly = (ids) => setPicked((current?.orders || []).map((o) => o.id).filter((id) => ids.includes(id)));
 
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
@@ -122,19 +126,22 @@ const CashierTables = ({ restaurant }) => {
           <Button variant="outline" onClick={() => { setOpenTable(null); setPicked([]); }}>{st('cancel')}</Button>
         </div>
 
-        {current.pay_request && (
-          <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center gap-2 text-sky-800 font-semibold"><Wallet className="w-5 h-5" />{st('pay_req')} {current.pay_request.method_name}</div>
-            <div className="text-3xl font-bold text-slate-900">{money(current.pay_request.amount)}</div>
+        {requestsOf(current).map((pr) => (
+          <div key={pr.id} className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sky-800 font-semibold"><Wallet className="w-5 h-5" />{pr.client_name ? `${pr.client_name} · ` : ''}{st('pay_req')} {pr.method_name}</div>
+            <div className="text-3xl font-bold text-slate-900">{money(pr.amount)}</div>
             <p className="text-sm text-slate-600">{st('pay_check_hint')}</p>
             <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={st('pay_reason')} maxLength={200}
               className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900 text-sm" />
             <div className="grid grid-cols-2 gap-2">
-              <Button disabled={busy} onClick={() => resolveRequest(true)} className="bg-green-600 hover:bg-green-700 text-white h-11"><Check className="w-4 h-4 mr-1" />{st('pay_confirm')}</Button>
-              <Button disabled={busy} variant="outline" onClick={() => resolveRequest(false)} className="h-11 border-red-300 text-red-700"><X className="w-4 h-4 mr-1" />{st('pay_reject')}</Button>
+              <Button disabled={busy} onClick={() => resolveRequest(pr, true)} className="bg-green-600 hover:bg-green-700 text-white h-11"><Check className="w-4 h-4 mr-1" />{st('pay_confirm')}</Button>
+              <Button disabled={busy} variant="outline" onClick={() => resolveRequest(pr, false)} className="h-11 border-red-300 text-red-700"><X className="w-4 h-4 mr-1" />{st('pay_reject')}</Button>
             </div>
+            {Array.isArray(pr.order_ids) && pr.order_ids.length > 0 && (
+              <button type="button" onClick={() => pickOnly(pr.order_ids)} className="text-xs text-sky-700 underline">{st('pick_client_orders')}</button>
+            )}
           </div>
-        )}
+        ))}
 
         <div className="bg-white rounded-2xl shadow-sm divide-y divide-slate-100">
           <label className="flex items-center gap-2 p-3 text-sm font-medium text-slate-600">
@@ -147,7 +154,7 @@ const CashierTables = ({ restaurant }) => {
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">
-                    {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr' ? ` · ${st('source_qr')}` : ''}
+                    {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr' ? ` · ${o.client_name || st('source_qr')}` : ''}
                   </span>
                   <span className="font-bold text-slate-900">{money(o.total_amount)}</span>
                 </div>
@@ -204,13 +211,13 @@ const CashierTables = ({ restaurant }) => {
             const total = (t.orders || []).reduce((a, o) => a + Number(o.total_amount || 0), 0);
             return (
               <button key={t.table_number} onClick={() => openDetail(t)}
-                className={`text-left bg-white rounded-2xl shadow-sm p-4 border-2 ${t.pay_request ? 'border-sky-400' : t.bill_requested ? 'border-amber-400' : 'border-transparent'} hover:shadow-md transition`}>
+                className={`text-left bg-white rounded-2xl shadow-sm p-4 border-2 ${requestsOf(t).length ? 'border-sky-400' : t.bill_requested ? 'border-amber-400' : 'border-transparent'} hover:shadow-md transition`}>
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-bold text-slate-900">{st('table')} {t.table_number}</span>
                   {t.bill_requested && <BellRing className="w-5 h-5 text-amber-500" />}
                 </div>
                 {t.waiter_name && <p className="text-xs text-slate-500">{t.waiter_name}</p>}
-                {t.pay_request ? <p className="text-xs font-bold text-sky-700 mt-1">{st('pay_requested')} · {t.pay_request.method_name}</p>
+                {requestsOf(t).length ? <p className="text-xs font-bold text-sky-700 mt-1">{st('pay_requested')} · {requestsOf(t).length > 1 ? `${requestsOf(t).length} ${st('clients')}` : requestsOf(t)[0].method_name}</p>
                   : t.bill_requested && <p className="text-xs font-medium text-amber-600 mt-1">{st('bill_asked')}</p>}
                 <p className="text-xl font-bold text-green-600 mt-2"><Receipt className="w-4 h-4 inline mr-1 -mt-1" />{money(total)}</p>
               </button>

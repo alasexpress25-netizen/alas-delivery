@@ -23,6 +23,9 @@ const TXT = {
     e_table_reserved: 'Esta mesa está reservada. Pedile al mozo que te la habilite.',
     e_restaurant_not_found: 'No encontramos este local. Revisá el código QR.',
     e_rate_limited: 'Demasiados pedidos seguidos. Esperá unos minutos o llamá al mozo.',
+    e_table_limit: 'Esta mesa llegó al máximo de pedidos abiertos. Pedile al mozo.',
+    scan_and_order: 'Escaneá y hacé tu pedido. Cada persona de la mesa pide y paga lo suyo.', your_name: 'Tu nombre (opcional)',
+    my_orders: 'Tus pedidos', my_total: 'Tu total',
     e_generic: 'No pudimos completar la acción. Probá de nuevo o llamá al mozo.',
   },
   pt: {
@@ -46,6 +49,9 @@ const TXT = {
     e_table_reserved: 'Esta mesa está reservada. Peça ao garçom para liberá-la.',
     e_restaurant_not_found: 'Não encontramos este local. Verifique o QR code.',
     e_rate_limited: 'Muitos pedidos seguidos. Aguarde alguns minutos ou chame o garçom.',
+    e_table_limit: 'Esta mesa atingiu o máximo de pedidos abertos. Fale com o garçom.',
+    scan_and_order: 'Escaneie e faça o seu pedido. Cada pessoa da mesa pede e paga o que é seu.', your_name: 'Seu nome (opcional)',
+    my_orders: 'Seus pedidos', my_total: 'Seu total',
     e_generic: 'Não foi possível concluir a ação. Tente de novo ou chame o garçom.',
   },
 };

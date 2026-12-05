@@ -21,6 +21,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [restName, setRestName] = useState('');
+  const [country, setCountry] = useState('');
   const [loading, setLoading] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
   const [code, setCode] = useState('');
@@ -70,6 +71,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     const { error, noAccount } = await sendOtp({
       email: email.trim().toLowerCase(),
       restaurantName: restName.trim(),
+      country: mode === 'register' ? country : '',
       createUser: mode === 'register',
     });
     if (error) {
@@ -327,6 +329,20 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                                     className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" 
                                     placeholder="La Pizzería de Juan" required 
                                   />
+                              </div>
+                          )}
+                          {mode === 'register' && (
+                              <div>
+                                  <label className="text-xs font-bold text-slate-500 uppercase">{t('country_label')}</label>
+                                  <select
+                                    value={country} onChange={(e) => setCountry(e.target.value)} required
+                                    className="w-full px-4 py-2 border rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none"
+                                  >
+                                    <option value="">{t('select_country')}</option>
+                                    <option value="AR">🇦🇷 {t('country_argentina')}</option>
+                                    <option value="BR">🇧🇷 {t('country_brazil')}</option>
+                                  </select>
+                                  {country === 'BR' && <p className="text-[11px] text-slate-500 mt-1">{t('country_pix_hint')}</p>}
                               </div>
                           )}
                           <div>
