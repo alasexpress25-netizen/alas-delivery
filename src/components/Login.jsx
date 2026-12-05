@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store } from 'lucide-react';
+import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -28,6 +28,8 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   
   const [roleMode, setRoleMode] = useState(initialRole);
   const [pin, setPin] = useState('');
+  const [waiters, setWaiters] = useState([]);
+  const [waiterId, setWaiterId] = useState('');
   const [ownerOpen, setOwnerOpen] = useState(false);
   const [ownerPass, setOwnerPass] = useState('');
   const [ownerBusy, setOwnerBusy] = useState(false);
@@ -107,6 +109,16 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     }
   };
 
+  // Mozo: cargar la lista de nombres (solo id y nombre de mozos activos) para elegir antes del PIN
+  useEffect(() => {
+    if (roleMode !== 'waiter' || !restaurant) return;
+    let cancelled = false;
+    supabase.rpc('waiter_login_list', { p_restaurant_id: restaurant.id }).then(({ data }) => {
+      if (!cancelled) setWaiters(Array.isArray(data) ? data : []);
+    });
+    return () => { cancelled = true; };
+  }, [roleMode, restaurant]);
+
   const pinError = (reason) => {
     if (reason === 'locked') return 'Demasiados intentos. Espera 15 minutos e intenta de nuevo.';
     if (reason === 'not_set') return 'El administrador todavía no configuró el PIN de este perfil.';
@@ -118,6 +130,10 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     if (!restaurant || !roleMode || loading) return;
     const enteredPin = String(pin || '').trim();
     if (!enteredPin) return;
+    if (roleMode === 'waiter' && !waiterId) {
+      toast({ variant: 'destructive', title: t('error'), description: 'Elegí tu nombre.' });
+      return;
+    }
 
     setLoading(true);
     try {
@@ -143,7 +159,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
       } else {
         // Cocina, caja, delivery y conductor: sesión staff emitida por la Edge Function
         const { data, error } = await supabase.functions.invoke('staff-login', {
-          body: { restaurant_id: restaurant.id, role: roleMode, pin: enteredPin },
+          body: { restaurant_id: restaurant.id, role: roleMode, pin: enteredPin, ...(roleMode === 'waiter' ? { waiter_id: waiterId } : {}) },
         });
         let reason = data?.error;
         if (error && !reason) {
@@ -173,6 +189,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
           case 'cashier': return t('cashier');
           case 'delivery': return t('delivery_role');
           case 'driver': return t('driver_role');
+          case 'waiter': return 'Mozo';
           default: return role;
       }
   };
@@ -402,6 +419,15 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 color="bg-green-100" 
                 onClick={() => setRoleMode('delivery')} 
             />
+            {restaurant?.salon_enabled !== false && (
+            <RoleCard 
+                icon={<UtensilsCrossed className="w-8 h-8 text-amber-600" />} 
+                title="Mozo" 
+                desc="Salón" 
+                color="bg-amber-100" 
+                onClick={() => setRoleMode('waiter')} 
+            />
+            )}
             <RoleCard 
                 icon={<Bike className="w-8 h-8 text-emerald-600" />} 
                 title={t('driver_role')} 
@@ -428,6 +454,16 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
         </h2>
 
         <form onSubmit={handleRoleAuth} className="space-y-4">
+             {roleMode === 'waiter' && (
+               <select
+                 value={waiterId}
+                 onChange={(e) => setWaiterId(e.target.value)}
+                 className="w-full p-3 border rounded-lg text-slate-900 bg-white"
+               >
+                 <option value="">{waiters.length ? '-- Elegí tu nombre --' : 'No hay mozos disponibles'}</option>
+                 {waiters.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+               </select>
+             )}
              <input 
                 type="password"
                 inputMode="numeric"
