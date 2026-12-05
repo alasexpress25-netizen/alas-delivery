@@ -85,6 +85,21 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
 
   useEffect(() => { load(); loadMenu(); }, [load, loadMenu]);
 
+  // QR de mesa escaneado con sesión de mozo: abre esa mesa (si es de otro, queda en modo ayuda; si es mía, avisa).
+  const qrHandled = useRef(false);
+  useEffect(() => {
+    if (loading || qrHandled.current) return;
+    const qr = sessionStorage.getItem('qr_mesa');
+    const qrRid = sessionStorage.getItem('qr_restaurant_id');
+    if (!qr || (qrRid && qrRid !== rid)) return;
+    qrHandled.current = true;
+    sessionStorage.removeItem('qr_mesa'); sessionStorage.removeItem('qr_restaurant_id');
+    if (!tables.some((x) => String(x.table_number) === String(qr))) { toast({ variant: 'destructive', title: wt('qr_other_closed') }); return; }
+    if (assign[qr] === waiterId) { toast({ title: wt('own_table_qr') }); return; }
+    setShowAll(true); openTable(qr);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, tables, assign]);
+
   // Tiempo real + respaldo (30 s) + al volver a primer plano. Los cambios se agrupan en un solo refetch.
   useEffect(() => {
     if (!rid) return undefined;
@@ -115,6 +130,9 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
 
   const fail = (err) => toast({ variant: 'destructive', title: wt('error'), description: err?.message || String(err) });
   const waiterName = (id) => waiters.find((w) => w.id === id)?.name || '';
+  // Mesa de otro mozo: puedo ayudar; el pedido queda a nombre del dueño y yo quedo registrado como quien ayudó.
+  const ownerOf = (tn) => assign[tn] || null;
+  const isHelping = (tn) => { const o = ownerOf(tn); return !!o && o !== waiterId; };
 
   const ordersOf = useCallback((tn) => orders.filter((o) => String(o.table_number) === String(tn)), [orders]);
   const visibleTables = useMemo(() => (showAll ? tables : tables.filter((x) => assign[x.table_number] === waiterId)), [showAll, tables, assign, waiterId]);
@@ -135,6 +153,14 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
     try {
       const items = cart.map((x) => ({ id: x.id, name: x.name, qty: x.qty, price: x.price, category: x.category, ...(x.assigned_to ? { assigned_to: x.assigned_to } : {}) }));
       const toKitchen = needsKitchen(items);
+      if (isHelping(String(selected))) {
+        const { error: hErr } = await supabase.rpc('waiter_help_order', { p_table: String(selected), p_items: items, p_to_kitchen: toKitchen });
+        if (hErr) throw hErr;
+        toast({ title: wt('sent_ok') });
+        setCart([]); setOrdering(false);
+        load();
+        return;
+      }
       const { error } = await supabase.from('orders').insert({
         restaurant_id: rid, table_number: String(selected), items,
         total_amount: items.reduce((s, i) => s + i.price * i.qty, 0),
@@ -215,6 +241,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
             <h2 className="text-2xl font-bold">{wt('table')} {selected}</h2>
             {tb && <span className={`text-xs font-semibold px-2 py-1 rounded-full ${statusChip(tb)[0]}`}>{statusChip(tb)[1]}</span>}
           </div>
+          {isHelping(String(selected)) && <p className="text-sm text-sky-300">{wt('helping')} {waiterName(ownerOf(String(selected)))}</p>}
           {tb?.status === 'reservada' && tb.reserved_by && <p className="text-sm text-amber-300">{wt('reserved_by')} {tb.reserved_by}</p>}
 
           {!ordering ? (
@@ -230,7 +257,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
                       <div key={o.id} className="bg-slate-800 rounded-xl p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className={`font-semibold ${color}`}>{label}</span>
-                          <span className="text-slate-500">{formatTime(o.created_at)}{o.waiter_id && o.waiter_id !== waiterId ? ` · ${wt('other_waiter')} ${waiterName(o.waiter_id)}` : ''}</span>
+                          <span className="text-slate-500">{formatTime(o.created_at)}{o.waiter_id && o.waiter_id !== waiterId ? ` · ${wt('other_waiter')} ${waiterName(o.waiter_id)}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${wt('helped_by')}` : ''}</span>
                         </div>
                         <ul className="text-sm space-y-0.5">
                           {o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty}× {i.name}</span><span className="text-slate-400">${(Number(i.price) * Number(i.qty)).toLocaleString()}</span></li>)}
