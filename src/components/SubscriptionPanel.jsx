@@ -6,7 +6,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { Loader2, ShieldCheck, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
@@ -93,6 +93,7 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
           .from('subscription_plans')
           .select('*')
           .eq('active', true)
+          .order('sort_order')
           .order('price_mensual');
         if (alive) setPlans(data || []);
       } catch (error) {
@@ -110,7 +111,10 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
       title: t.processing_payment,
       description: `${t.redirecting_to_mp} (${mpConfig.LABEL})`,
     });
-    window.location.href = buildCheckoutUrl(mpConfig, restaurant.id);
+    // Plan elegido → su plan de Mercado Pago en el país del local. El plan "default" usa el único de MP_CONFIG.
+    const mpPlanId = plan?.id === 'default' ? mpConfig.PLAN_ID : planCheckoutId(plan, restaurant?.country || (lang === 'pt' ? 'BR' : 'AR'));
+    if (!mpPlanId) { setProcessingId(null); return; }
+    window.location.href = buildCheckoutUrl(mpConfig, restaurant.id, mpPlanId);
   };
 
   if (loading) {
@@ -163,9 +167,18 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
 
       {list.map((plan) => {
         const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
+        const country = restaurant?.country || (lang === 'pt' ? 'BR' : 'AR');
+        const unavailable = plan.id !== 'default' && !planCheckoutId(plan, country);
         return (
           <motion.div key={plan.id} whileHover={{ y: -2 }} className="bg-white border rounded-xl p-4 shadow-sm relative w-full">
             <h3 className="font-bold text-slate-900">{plan.name}</h3>
+            {Array.isArray(plan.modules) && plan.modules.length > 0 && (
+              <div className="flex flex-wrap gap-1 mt-1">
+                {plan.modules.map((m) => (
+                  <span key={m} className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">{MODULE_LABELS[m]?.[lang] || MODULE_LABELS[m]?.es || m}</span>
+                ))}
+              </div>
+            )}
             {showPrice != null && (
               <p className="text-2xl font-black text-slate-900 mt-1 mb-3">
                 ${Number(showPrice).toLocaleString()} <span className="text-xs font-normal text-slate-500">{currency}</span>
@@ -178,7 +191,7 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
             <Button
               className="w-full bg-[#009EE3] hover:bg-[#007EB5] text-white font-medium"
               onClick={() => handleSubscribe(plan)}
-              disabled={!!processingId}
+              disabled={!!processingId || unavailable}
             >
               {processingId === plan.id ? <Loader2 className="w-4 h-4 animate-spin" /> : `${t.pay_with_mp} (${mpConfig.LABEL.split(' ').pop()})`}
             </Button>
