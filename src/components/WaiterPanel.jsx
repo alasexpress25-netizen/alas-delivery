@@ -8,8 +8,8 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useWaiterT } from '@/lib/waiterI18n';
 
-const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill'];
-const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill' };
+const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took'];
+const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill' };
 const CLOSED = ['paid', 'cancelled'];
 const num = (v) => parseInt(v, 10);
 const byNumber = (a, b) => num(a.table_number) - num(b.table_number);
@@ -131,6 +131,23 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   const fail = (err) => toast({ variant: 'destructive', title: wt('error'), description: err?.message || String(err) });
   const waiterName = (id) => waiters.find((w) => w.id === id)?.name || '';
   // Mesa de otro mozo: puedo ayudar; el pedido queda a nombre del dueño y yo quedo registrado como quien ayudó.
+  // Comandas listas que tomé como ayudante y todavía no acepté ni rechacé
+  const handoffs = useMemo(() => orders.filter((o) => o.helped_by_waiter_id === waiterId && o.kitchen_status === 'ready' && o.status !== 'delivered' && !o.claim_status), [orders, waiterId]);
+  const seenHandoffs = useRef(null);
+  useEffect(() => {
+    const ids = new Set(handoffs.map((o) => o.id));
+    if (seenHandoffs.current && handoffs.some((o) => !seenHandoffs.current.has(o.id))) {
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+      handoffs.filter((o) => !seenHandoffs.current.has(o.id)).slice(0, 3).forEach((o) => toast({ title: `🔔 ${wt('n_ready')} · ${wt('table')} ${o.table_number}` }));
+    }
+    seenHandoffs.current = ids;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handoffs]);
+  const claim = async (o, accept) => {
+    const { error } = await supabase.rpc('waiter_claim_order', { p_order: o.id, p_accept: accept });
+    if (error) fail(error);
+    load();
+  };
   const ownerOf = (tn) => assign[tn] || null;
   const isHelping = (tn) => { const o = ownerOf(tn); return !!o && o !== waiterId; };
 
@@ -184,6 +201,11 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   };
 
   const deliver = async (order) => {
+    if (order.claim_status === 'accepted' && order.claimed_by_waiter_id === waiterId) {
+      const { error: rErr } = await supabase.rpc('waiter_deliver_order', { p_order: order.id });
+      if (rErr) return fail(rErr);
+      return load();
+    }
     const { error } = await supabase.from('orders').update({ status: 'delivered' }).eq('id', order.id).eq('restaurant_id', rid);
     if (error) return fail(error);
     load();
@@ -252,12 +274,12 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
                 <div className="space-y-3">
                   {tOrders.map((o) => {
                     const [label, color] = orderState(o);
-                    const mineOrder = !o.waiter_id || o.waiter_id === waiterId;
+                    const mineOrder = o.claim_status === 'accepted' ? o.claimed_by_waiter_id === waiterId : (!o.waiter_id || o.waiter_id === waiterId);
                     return (
                       <div key={o.id} className="bg-slate-800 rounded-xl p-3 space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className={`font-semibold ${color}`}>{label}</span>
-                          <span className="text-slate-500">{formatTime(o.created_at)}{o.waiter_id && o.waiter_id !== waiterId ? ` · ${wt('other_waiter')} ${waiterName(o.waiter_id)}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${wt('helped_by')}` : ''}</span>
+                          <span className="text-slate-500">{formatTime(o.created_at)}{o.waiter_id && o.waiter_id !== waiterId ? ` · ${wt('other_waiter')} ${waiterName(o.waiter_id)}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${o.claim_status === 'accepted' ? wt('taken_by') : wt('helped_by')}` : ''}</span>
                         </div>
                         <ul className="text-sm space-y-0.5">
                           {o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty}× {i.name}</span><span className="text-slate-400">${(Number(i.price) * Number(i.qty)).toLocaleString()}</span></li>)}
@@ -353,12 +375,22 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
             )}
           </>
         ) : (
-          alerts.length === 0 ? <p className="text-slate-500 text-sm">{wt('no_alerts')}</p> : (
+          alerts.length === 0 && handoffs.length === 0 ? <p className="text-slate-500 text-sm">{wt('no_alerts')}</p> : (
             <div className="space-y-2">
+              {handoffs.map((o) => (
+                <div key={o.id} className="bg-sky-950 border border-sky-700 rounded-xl p-3 space-y-2">
+                  <p className="font-semibold">{wt('n_ready')} · {wt('table')} {o.table_number} <span className="text-sky-300 text-xs font-normal">({wt('other_waiter')} {waiterName(o.waiter_id)})</span></p>
+                  <p className="text-sm text-slate-300">{wt('handoff_q')}</p>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={() => claim(o, true)}>{wt('accept')}</Button>
+                    <Button size="sm" variant="outline" className="flex-1 border-slate-600 text-slate-200" onClick={() => claim(o, false)}>{wt('reject')}</Button>
+                  </div>
+                </div>
+              ))}
               {alerts.map((a) => (
                 <div key={a.id} className="bg-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="font-semibold">{wt(ALERT_KEY[a.type])} · {wt('table')} {a.table_number}</p>
+                    <p className="font-semibold">{a.type === 'helper_took' ? `${a.message || ''} ${wt('helper_took_txt')} ${wt('table')} ${a.table_number}` : `${wt(ALERT_KEY[a.type])} · ${wt('table')} ${a.table_number}`}</p>
                     <p className="text-xs text-slate-500">{formatTime(a.created_at)}</p>
                   </div>
                   <div className="flex gap-2">
@@ -376,7 +408,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
         <button onClick={() => setTab('tables')} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'tables' ? 'text-orange-400' : 'text-slate-400'}`}><Armchair className="w-5 h-5" />{wt('tables')}</button>
         <button onClick={() => setTab('alerts')} className={`py-3 flex flex-col items-center gap-0.5 text-xs relative ${tab === 'alerts' ? 'text-orange-400' : 'text-slate-400'}`}>
           <Bell className="w-5 h-5" />{wt('alerts')}
-          {alerts.length > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-red-500 text-white text-[10px] px-1.5 rounded-full font-bold">{alerts.length}</span>}
+          {alerts.length + handoffs.length > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-red-500 text-white text-[10px] px-1.5 rounded-full font-bold">{alerts.length + handoffs.length}</span>}
         </button>
       </nav>
     </div>
