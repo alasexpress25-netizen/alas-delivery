@@ -99,3 +99,40 @@ export function planCheckoutId(plan, country) {
   const id = country === 'BR' ? plan?.mp_plan_id_br : plan?.mp_plan_id_ar;
   return id || null;
 }
+
+// ---------------------------------------------------------------------------
+// Varias suscripciones por local: una base (Alas Delivery) y complementos (Salón, Inventario).
+// Cada una es una fila de empresa_subscriptions y se puede mantener o cancelar por separado.
+// Los módulos del local son la unión de las vigentes (lo calcula restaurant_modules en la base).
+// ---------------------------------------------------------------------------
+
+// Todas las suscripciones vigentes del local (con su plan y módulos), la más lejana primero.
+export async function fetchActiveSubscriptions(supabase, restaurantId) {
+  const { data, error } = await supabase
+    .from('empresa_subscriptions')
+    .select('*, subscription_plans(name, modules, is_addon)')
+    .eq('restaurant_id', restaurantId)
+    .in('estado', VALID_STATES)
+    .gte('end_date', new Date().toISOString())
+    .order('end_date', { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+// Módulos de una suscripción. Una vieja sin plan cuenta como solo delivery (igual que en la base).
+export const subscriptionModules = (sub) => {
+  const m = sub?.subscription_plans?.modules;
+  return Array.isArray(m) && m.length ? m : ['delivery'];
+};
+
+// Planes que se pueden contratar ahora. Sin base vigente solo se ofrece la base: los complementos se suman después.
+// Un complemento ya contratado (o cuyos módulos ya están cubiertos) no se vuelve a ofrecer.
+export function offerablePlans(plans, activeSubs) {
+  const covered = new Set(activeSubs.flatMap(subscriptionModules));
+  const hasBase = activeSubs.some((s) => !s.subscription_plans?.is_addon);
+  return (plans || []).filter((p) => {
+    const mods = Array.isArray(p.modules) ? p.modules : [];
+    if (p.is_addon) return hasBase && mods.some((m) => !covered.has(m));
+    return !hasBase;
+  });
+}

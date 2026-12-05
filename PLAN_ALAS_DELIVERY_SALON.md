@@ -1,0 +1,222 @@
+# Plan: integrar el salón de RestoGo en Alas Delivery
+
+Objetivo: que Alas Delivery, además de delivery/retiro, cubra la **atención en el local**: mesas, mozos, pedidos desde la mesa por QR, reservas y cobro de salón.
+
+Método de trabajo: una fase = una sesión. Cada fase tiene entregables y criterio de aceptación. Al cerrar una fase se tilda el checkbox y se anota lo decidido en la sección "Registro".
+
+---
+
+## 1. Diagnóstico (lo que encontré en los dos repos)
+
+### 1.1 Arquitectura: la diferencia más importante
+
+| | **Alas Delivery** | **RestoGo** |
+|---|---|---|
+| Backend | Solo Supabase: Edge Functions (`staff-login`, `tienda`, `push`, `bot`, `mp-webhook`, `verify-subscription`) | Supabase + servidor Express propio (`chat-platform/`: AFIP, rutas QR, tienda, bot) |
+| Login de staff | Por PIN, validado en servidor (`staff-login`) → sesión real con `app_metadata` (`staff`, `role`, `restaurant_id`). PIN de owner vía RPC `verify_owner_pin` | PIN comparado **en el navegador** (`waiters.pin_code`; owner/cajero con `restaurant.pin_code \|\| '1234'`) |
+| Roles | owner, kitchen, cashier, delivery, driver | owner, kitchen, cashier, delivery, driver, **waiter**, **client** |
+| Hosting | GitHub Pages | Railway / Hostinger |
+
+Consecuencia: **no se puede copiar RestoGo encima de Alas.** Alas tiene la base de seguridad más sólida (sesiones reales, suscripción, RLS por rol) y el salón hay que adaptarlo a ese modelo.
+
+### 1.2 Lo que Alas ya tiene (y se reutiliza)
+
+- `orders.table_number`, y `KitchenPanel` ya muestra "Mesa N" y notifica "pedido listo" con `waiter_id`.
+- `AdminQR` ya genera QR de mesa con la URL `?mesa=N&r=<restaurant_id>`, y `App.jsx` guarda `qr_mesa` en `sessionStorage`… pero **no existe ninguna pantalla de cliente que lo consuma**.
+- Notificaciones tipo `call_waiter` en el dashboard del admin, `usePushNotifications` con origen `qr_mesa`, y ítems de menú asignables a "Mozos".
+- Venta rápida de mostrador (`table_number: 'MOSTRADOR'`) y delivery (`'DELIVERY'`).
+
+En resumen: la "mitad cocina" del salón ya está; falta todo el lado mesas/mozos/cliente.
+
+### 1.3 Lo que falta en Alas (viene de RestoGo)
+
+| Área | Componentes / hooks de RestoGo |
+|---|---|
+| Mesas y reservas | `TablesManager`, `ReservationManager`, `TableStatusBadge`, `useTablesSync`, `useRestaurantTables` |
+| Mozos | `WaiterLogin`, `WaiterPanel`, `WaiterTablesView`, `WaiterQuickSale`, `AdminStaff`, `TableAssignmentManager` |
+| Cliente en mesa | `ClientView` (pide, ve sus pedidos, llama al mozo) |
+| Cobro de salón | `AdminCashRegister`, `CashRegister`, `SalesForm`, `SalesHistory`, `CashboxHistory` |
+| Fuera de alcance por defecto | `AdminAfipSetup`, `CashierInvoice`, `InvoicePrintView` (facturación AFIP, depende del servidor Express) |
+
+Tablas que usa el salón y que Alas no usa hoy: **`tables`, `waiters`, `table_assignments`** (y `sales`, que hay que decidir si se necesita).
+
+### 1.4 Riesgos detectados
+
+1. **No hay DDL de `tables`, `waiters` ni `table_assignments` en ningún repo.** El `schema.sql` de RestoGo solo trae `restaurants`, `delivery_customers`, `delivery_orders`, `qr_codes`. Solo existe la descripción en `DOCUMENTACION_CAMBIOS_MESAS.md`. Hay que revisar qué existe realmente en el Supabase de Alas (`fpiocfqsroszjgesleat`). Yo no pude consultarlo desde esta sesión (mi conexión a Supabase no tiene permiso), así que esa auditoría es la Fase 0.
+2. **PIN de mozo en el cliente** (`pin_code` legible desde el navegador): hay que reemplazarlo por validación en servidor.
+3. **`ClientView` inserta directo en `orders`** desde el navegador del cliente. En Alas la tienda pública pasa por una Edge Function (con chequeo de suscripción vigente); el pedido por QR de mesa debe seguir el mismo patrón.
+4. **15 componentes existen en ambos repos con código distinto** (`AdminPanel`, `AdminQuickSale`, `CashierPanel`, `KitchenPanel`, `Login`, `DriverPanel`, etc.). No se pisan: se hace merge manual, tomando como base la versión de Alas.
+5. **Credenciales en el zip de RestoGo** (`chat-platform/firebase-credentials/*.json`, `.env.hostinger`): no se copian a Alas. Ya estaba previsto revocar las claves expuestas.
+6. `translations.js` tiene ~1.800 claves en cada repo con diferencias: hay que fusionar sin perder las de Alas (es/pt/en).
+
+---
+
+## 2. Decisiones tomadas
+
+1. **Una sola app.** Alas Delivery es la app maestra (PWA estática, sin Express ni Socket.IO). RestoGo solo aporta funciones. Cada local activa delivery, salón o ambos con un flag en `restaurants`.
+2. **AFIP: fuera** (ya se quitó de Alas y no se agrega).
+3. **Cliente en la mesa:** envía el pedido directo a cocina desde su app, y puede llamar al mozo o pedir la cuenta.
+4. **Reservas:** mesa, nombre del cliente, hora, día y **teléfono** (RestoGo hoy no guarda teléfono: se agrega la columna).
+5. **PIN y sesiones:** exactamente como Alas Delivery (`staff-login`, sesión real, hash en servidor). El rol `waiter` se suma a ese modelo.
+6. **Backend:** solo Supabase (SQL + RLS + Edge Functions en TypeScript/Deno). No se trae código de servidor de RestoGo.
+
+7. **Suscripciones por módulos** (decidido 5-dic-2026, ver sección 2.1): el producto se vende en módulos y cada plan es una combinación de módulos. Todo se define en `lib/subscription.js` y en la base.
+
+Pendiente de confirmar (asumo lo siguiente salvo que digas otra cosa): idiomas es/pt/en en todo el salón; el salón entra en todos los planes de suscripción.
+
+### 2.1 Suscripciones por módulos
+
+**Módulos** (lo que el cliente puede contratar):
+
+| Módulo | Qué incluye |
+|---|---|
+| `delivery` | Alas Delivery actual: tienda pública, cocina, caja, repartidores, venta de mostrador. Para locales tipo pizzería, sin mozos ni mesas. |
+| `salon` | Restaurante completo: mesas, mozos, QR de mesa, reservas, cobro de salón. |
+| `inventory` | Proveedores y stock (módulo nuevo, ver Fase 10). |
+
+**Planes** = combinaciones de módulos, cada una con su precio. Ejemplos que quiere Sebastian:
+- Alas Delivery solo (`delivery`).
+- Alas Delivery + inventario (`delivery` + `inventory`).
+- Restaurante completo (`delivery` + `salon`), sin inventario.
+- Todo (`delivery` + `salon` + `inventory`).
+Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, sin tocar código.
+
+**Prueba gratuita:** todos los planes se pueden probar gratis. Hoy la prueba es de 7 días (`restaurants.subscription_expires_at`).
+
+**Diseño propuesto:**
+1. `subscription_plans` (ya existe, con `name`, `price_ars`, `price_brl`): agregar `modules text[]` (módulos incluidos), `active boolean` y `sort_order`.
+2. Un plan de Mercado Pago por plan y país: columnas `mp_plan_id_ar` y `mp_plan_id_br` en `subscription_plans`. `buildCheckoutUrl` recibe el plan elegido. `mp-webhook` y `verify-subscription` leen `preapproval_plan_id` de la suscripción de MP, lo buscan en esas columnas y guardan el plan en `empresa_subscriptions.subscription_plan_id`.
+3. Función SQL `restaurant_has_module(restaurant_id, module)`: devuelve true si hay suscripción vigente cuyo plan incluye el módulo, o prueba vigente con ese módulo. **Es la única fuente de verdad**: la usan las Edge Functions (`tienda`, `mesa`), las políticas RLS de las tablas del módulo y el frontend.
+4. `lib/subscription.js`: `fetchEntitlements(supabase, restaurantId)` devuelve `{ state, modules, trialEndsAt }` y `hasModule(ent, 'salon')`. Las pestañas y paneles de cada módulo se muestran solo si `hasModule`.
+5. `salon_enabled` y `delivery_enabled` (Fase 1) pasan a ser el **interruptor del dueño**, no el permiso: un módulo está activo si el plan lo incluye **y** el dueño lo encendió.
+6. Cambio de plan (subir o bajar): el dueño elige otro plan en `SubscriptionPanel`; al bajar, los datos del módulo que se pierde se conservan pero quedan en solo lectura o inaccesibles hasta que vuelva a contratarlo (a decidir, ver pendientes).
+
+**Pendientes de decidir:**
+- ~~Durante la prueba gratuita~~ **Asumido en la Fase 7b: la prueba da todos los módulos.** Si se prefiere probar solo un plan, se cambia `restaurant_modules`.
+- ~~Al bajar de plan o vencer~~ **Asumido: los datos del módulo se conservan y quedan inaccesibles** (política restrictiva de RLS); no se borra nada.
+- ~~Locales existentes~~ **Hecho: una suscripción vieja sin plan cuenta como solo `delivery`.** El local de pruebas Pizzería Don Pedro quedó con "Todo incluido".
+- **Decidido (5-dic-2026): modelo de suscripciones sumadas.** Hay una suscripción base (`Alas Delivery`) y complementos (`Salón`, `Inventario`, con `subscription_plans.is_addon = true`). El cliente contrata base + los complementos que quiera y puede mantener o cancelar cada uno por separado. Así no hay cambio de plan ni suscripciones viejas que cancelar. Migración `modulos_02_suscripciones_multiples` ya aplicada en la base (varias filas de `empresa_subscriptions` por local).
+- **Verificado (5-dic-2026):** `mp-webhook` v36 y `verify-subscription` v35 ya tratan cada preapproval de MP como una fila de `empresa_subscriptions` (base y complementos independientes) y `restaurant_modules` junta los módulos de todas las vigentes. **Frontend actualizado:** `subscription.js` (`fetchActiveSubscriptions`, `subscriptionModules`, `offerablePlans`) y `SubscriptionPanel.jsx` (lista las suscripciones vigentes y ofrece los complementos que faltan). Sin base vigente solo se ofrece la base; los complementos se suman después. Falta cargar precios e ids de MP de los 3 planes y activarlos.
+- **Forma de probar (decidido):** todas las pruebas juntas al terminar las fases, no fase por fase.
+
+---
+
+## 3. Fases
+
+### Fase 0: Auditoría y preparación (HECHA, ver `AUDITORIA_SALON.md`)
+- [x] Inventario del Supabase real (tablas, RLS, realtime, funciones, Edge Functions `staff-login` y `tienda`).
+- [x] Decisiones cerradas (sección 2).
+- [ ] Crear rama `feature/salon` y un restaurante demo con mesas y mozos.
+- **Resultado:** `tables`, `waiters`, `table_assignments` y las columnas de `orders`/`notifications`/`qr_codes` ya existen. Falta seguridad (RLS y login de mozos), reservas con teléfono, flags de modo y la función del cliente en mesa.
+
+### Fase 1: Base de datos y RLS (HECHA, 5-dic-2026)
+- [x] `restaurants`: `salon_enabled` y `delivery_enabled`. `menu_items`: `show_in_salon`. `waiters`: `is_active`. Índice único de mesa por local.
+- [x] Tabla `reservations` (mesa, nombre, teléfono, personas, día y hora, estado, notas).
+- [x] PIN individual por mozo (`private.waiter_pins`) con hash y bloqueo tras 5 fallos en 15 min. Funciones: `set_waiter_pin`, `waiters_pin_status`, `waiter_change_own_pin`, `waiter_verify_pin`, `waiter_get_user`, `waiter_set_user`, `waiter_login_list`, `current_waiter_id`.
+- [x] RLS para el rol `waiter` en `orders`, `notifications`, `tables`, `waiters`, `table_assignments`, `reservations`, `menu_items`, `payment_methods`, `payments`, `restaurants`.
+- [x] Realtime para `waiters`, `table_assignments`, `reservations`.
+- [x] `salon_tick()` cada minuto por pg_cron: reservas vencidas a `no_show` y estado de mesas sincronizado.
+- [x] Eliminada la función huérfana `private.verify_pin`.
+- **Probado** en una transacción revertida con dos locales: aislamiento entre locales, mozo que no puede crear pedidos a nombre de otro, `anon` sin acceso a las tablas del salón, bloqueo de PIN y ciclo de reservas.
+- **Copia de las migraciones:** `database_migrations_salon_fase1.sql` (para guardar en el repo).
+- **Queda pendiente para la Fase 4:** políticas del mozo sobre `quick_sales` (venta rápida) si hace falta.
+
+### Fase 2: Autenticación de mozos
+- [x] `staff-login` v31 (desplegada 5-dic-2026): acepta `role = 'waiter'` + `waiter_id`; un usuario de auth y un PIN por mozo.
+- [x] PIN de mozo: ya cubierto por `set_waiter_pin` y `waiter_change_own_pin` (Fase 1); no se amplían `set_staff_pin` ni `staff_change_own_pin`.
+- [x] `Login.jsx`: tarjeta "Mozo" con selección de nombre + PIN; `App.jsx`: ruteo y deep link `?role=waiter`; `WaiterPanel.jsx` provisorio.
+- [ ] **Falta:** prueba en el navegador con dos celulares (mozos de ejemplo en Pizzería Don Pedro: "Mozo Ejemplo A" PIN 1111, "Mozo Ejemplo B" PIN 2222).
+- **Aceptación:** dos mozos entran a la vez desde sus celulares sin pisarse, y cada pedido queda con su `waiter_id`.
+
+### Fase 3 — Administración del salón (panel owner)
+- [x] Pestaña **Mesas** (`AdminTables.jsx`): alta de una mesa o de un rango (`1-10`), estados libre/ocupada/reservada, habilitar/deshabilitar, baja (borra también QR y asignación), reservas con teléfono (confirmar, sentar, cancelar), tiempo real. Interruptor `salon_enabled` del dueño.
+- [x] Pestaña **Personal** (`AdminStaff.jsx`): alta y baja de mozos, PIN individual (`set_waiter_pin`), asignación de un mozo por mesa.
+- [x] `AdminQR` sincronizado con `tables`: los QR de mesa se crean al agregar mesas; se agrega el QR de acceso de mozos (`?role=waiter`). Se quitó el alta manual de mesas de `AdminQR`.
+- [x] Las pestañas aparecen solo si el plan o la prueba incluye `salon` (`hasModule`); Personal y los QR de salón, además, solo con el interruptor encendido.
+- Textos en `lib/salonI18n.js` (es/pt/en); se fusionan con `translations.js` en la Fase 7. Compila con `vite build`; sin probar en navegador (las pruebas van al final).
+- **Aceptación:** el owner crea 10 mesas, 2 mozos, asigna mesas y genera los QR.
+
+### Fase 4 — Panel del mozo
+- [ ] `WaiterPanel`, `WaiterTablesView`, `WaiterQuickSale` adaptados a la sesión de Alas.
+- [ ] Tomar pedido por mesa → llega a `KitchenPanel` (ya preparado) con `waiter_id`.
+- [ ] Avisos en tiempo real: pedido listo, cliente llama al mozo, pide la cuenta.
+- **Aceptación:** flujo completo mozo → cocina → mozo, con avisos en ambos sentidos.
+
+### Fase 5 — Cliente en la mesa (QR)
+- [ ] Pantalla `ClientView` en la ruta `?mesa=N&r=...`.
+- [ ] Nueva Edge Function `mesa` (copia el patrón de `tienda`: suscripción vigente, precios desde la base, límite anti-abuso): valida que la mesa exista, crea el pedido en `orders` con el mozo asignado, lista los pedidos de esa mesa, y envía `call_waiter` / `request_bill`. El cliente **no** escribe directo en `orders`.
+- [ ] Push al cliente cuando su pedido está listo (reutiliza `push`).
+- [ ] Protección anti-abuso (límite de pedidos por mesa/minuto).
+- **Aceptación:** escaneo el QR de la mesa 3, pido, cocina lo ve, el mozo recibe el aviso.
+
+### Fase 6 — Caja y cobros de salón
+- [ ] Cobro por mesa (cierre de cuenta, medios de pago, descuentos) integrado a `payments` y `AdminCashbox`.
+- [ ] Al cobrar, la mesa vuelve a "libre".
+- [ ] `CashierPanel` y dashboard: ventas de salón + delivery en una misma vista, filtrables por canal.
+- **Aceptación:** el arqueo de caja del día suma salón + delivery + mostrador sin duplicados.
+
+### Fase 7 — Pulido y robustez
+- [ ] Realtime con pantalla en reposo (Wake Lock + refetch al volver; ya documentado en `PROMPT-REALTIME-TODOS-LOS-ROLES.md`) en todos los paneles nuevos.
+- [ ] Fusión de `translations.js` (es/pt/en) sin perder claves de Alas.
+- [ ] Auto-liberar reservas vencidas **en servidor** (pg_cron), no en el navegador como hoy en `useTablesSync`.
+- [ ] Redirecciones en `404.html`/`index.html` y ajustes de PWA/`sw.js` para las rutas nuevas.
+- [ ] Revisión con `get_advisors` de Supabase (seguridad y rendimiento).
+- **Aceptación:** una tablet en reposo 30 min vuelve y recibe pedidos nuevos sin recargar.
+
+### Fase 7b — Suscripciones por módulos (ver sección 2.1)
+- [x] Migración (`database_migrations_modulos_fase7b.sql`): `subscription_plans.modules`, `sort_order`, `mp_plan_id_ar/br`; funciones `restaurant_modules`, `restaurant_has_module`, `restaurant_entitlements`.
+- [x] 4 planes iniciales cargados **inactivos y con precio 0**: falta ponerles precio y los ids de Mercado Pago (`mp_plan_id_ar`, `mp_plan_id_br`) y activarlos. Mientras tanto la app sigue vendiendo el plan único de siempre.
+- [x] `lib/subscription.js`: `MODULES`, `fetchEntitlements`, `hasModule`, `planCheckoutId`, checkout por plan.
+- [x] `SubscriptionPanel`: muestra módulos por plan y paga el plan elegido (botón deshabilitado si el plan no tiene id de MP para el país).
+- [x] `mp-webhook` v35 y `verify-subscription` v34 guardan el plan contratado; `staff-login` v32 exige el módulo `salon` a los mozos.
+- [x] Gating en la base: políticas restrictivas en `tables`, `waiters`, `table_assignments`, `reservations`; `waiter_login_list` vacío sin el módulo.
+- [ ] Falta: gating en la interfaz (pestañas del admin con `hasModule`, Fase 3), `restaurant_has_module` en la Edge Function `mesa` (Fase 5) y módulo `inventory` (Fase 10), cambio de plan en MP (ver pendientes).
+- [ ] Falta: probar un pago real de prueba en Mercado Pago con un plan nuevo.
+- **Aceptación:** un local con plan `delivery` no ve ni puede usar nada del salón (ni por la interfaz ni por la API); al cambiar a restaurante completo, el salón se habilita sin recargar datos a mano.
+- Conviene hacerla **antes de la Fase 8** y, si se puede, antes de la Fase 3 para no armar pestañas que luego haya que condicionar.
+
+### Fase 8 — QA y despliegue
+- [ ] Prueba end-to-end con un local real (mesa → cocina → cobro).
+- [ ] Prueba de aislamiento entre dos locales.
+- [ ] Actualizar `README.md` y la nota `estado-proyecto` en Supabase.
+- [ ] Merge a `main` y deploy por GitHub Actions.
+- **Aceptación:** servicio completo en producción con un local piloto.
+
+### Fase 10 — Proveedores y stock (módulo `inventory`)
+**Corrección:** sí viene de RestoGo Max (`Restogomax-main`): `AdminInventory.jsx` (529 líneas), `AdminSuppliers.jsx` (341) y `AdminStockEntry.jsx` (489). Se porta, no se hace de cero.
+- **Datos:** las tablas `suppliers`, `inventory_products` y `stock_entries` ya existen en la base de Alas (0 filas) con el mismo esquema que RestoGo Max. Solo tienen la política `owner_all`; falta el gating por módulo `inventory`.
+- **Problemas del original a corregir al portar:** (1) el stock se actualiza desde el navegador, producto por producto, después de insertar el movimiento: dos usuarios a la vez pisan el stock y un fallo a mitad deja el movimiento y el stock desincronizados → pasar a una función SQL atómica (`register_stock_entry`); (2) las políticas de RestoGo son `USING (true)` para cualquier autenticado → en Alas va RLS por local y módulo; (3) los ajustes (`adjustment`) solo restan, no hay ajuste en positivo; (4) `AdminStockEntry` también se usa en `CashierPanel` y `WaiterPanel` (decidir qué roles registran entradas).
+- **Entregables:** migración (RLS restrictiva `inventory_module_gate` como en el salón + función atómica), pestañas Inventario / Proveedores / Entradas condicionadas por `hasModule(ent, 'inventory')`, textos es/pt/en, alertas de stock mínimo.
+- **Fuera de alcance por ahora:** descuento automático de stock por venta y recetas (RestoGo Max no lo tiene).
+- **Aceptación:** local con el complemento Inventario carga proveedores y productos, registra una compra y una salida, y el stock queda correcto aun con dos usuarios a la vez; un local sin el complemento no ve ni puede usar nada.
+
+### Fase 9 (opcional, aparte) — AFIP
+Facturación electrónica argentina como Edge Function, si la decisión 2 es "sí".
+
+---
+
+## 4. Reglas de trabajo
+
+1. Nunca sobrescribir un archivo de Alas con el de RestoGo: se parte siempre de la versión de Alas y se le agrega lo que falta.
+2. Cada migración SQL queda en el repo, numerada y reversible cuando sea posible.
+3. No se copian credenciales, `.env.*` ni `firebase-credentials/`.
+4. Todo lo que toca seguridad (PIN, RLS, Edge Functions) se prueba con usuarios de roles distintos antes de cerrar la fase.
+5. Al final de cada fase se actualiza la sección "Registro" de este archivo.
+
+---
+
+## 5. Registro
+
+| Fase | Estado | Fecha | Notas |
+|---|---|---|---|
+| 0 | Hecha | 5-dic-2026 | Auditoría en `AUDITORIA_SALON.md`; falta crear la rama |
+| 1 | Hecha | 5-dic-2026 | 4 migraciones aplicadas y probadas; copia en `database_migrations_salon_fase1.sql` |
+| 2 | Hecha, falta prueba en navegador | 5-dic-2026 | `staff-login` v31 desplegada; frontend entregado |
+| 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
+| 4 | Pendiente | | |
+| 5 | Pendiente | | |
+| 6 | Pendiente | | |
+| 7 | Pendiente | | |
+| 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
+| 8 | Pendiente | | |
+| 10 | Pendiente | | Proveedores y stock |

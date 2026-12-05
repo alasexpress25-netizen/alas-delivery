@@ -6,12 +6,18 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { Loader2, ShieldCheck, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, subscriptionModules, offerablePlans } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
   en: 'Subscription cancelled: your access stays active until',
   pt: 'Assinatura cancelada: seu acesso continua ativo até',
+};
+
+const MULTI_TXT = {
+  es: { yourSubs: 'Tus suscripciones', addons: 'Sumá un complemento', baseFirst: 'Primero contratá la base; los complementos se suman después.', cancelledOn: 'Cancelada: activa hasta', renews: 'Vence' },
+  en: { yourSubs: 'Your subscriptions', addons: 'Add an add-on', baseFirst: 'Subscribe to the base plan first; add-ons are added afterwards.', cancelledOn: 'Cancelled: active until', renews: 'Ends' },
+  pt: { yourSubs: 'Suas assinaturas', addons: 'Adicione um complemento', baseFirst: 'Assine primeiro a base; os complementos são adicionados depois.', cancelledOn: 'Cancelada: ativa até', renews: 'Vence' },
 };
 
 const TRIAL_TXT = {
@@ -53,16 +59,19 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   // Si el padre no pasa la suscripción ni el acceso, se leen aquí.
   const [ownSub, setOwnSub] = useState(null);
   const [ownAccess, setOwnAccess] = useState(null);
+  const [activeSubs, setActiveSubs] = useState([]);
+  const mt = MULTI_TXT[lang] || MULTI_TXT.es;
   const needsOwn = !accessProp; // el bloqueador pasa todo; la pestaña del AdminPanel no pasa nada
   useEffect(() => {
     if (!needsOwn || !restaurant?.id) return;
     let alive = true;
     const read = async () => {
-      const [sub, acc] = await Promise.all([
+      const [sub, acc, subs] = await Promise.all([
         fetchLatestSubscription(supabase, restaurant.id),
         fetchAccessInfo(supabase, restaurant.id).catch((e) => { console.error('access state:', e); return null; }),
+        fetchActiveSubscriptions(supabase, restaurant.id).catch((e) => { console.error('active subs:', e); return []; }),
       ]);
-      if (alive) { setOwnSub(sub); setOwnAccess(acc); }
+      if (alive) { setOwnSub(sub); setOwnAccess(acc); setActiveSubs(subs); }
     };
     (async () => {
       try { await read(); } catch (e) { console.error('Error fetching subscription:', e); }
@@ -121,25 +130,82 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
     return <div className="p-8 text-center text-slate-400"><Loader2 className="w-8 h-8 animate-spin mx-auto" /></div>;
   }
 
-  // Vigente de verdad (estado válido Y fecha sin vencer)
+  // Planes que se pueden contratar ahora (base si no hay; complementos si hay base)
+  const offer = offerablePlans(plans, current ? activeSubs : []);
+  const country = restaurant?.country || (lang === 'pt' ? 'BR' : 'AR');
+
+  const PlanCard = ({ plan }) => {
+    const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
+    const unavailable = plan.id !== 'default' && !planCheckoutId(plan, country);
+    return (
+      <motion.div whileHover={{ y: -2 }} className="bg-white border rounded-xl p-4 shadow-sm relative w-full">
+        <h3 className="font-bold text-slate-900">{plan.name}</h3>
+        {Array.isArray(plan.modules) && plan.modules.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-1">
+            {plan.modules.map((m) => (
+              <span key={m} className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">{MODULE_LABELS[m]?.[lang] || MODULE_LABELS[m]?.es || m}</span>
+            ))}
+          </div>
+        )}
+        {showPrice != null && Number(showPrice) > 0 && (
+          <p className="text-2xl font-black text-slate-900 mt-1 mb-3">
+            ${Number(showPrice).toLocaleString()} <span className="text-xs font-normal text-slate-500">{currency} / {lang === 'en' ? 'mo' : lang === 'pt' ? 'mês' : 'mes'}</span>
+          </p>
+        )}
+        <div className="text-sm text-slate-500 mb-4 bg-blue-50 p-2 rounded text-center border border-blue-100">
+          <p>{t.pay_with_email}</p>
+          <p className="font-bold text-blue-700 truncate">{restaurant?.email}</p>
+        </div>
+        <Button
+          className="w-full bg-[#009EE3] hover:bg-[#007EB5] text-white font-medium"
+          onClick={() => handleSubscribe(plan)}
+          disabled={!!processingId || unavailable}
+        >
+          {processingId === plan.id ? <Loader2 className="w-4 h-4 animate-spin" /> : `${t.pay_with_mp} (${mpConfig.LABEL.split(' ').pop()})`}
+        </Button>
+      </motion.div>
+    );
+  };
+
+  // Vigente de verdad (estado válido Y fecha sin vencer): lista de suscripciones + complementos disponibles
   if (current) {
+    const shown = activeSubs.length ? activeSubs : (subscription ? [subscription] : []);
     return (
       <div className="grid gap-4 w-full">
-        <div className="bg-green-50 border border-green-200 rounded-xl p-6 text-center">
-          <ShieldCheck className="w-12 h-12 text-green-600 mx-auto mb-3" />
-          <h2 className="text-xl font-bold text-green-800">{t.active_plan}</h2>
-          <p className="text-green-700">{subscription?.subscription_plans?.name}</p>
-          <p className="text-xs text-slate-500 mt-2">{t.expires}: {subscription?.end_date ? formatDateShort(subscription.end_date) : '—'}</p>
-          {subscription?.estado === 'cancelled' && subscription?.end_date && (
-            <p className="text-xs font-medium text-amber-700 mt-2">{CANCELLED_TXT[lang] || CANCELLED_TXT.es} {formatDateShort(subscription.end_date)}</p>
-          )}
+        <div className="bg-green-50 border border-green-200 rounded-xl p-5">
+          <div className="flex items-center gap-3 mb-3">
+            <ShieldCheck className="w-8 h-8 text-green-600" />
+            <h2 className="text-lg font-bold text-green-800">{mt.yourSubs}</h2>
+          </div>
+          <div className="space-y-2">
+            {shown.map((sub) => (
+              <div key={sub.id} className="bg-white/70 rounded-lg p-3 border border-green-100">
+                <p className="font-semibold text-green-900">{sub.subscription_plans?.name || t.generic_plan}</p>
+                <div className="flex flex-wrap gap-1 mt-1">
+                  {subscriptionModules(sub).map((m) => (
+                    <span key={m} className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full">{MODULE_LABELS[m]?.[lang] || MODULE_LABELS[m]?.es || m}</span>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  {sub.estado === 'cancelled' ? mt.cancelledOn : mt.renews}: {sub.end_date ? formatDateShort(sub.end_date) : '—'}
+                </p>
+              </div>
+            ))}
+          </div>
         </div>
+        {offer.length > 0 && (
+          <>
+            <h3 className="font-bold text-slate-800 px-1">{mt.addons}</h3>
+            {offer.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
+          </>
+        )}
       </div>
     );
   }
 
-  // Si no hay planes cargados, igual se ofrece un único botón de pago
-  const list = plans.length ? plans : [{ id: 'default', name: t.generic_plan }];
+  // Prueba o vencida: se ofrece la base. Si no hay planes cargados, un único botón de pago.
+  const baseList = offerablePlans(plans, []);
+  const list = baseList.length ? baseList : [{ id: 'default', name: t.generic_plan }];
 
   return (
     <div className="grid gap-4 w-full">
@@ -165,39 +231,8 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
         </div>
       )}
 
-      {list.map((plan) => {
-        const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
-        const country = restaurant?.country || (lang === 'pt' ? 'BR' : 'AR');
-        const unavailable = plan.id !== 'default' && !planCheckoutId(plan, country);
-        return (
-          <motion.div key={plan.id} whileHover={{ y: -2 }} className="bg-white border rounded-xl p-4 shadow-sm relative w-full">
-            <h3 className="font-bold text-slate-900">{plan.name}</h3>
-            {Array.isArray(plan.modules) && plan.modules.length > 0 && (
-              <div className="flex flex-wrap gap-1 mt-1">
-                {plan.modules.map((m) => (
-                  <span key={m} className="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">{MODULE_LABELS[m]?.[lang] || MODULE_LABELS[m]?.es || m}</span>
-                ))}
-              </div>
-            )}
-            {showPrice != null && (
-              <p className="text-2xl font-black text-slate-900 mt-1 mb-3">
-                ${Number(showPrice).toLocaleString()} <span className="text-xs font-normal text-slate-500">{currency}</span>
-              </p>
-            )}
-            <div className="text-sm text-slate-500 mb-4 bg-blue-50 p-2 rounded text-center border border-blue-100">
-              <p>{t.pay_with_email}</p>
-              <p className="font-bold text-blue-700 truncate">{restaurant?.email}</p>
-            </div>
-            <Button
-              className="w-full bg-[#009EE3] hover:bg-[#007EB5] text-white font-medium"
-              onClick={() => handleSubscribe(plan)}
-              disabled={!!processingId || unavailable}
-            >
-              {processingId === plan.id ? <Loader2 className="w-4 h-4 animate-spin" /> : `${t.pay_with_mp} (${mpConfig.LABEL.split(' ').pop()})`}
-            </Button>
-          </motion.div>
-        );
-      })}
+      {list.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
+      {plans.some((p) => p.is_addon) && <p className="text-xs text-slate-500 text-center">{mt.baseFirst}</p>}
     </div>
   );
 };
