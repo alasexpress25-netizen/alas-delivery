@@ -1,0 +1,571 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StaffPushBar from '@/components/StaffPushBar';
+import { logoutPush } from '@/lib/onesignal';
+import { supabase } from '@/lib/customSupabaseClient';
+import { Button } from '@/components/ui/button';
+import { useSettings } from '@/contexts/SettingsContext';
+import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Bell, Volume2, VolumeX } from 'lucide-react';
+import { useKitchenVoice } from '@/hooks/useKitchenVoice';
+import { useToast } from '@/components/ui/use-toast';
+import { motion, AnimatePresence } from 'framer-motion';
+
+
+const KitchenPanel = ({ onLogout, restaurant }) => {
+  const handleLogout = async () => { await logoutPush(); onLogout?.(); };
+  const { t, setScope, getBusinessDayStart, formatTime } = useSettings();
+  const { toast } = useToast();
+  const [orders, setOrders] = useState([]);
+  const [view, setView] = useState('todo'); // todo, done
+  const { voiceEnabled, toggleVoice, announceNewOrder, dictateOrder, stopSpeaking } = useKitchenVoice();
+  const lastFetchRef = useRef(Date.now());
+
+  useEffect(() => {
+    setScope('kitchen');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const fetchOrders = useCallback(async () => {
+    if (!restaurant) return;
+    try {
+      const businessDayStart = getBusinessDayStart();
+      const { data, error } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('restaurant_id', restaurant.id) // STRICT MULTI-TENANT FILTER
+        .gte('created_at', businessDayStart)
+        .neq('status', 'cancelled')
+        .order('created_at', { ascending: true }); // Oldest first for kitchen
+
+      if (error) throw error;
+      if (data) {
+        // Filtramos pedidos que tengan ítems válidos
+        const validOrders = data.filter(o => Array.isArray(o.items) && o.items.length > 0);
+        
+        // Para pedidos delivery, obtener order_mode de delivery_orders
+        const deliveryIds = validOrders
+          .filter(o => o.source === 'delivery' && o.delivery_id)
+          .map(o => o.delivery_id);
+        
+        let deliveryModes = {};
+        if (deliveryIds.length > 0) {
+          const { data: deliveryData } = await supabase
+            .from('delivery_orders')
+            .select('id, order_mode, order_source, preparing_started_at, estimated_ready_at')
+            .in('id', deliveryIds);
+          if (deliveryData) {
+            deliveryData.forEach(d => {
+              deliveryModes[d.id] = {
+                order_mode: d.order_mode,
+                order_source: d.order_source,
+                preparing_started_at: d.preparing_started_at,
+                estimated_ready_at: d.estimated_ready_at,
+              };
+            });
+          }
+        }
+        
+        // Enriquecer pedidos con order_mode
+        const enrichedOrders = validOrders.map(o => {
+          if (o.delivery_id && deliveryModes[o.delivery_id]) {
+            return { ...o, ...deliveryModes[o.delivery_id] };
+          }
+          return o;
+        });
+        
+        // Deduplicate: if multiple orders share the same delivery_id, keep only the oldest one.
+        // This prevents showing duplicate kitchen cards when bot + admin both created an order.
+        const seenDeliveryIds = new Set();
+        const deduplicatedOrders = enrichedOrders.filter(o => {
+          if (!o.delivery_id) return true; // non-delivery orders always pass
+          if (seenDeliveryIds.has(o.delivery_id)) return false; // duplicate
+          seenDeliveryIds.add(o.delivery_id);
+          return true;
+        });
+        
+        setOrders(deduplicatedOrders);
+      }
+      lastFetchRef.current = Date.now();
+    } catch (e) {
+      console.error("Error fetching kitchen orders:", e);
+    }
+  }, [restaurant, getBusinessDayStart]);
+
+  const playNotificationSound = () => {
+    try {
+      const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
+      audio.play().catch(e => console.log('Audio play failed', e));
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    if (!restaurant) return;
+    fetchOrders();
+
+    // Canal de orders filtrado en el servidor por local (no recibe eventos de otros locales).
+    // Se mantiene el chequeo en el cliente como segunda barrera; el polling de respaldo cubre los DELETE.
+    const ordersChannel = supabase
+      .channel(`kitchen_orders_${restaurant.id}`)
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restaurant.id}` },
+        (payload) => {
+          // Filtrado client-side por restaurant_id
+          const row = payload.new || payload.old;
+          if (row && row.restaurant_id !== restaurant.id) return;
+          console.log('[Kitchen RT] orders change:', payload.eventType, row?.id?.slice(0,8));
+          fetchOrders();
+          if (payload.eventType === 'INSERT') {
+            playNotificationSound();
+            const orderNum = payload.new.table_number || (payload.new.id ? payload.new.id.slice(0, 6).toUpperCase() : '');
+            announceNewOrder(orderNum);
+            toast({
+              title: t('new_order_alert'),
+              description: `Table ${payload.new.table_number}`,
+              className: "bg-orange-500 text-white border-none"
+            });
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log('[Kitchen RT] orders channel:', status);
+      });
+
+    // Canal de delivery_orders filtrado en el servidor por local
+    const deliveryChannel = supabase
+      .channel(`kitchen_delivery_${restaurant.id}`)
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'delivery_orders', filter: `restaurant_id=eq.${restaurant.id}` },
+        (payload) => {
+          const row = payload.new || payload.old;
+          if (row && row.restaurant_id !== restaurant.id) return;
+          console.log('[Kitchen RT] delivery_orders change:', payload.eventType, row?.id?.slice(0,8));
+          fetchOrders();
+          if (payload.eventType === 'INSERT') {
+            playNotificationSound();
+          }
+        }
+      )
+      .subscribe((status) => {
+        console.log('[Kitchen RT] delivery channel:', status);
+      });
+
+    return () => {
+      supabase.removeChannel(ordersChannel);
+      supabase.removeChannel(deliveryChannel);
+    };
+  }, [restaurant, fetchOrders, announceNewOrder, toast, t]);
+
+  // Polling de respaldo cada 15s
+  useEffect(() => {
+    if (!restaurant) return;
+    const interval = setInterval(() => {
+      console.log('[Kitchen] Polling refresh...');
+      fetchOrders();
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [restaurant, fetchOrders]);
+
+  // Refetch al volver a primer plano
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastFetchRef.current > 5000) {
+        fetchOrders();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [fetchOrders]);
+
+  // Wake Lock (mantener pantalla encendida para panel de cocina)
+  useEffect(() => {
+    let wakeLock = null;
+    const requestWakeLock = async () => {
+      try {
+        if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) { console.log('Wake Lock no disponible:', e); }
+    };
+    requestWakeLock();
+    const handleVis = () => { if (document.visibilityState === 'visible') requestWakeLock(); };
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVis);
+      if (wakeLock) wakeLock.release().catch(() => {});
+    };
+  }, []);
+
+  const updateOrderStatus = async (orderId, newStatus) => {
+    if (!restaurant) return;
+    const { error } = await supabase
+      .from('orders')
+      .update({ kitchen_status: newStatus })
+      .eq('id', orderId);
+
+    if (!error) {
+      if (newStatus === 'ready') {
+        const order = orders.find(o => o.id === orderId);
+        if (order) {
+          // 1. Notificar a mozos/admin
+          await supabase.from('notifications').insert({
+            restaurant_id: restaurant.id,
+            table_number: order.table_number,
+            type: 'notif_order_ready',
+            message: `Pedido Listo Mesa ${order.table_number}`,
+            status: 'sent',
+            group_name: order.group_name || 'Kitchen',
+            waiter_id: order.waiter_id || null
+          });
+
+          // 2. Si es un delivery, actualizar automáticamente su estado a "Embalando" (ready_for_packing)
+          if (order.source === 'delivery' && order.delivery_id) {
+            const { error: deliveryError } = await supabase
+              .from('delivery_orders')
+              .update({ status: 'ready_for_packing' })
+              .eq('id', order.delivery_id);
+            
+            if (deliveryError) {
+              console.error('Error al actualizar estado del delivery:', deliveryError);
+            } else {
+              toast({ title: "Pedido en Embalaje", description: "Cocina terminó su parte. El pedido está listo para ser embalado." });
+            }
+
+            // 3. Notify client via API (Tarea 4)
+            notifyClientOrderReady(order);
+          }
+        }
+      }
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, kitchen_status: newStatus } : o));
+    }
+  };
+
+  // Tarea 4: el aviso push al cliente lo dispara la base de datos (trigger) al pasar
+  // delivery_orders a 'ready_for_packing'. Aqui solo se detiene el contador de preparacion.
+  const notifyClientOrderReady = async (order) => {
+    try {
+      const { error } = await supabase
+        .from('delivery_orders')
+        .update({ preparing_started_at: null })
+        .eq('id', order.delivery_id || order.id);
+      if (error) throw error;
+      toast({ title: "🔔 Cliente notificado", description: "Se envió la notificación al cliente." });
+    } catch (e) {
+      console.warn('Error notifying client:', e);
+    }
+  };
+
+  // Tarea 5: Start preparing with countdown
+  const startPreparing = async (orderId, estimatedMinutes = 30) => {
+    try {
+      const order = orders.find(o => o.id === orderId);
+      const deliveryId = order?.delivery_id;
+
+      // Update local order to cooking
+      await supabase
+        .from('orders')
+        .update({ kitchen_status: 'cooking' })
+        .eq('id', orderId);
+
+      if (deliveryId) {
+        const now = new Date();
+        const startedAt = now.toISOString();
+        const readyAt = new Date(now.getTime() + (estimatedMinutes || 30) * 60000).toISOString();
+        const { error: dErr } = await supabase
+          .from('delivery_orders')
+          .update({ status: 'preparing', preparing_started_at: startedAt, estimated_ready_at: readyAt })
+          .eq('id', deliveryId);
+        if (!dErr) {
+          await supabase
+            .from('orders')
+            .update({ preparing_started_at: startedAt, estimated_ready_at: readyAt })
+            .eq('delivery_id', deliveryId);
+          setOrders(prev => prev.map(o => o.id === orderId ? {
+            ...o,
+            kitchen_status: 'cooking',
+            preparing_started_at: startedAt,
+            estimated_ready_at: readyAt,
+          } : o));
+          toast({ title: "🔥 Preparando", description: `Tiempo estimado: ${estimatedMinutes} min` });
+          return;
+        }
+        console.warn('Error actualizando delivery:', dErr);
+      }
+
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, kitchen_status: 'cooking' } : o));
+    } catch (e) {
+      console.warn('Error starting preparation:', e);
+    }
+  };
+
+  if (!restaurant) {
+    return (
+      <div className="h-screen flex items-center justify-center text-white">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-6 h-6 text-red-500" />
+          <span>{t('loading_kitchen_data')}</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Solo órdenes con al menos un item de categoría "cocina" o assigned_to "Cocina"
+  const onlyKitchenOrders = (orderArr) =>
+    orderArr.filter(order =>
+      order.items.some(item => {
+        const assignedTo = item.assigned_to || item.category || '';
+        return assignedTo.toLowerCase() === 'cocina' || assignedTo.toLowerCase() === 'kitchen';
+      })
+    );
+
+  const todoOrders = onlyKitchenOrders(
+    orders.filter(o => o.kitchen_status === 'pending' || o.kitchen_status === 'cooking')
+  );
+  const doneOrders = onlyKitchenOrders(
+    orders.filter(o => o.kitchen_status === 'ready' || o.kitchen_status === 'delivered')
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-900 text-slate-100 pb-20">
+      <StaffPushBar role="kitchen" restaurantId={restaurant?.id} />
+      {/* Header */}
+      <div className="bg-slate-800 p-4 shadow-lg border-b border-slate-700 flex justify-between items-center sticky top-0 z-10">
+        <div className="flex items-center gap-3">
+          <img
+            src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
+            alt="Resto Go Logo"
+            className="w-10 h-10 rounded-full object-cover border-2 border-slate-600"
+          />
+          <div>
+            <h1 className="text-xl font-bold flex items-center gap-2 text-white">
+              {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
+            </h1>
+            <p className="text-xs text-slate-400">Resto Go • {restaurant?.name || 'Loading...'}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            onClick={toggleVoice}
+            className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}
+            title={voiceEnabled ? t('voice_enabled') : t('voice_disabled')}
+          >
+            {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+          </Button>
+          <Button variant="ghost" onClick={handleLogout} className="text-slate-400 hover:text-white hover:bg-slate-700">
+            <LogOut className="w-5 h-5" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex p-4 gap-4 justify-center">
+        <button
+          onClick={() => setView('todo')}
+          className={`px-6 py-2 rounded-full font-bold transition-all flex items-center gap-2 ${view === 'todo' ? 'bg-orange-600 text-white shadow-lg shadow-orange-900/50 scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+        >
+          <ChefHat className="w-5 h-5" />
+          {t('todo_orders')} ({todoOrders.length})
+        </button>
+        <button
+          onClick={() => setView('done')}
+          className={`px-6 py-2 rounded-full font-bold transition-all flex items-center gap-2 ${view === 'done' ? 'bg-green-600 text-white shadow-lg shadow-green-900/50 scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+        >
+          <CheckCircle2 className="w-5 h-5" />
+          {t('done_orders')} ({doneOrders.length})
+        </button>
+      </div>
+
+      {/* Grid */}
+      <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <AnimatePresence>
+          {view === 'todo' ? (
+            todoOrders.length === 0 ? (
+              <div className="col-span-full flex flex-col items-center justify-center py-20 text-slate-600">
+                <Coffee className="w-16 h-16 mb-4 opacity-50" />
+                <p className="text-xl font-medium">{t('all_clear')}</p>
+              </div>
+            ) : (
+              todoOrders.map(order => (
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
+              ))
+            )
+          ) : (
+            doneOrders.length === 0 ? (
+              <div className="col-span-full text-center py-20 text-slate-600">{t('no_deliveries')}</div>
+            ) : (
+              doneOrders.slice().reverse().map(order => (
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} readonly restaurant={restaurant} />
+              ))
+            )
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+};
+
+const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, restaurant, dictateOrder, voiceEnabled }) => {
+  const elapsedMinutes = Math.floor((new Date() - new Date(order.created_at)) / 60000);
+  const isLate = elapsedMinutes > 15;
+  const isDelivery = order.source === 'delivery' && order.delivery_id;
+  const isTakeaway = order.order_mode?.includes('takeaway');
+  const isPending = order.kitchen_status === 'pending';
+  const isCooking = order.kitchen_status === 'cooking';
+
+  // Solo mostrar ítems de categoría cocina o assigned_to Cocina
+  const cocinaItems = order.items.filter(item => {
+    const assignedTo = item.assigned_to || item.category || '';
+    return assignedTo.toLowerCase() === 'cocina' || assignedTo.toLowerCase() === 'kitchen';
+  });
+
+  return (
+    <motion.div
+      layout
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9 }}
+      className={`relative p-5 rounded-xl border-l-4 shadow-xl ${readonly ? 'bg-slate-800 border-green-500 opacity-60' : 'bg-slate-800 border-orange-500'}`}
+    >
+      <div className="flex justify-between items-start mb-4">
+        <div>
+          <h3 className="text-2xl font-bold text-white flex items-center gap-2">
+            #{order.table_number}
+            {isDelivery && !isTakeaway && <span className="bg-blue-600 text-white text-xs px-2 py-0.5 rounded">🛵 Delivery</span>}
+            {isDelivery && isTakeaway && <span className="bg-amber-600 text-white text-xs px-2 py-0.5 rounded">🏪 Retiro</span>}
+            {isLate && !readonly && <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded animate-pulse">LATE</span>}
+          </h3>
+          <p className="text-xs text-slate-400 font-mono mt-1">{formatTimeLocal(order.created_at)} ({elapsedMinutes}m)</p>
+          {order.customer_name && (
+            <p className="text-xs text-slate-300 mt-0.5">👤 {order.customer_name}</p>
+          )}
+        </div>
+        {!readonly && (
+          <div className="flex flex-col gap-2">
+            <button
+              onClick={() => onUpdateStatus(order.id, 'ready')}
+              className="bg-green-600 hover:bg-green-50 text-white p-3 rounded-lg shadow-lg shadow-green-900/20 transition-all hover:scale-105 active:scale-95"
+            >
+              <CheckCircle2 className="w-6 h-6" />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        {cocinaItems.map((item, idx) => (
+          <div key={idx} className="flex justify-between items-baseline border-b border-slate-700 pb-2 last:border-0">
+            <div className="flex items-start gap-2">
+              <span className="font-bold text-orange-400 text-lg min-w-[24px]">{item.qty}x</span>
+              <span className="text-slate-200 text-lg leading-tight">{item.name}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Countdown Timer for delivery orders */}
+      {order.estimated_ready_at && !readonly && (
+        <PrepCountdown
+          estimatedReadyAt={order.estimated_ready_at}
+          onExpired={() => onUpdateStatus(order.id, 'ready')}
+        />
+      )}
+
+      {!readonly && (
+        <div className="mt-4 pt-4 border-t border-slate-700 space-y-2">
+          {/* Delivery orders: show "Start Preparing" button if pending */}
+          {isDelivery && isPending && (
+            <Button
+              className="w-full bg-orange-600 hover:bg-orange-500 text-white font-bold h-12 text-lg"
+              onClick={() => {
+                onStartPreparing(order.id, getEstimatedPrepTime(order));
+                if (dictateOrder) {
+                  const orderNum = order.table_number || (order.id ? order.id.slice(0, 6).toUpperCase() : '');
+                  dictateOrder(orderNum, cocinaItems, {
+                    isDelivery: isDelivery && !isTakeaway,
+                    isTakeaway,
+                    customerName: order.customer_name,
+                  });
+                }
+              }}
+            >
+              <Flame className="w-5 h-5 mr-2" /> Empezar a preparar (~{getEstimatedPrepTime(order)}min)
+            </Button>
+          )}
+          <Button
+            className="w-full bg-green-600 hover:bg-green-50 text-white font-bold h-12 text-lg"
+            onClick={() => onUpdateStatus(order.id, 'ready')}
+          >
+            {t('mark_ready')}
+          </Button>
+        </div>
+      )}
+
+      {readonly && order.kitchen_status === 'delivered' && (
+        <div className="absolute top-2 right-2 bg-slate-700 text-xs px-2 py-1 rounded text-slate-300">
+          {t('delivered')}
+        </div>
+      )}
+    </motion.div>
+  );
+};
+
+// Helper: estimate prep time from order items
+function getEstimatedPrepTime(order) {
+  if (!order.items) return 30;
+  const maxPrepTime = order.items.reduce((max, item) => {
+    const pt = item.prep_time_minutes || 0;
+    return pt > max ? pt : max;
+  }, 0);
+  return maxPrepTime > 0 ? maxPrepTime : 30;
+}
+
+// Helper: format time in a safe way
+function formatTimeLocal(dateStr) {
+  try {
+    return new Date(dateStr).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  } catch { return ''; }
+}
+
+// Countdown component for preparation time (Tarea 5)
+const PrepCountdown = ({ estimatedReadyAt, onExpired }) => {
+  const [remaining, setRemaining] = useState(0);
+
+  useEffect(() => {
+    const update = () => {
+      const diff = Math.max(0, Math.floor((new Date(estimatedReadyAt) - new Date()) / 1000));
+      setRemaining(diff);
+      if (diff <= 0 && onExpired) {
+        onExpired();
+      }
+    };
+    update();
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estimatedReadyAt]);
+
+  const mins = Math.floor(remaining / 60);
+  const secs = remaining % 60;
+  const isUrgent = remaining < 120;
+
+  return (
+    <div className={`mt-3 p-3 rounded-lg ${isUrgent ? 'bg-red-900/50 border border-red-500' : 'bg-slate-700/50 border border-slate-600'}`}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Timer className={`w-4 h-4 ${isUrgent ? 'text-red-400 animate-pulse' : 'text-orange-400'}`} />
+          <span className="text-sm text-slate-300">Tiempo restante</span>
+        </div>
+        <span className={`font-mono font-bold text-lg ${isUrgent ? 'text-red-400' : 'text-orange-300'}`}>
+          {mins}:{secs.toString().padStart(2, '0')}
+        </span>
+      </div>
+      {/* Progress bar */}
+      <div className="mt-2 h-1.5 bg-slate-600 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full transition-all ${isUrgent ? 'bg-red-500' : 'bg-orange-500'}`}
+          style={{ width: `${Math.min(100, (remaining / (30 * 60)) * 100)}%` }}
+        />
+      </div>
+    </div>
+  );
+};
+
+export default KitchenPanel;
