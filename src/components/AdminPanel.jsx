@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import DeviceReminder from '@/components/DeviceReminder';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users } from 'lucide-react';
@@ -193,7 +194,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                 </div>                <div className="h-10 w-px bg-slate-200 mx-1"></div>
 
                 <div>
-                    <h1 className="text-xl sm:text-3xl font-bold text-slate-900 truncate max-w-[150px] sm:max-w-md">{restaurant.name}</h1>
+                    <h1 className="text-xl sm:text-3xl font-bold text-slate-900 flex items-center gap-2 sm:gap-3 max-w-[200px] sm:max-w-md"><RestaurantLogo logoUrl={restaurant.logo_url} name={restaurant.name} className="w-8 h-8 sm:w-10 sm:h-10" textClass="text-sm sm:text-lg" /><span className="truncate">{restaurant.name}</span></h1>
                     <p className="text-slate-500 text-xs sm:text-sm">{t('dashboard_title')}</p>
                 </div>
             </div>

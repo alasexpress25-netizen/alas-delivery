@@ -301,6 +301,8 @@
     }
     .store-meta-status.is-open { color: var(--success); }
     .store-meta-status.is-closed { color: var(--danger); }
+    .store-title { display: flex; align-items: center; gap: 14px; }
+    .store-logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: #fff; border: 2px solid rgba(0,0,0,.08); }
     .store-title {
       font-size: clamp(1.85rem, 3.2vw, 2.65rem);
       font-weight: 800;
@@ -2021,7 +2023,7 @@
                     <span aria-hidden="true">·</span>
                     <span>Delivery y retiro en local</span>
                   </div>
-                  <h1 class="store-title">${escapeHtml(r.name)}</h1>
+                  <h1 class="store-title">${r.logo_url ? `<img class="store-logo" src="${escapeHtml(r.logo_url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${escapeHtml(r.name)}</span></h1>
                   <p class="store-subtitle">Explorá la carta completa, elegí tus favoritos y seguí el estado de tu pedido en tiempo real.</p>
                 </div>
 

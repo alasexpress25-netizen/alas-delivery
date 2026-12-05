@@ -1095,6 +1095,10 @@
                     const config = await res.json();
                     if (config.restaurantId) restaurantUuid = config.restaurantId;
                     businessName = config.businessName || '';
+                    if (config.logoUrl) {
+                        const av = document.querySelector('.voice-header-avatar img');
+                        if (av) { av.onerror = () => { av.onerror = null; av.src = '/assets/aistudio/alas-delivery_28b340f9.jpg'; }; av.referrerPolicy = 'no-referrer'; av.src = config.logoUrl; av.alt = config.businessName || ''; }
+                    }
                     contactPhone = config.contactPhone || '';
                     document.getElementById('voiceSalonName').textContent = businessName ? `${businessName} — Voz` : 'Bot de Voz';
                     document.title = businessName ? `Voz - ${businessName}` : 'Bot de Voz Accesible';

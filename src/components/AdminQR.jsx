@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { Flame, Wallet, Truck, Bike, Copy, ExternalLink, Download, Plus, Trash2, ToggleLeft, ToggleRight, ShoppingBag, Loader2, RefreshCw, Hash, UserCircle, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
@@ -294,7 +295,7 @@ const AdminQR = ({ restaurant, salonActive = false }) => {
         <div>
           <h2 className="text-lg font-bold text-slate-900">{t('qr_generator') || 'Generador de QR'}</h2>
           <p className="text-sm text-slate-500">
-            {restaurant?.name} — <span className="font-mono text-xs text-slate-400">{restaurant?.id?.slice(0, 8)}...</span>
+            <span className="inline-flex items-center gap-1.5 align-middle"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-5 h-5" textClass="text-[10px]" ringClass="border border-slate-200" />{restaurant?.name}</span> — <span className="font-mono text-xs text-slate-400">{restaurant?.id?.slice(0, 8)}...</span>
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={fetchQrCodes} className="gap-1">

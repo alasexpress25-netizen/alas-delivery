@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -101,11 +102,12 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     if (!restaurant) return;
     fetchOrders();
 
-    // Canal para escuchar cambios en la tabla orders (sin filtro server-side para garantizar recepción)
+    // Canal de orders filtrado en el servidor por local (no recibe eventos de otros locales).
+    // Se mantiene el chequeo en el cliente como segunda barrera; el polling de respaldo cubre los DELETE.
     const ordersChannel = supabase
       .channel(`kitchen_orders_${restaurant.id}`)
       .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'orders' },
+        { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restaurant.id}` },
         (payload) => {
           // Filtrado client-side por restaurant_id
           const row = payload.new || payload.old;
@@ -128,11 +130,11 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
         console.log('[Kitchen RT] orders channel:', status);
       });
 
-    // Canal para escuchar cambios en delivery_orders (sin filtro server-side)
+    // Canal de delivery_orders filtrado en el servidor por local
     const deliveryChannel = supabase
       .channel(`kitchen_delivery_${restaurant.id}`)
       .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'delivery_orders' },
+        { event: '*', schema: 'public', table: 'delivery_orders', filter: `restaurant_id=eq.${restaurant.id}` },
         (payload) => {
           const row = payload.new || payload.old;
           if (row && row.restaurant_id !== restaurant.id) return;
@@ -335,7 +337,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
             <h1 className="text-xl font-bold flex items-center gap-2 text-white">
               {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
             </h1>
-            <p className="text-xs text-slate-400">Resto Go • {restaurant?.name || 'Loading...'}</p>
+            <p className="text-xs text-slate-400 flex items-center gap-1.5"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-5 h-5" textClass="text-[10px]" ringClass="border border-slate-600" /><span>Resto Go • {restaurant?.name || 'Loading...'}</span></p>
           </div>
         </div>
 

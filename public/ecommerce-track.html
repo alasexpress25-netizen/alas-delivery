@@ -292,7 +292,15 @@
 
                 // Show restaurant name if available
                 if (currentOrder.restaurant_name) {
-                    document.getElementById('restaurantName').textContent = currentOrder.restaurant_name;
+                    const nameEl = document.getElementById('restaurantName');
+                    nameEl.textContent = currentOrder.restaurant_name;
+                    if (currentOrder.restaurant_logo) {
+                        const lg = document.createElement('img');
+                        lg.src = currentOrder.restaurant_logo; lg.alt = ''; lg.referrerPolicy = 'no-referrer';
+                        lg.style.cssText = 'width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;';
+                        lg.onerror = () => lg.remove();
+                        nameEl.prepend(lg);
+                    }
                 }
 
                 renderOrder(currentOrder);

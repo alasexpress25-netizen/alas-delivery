@@ -1682,6 +1682,10 @@
                     contactPhone = config.contactPhone.replace(/\D/g, '');
                 }
                 businessName = config.businessName || '';
+                if (config.logoUrl) {
+                    const av = document.querySelector('#chatHeader .header-avatar img');
+                    if (av) { av.onerror = () => { av.onerror = null; av.src = '/assets/aistudio/alas-delivery_28b340f9.jpg'; }; av.referrerPolicy = 'no-referrer'; av.src = config.logoUrl; av.alt = config.businessName || ''; }
+                }
 
                 applyTranslations();
                 hideLoading();

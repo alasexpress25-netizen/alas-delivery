@@ -1,4 +1,5 @@
 import PinSettings from '@/components/PinSettings';
+import LogoUploader from '@/components/LogoUploader';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Clock, TrendingUp, Utensils, FileText, Truck, Settings, Save, Lock, RefreshCw, User, Mail, Phone, Eye, EyeOff, Pencil, ShieldCheck, X, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -240,6 +241,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Datos de Contacto</h4>
 
                     <div className="space-y-4">
+                        <LogoUploader restaurant={restaurant} />
                         {/* Nombre */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500 uppercase">Nombre del Negocio</label>

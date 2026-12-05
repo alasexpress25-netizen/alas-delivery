@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { LogOut, Bell, Armchair, ArrowLeft, Plus, Minus, Loader2, Receipt, CheckCircle2, Search, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -242,7 +243,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
     <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-700">
       <div className="px-4 py-3 flex items-center justify-between">
         <div className="min-w-0">
-          <p className="font-bold text-white truncate">{restaurant?.name}</p>
+          <p className="font-bold text-white flex items-center gap-2 min-w-0"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-7 h-7" textClass="text-xs" ringClass="border border-slate-600" /><span className="truncate">{restaurant?.name}</span></p>
           <p className="text-xs text-slate-400">{wt('waiter')}{me?.name ? ` · ${me.name}` : ''}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={handleLogout} className="text-slate-300"><LogOut className="w-4 h-4 mr-1" />{wt('logout')}</Button>
