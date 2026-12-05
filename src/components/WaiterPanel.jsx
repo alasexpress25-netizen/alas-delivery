@@ -8,8 +8,8 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useWaiterT } from '@/lib/waiterI18n';
 
-const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took'];
-const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill' };
+const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took', 'order'];
+const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill', order: 'n_order' };
 const CLOSED = ['paid', 'cancelled'];
 const num = (v) => parseInt(v, 10);
 const byNumber = (a, b) => num(a.table_number) - num(b.table_number);
