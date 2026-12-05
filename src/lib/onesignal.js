@@ -70,14 +70,14 @@ export async function logoutPush() {
 // Estado de las alertas: active | needs_enable | denied | unsupported | blocked
 export async function getPushStatus() {
   let OS;
-  try { OS = await initOneSignal(); } catch { return { state: 'blocked' }; }
+  try { OS = await initOneSignal(); } catch (e) { console.error('[OneSignal] no pudo iniciar:', e?.message || e); return { state: 'blocked' }; }
   try {
     if (!OS.Notifications.isPushSupported()) return { state: 'unsupported' };
     const native = OS.Notifications.permissionNative; // 'default' | 'granted' | 'denied'
     if (native === 'denied') return { state: 'denied' };
     if (native === 'granted' && OS.User.PushSubscription.optedIn) return { state: 'active' };
     return { state: 'needs_enable' };
-  } catch { return { state: 'blocked' }; }
+  } catch (e) { console.error('[OneSignal] error al leer el estado:', e?.message || e); return { state: 'blocked' }; }
 }
 
 // Debe llamarse desde un toque del usuario: el navegador no deja pedir el permiso de otra forma.
