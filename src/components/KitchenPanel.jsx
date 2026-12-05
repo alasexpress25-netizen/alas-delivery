@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -99,9 +97,6 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     } catch (e) {}
   };
 
-  // Si se corta internet o el equipo despierta, recarga los pedidos
-  useReconnectRefresh(fetchOrders);
-
   useEffect(() => {
     if (!restaurant) return;
     fetchOrders();
@@ -130,9 +125,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe(reconnectHandler(fetchOrders, (status) => {
+      .subscribe((status) => {
         console.log('[Kitchen RT] orders channel:', status);
-      }));
+      });
 
     // Canal de delivery_orders filtrado en el servidor por local
     const deliveryChannel = supabase
@@ -149,9 +144,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe(reconnectHandler(fetchOrders, (status) => {
+      .subscribe((status) => {
         console.log('[Kitchen RT] delivery channel:', status);
-      }));
+      });
 
     return () => {
       supabase.removeChannel(ordersChannel);
@@ -341,7 +336,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
             <h1 className="text-xl font-bold flex items-center gap-2 text-white">
               {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
             </h1>
-            <p className="text-xs text-slate-400 flex items-center gap-1.5"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-5 h-5" textClass="text-[10px]" ringClass="border border-slate-600" /><span>Resto Go • {restaurant?.name || 'Loading...'}</span></p>
+            <p className="text-xs text-slate-400">Resto Go • {restaurant?.name || 'Loading...'}</p>
           </div>
         </div>
 

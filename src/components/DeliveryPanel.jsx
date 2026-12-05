@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { Truck, LogOut } from 'lucide-react';
@@ -22,7 +21,7 @@ const DeliveryPanel = ({ onLogout, restaurant }) => {
           </div>
           <div>
             <h1 className="text-xl sm:text-3xl font-bold text-slate-900">{t('qr_role_delivery')}</h1>
-            <p className="text-slate-500 text-xs sm:text-sm flex items-center gap-1.5"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-5 h-5" textClass="text-[10px]" ringClass="border border-slate-200" /><span>{restaurant?.name}</span></p>
+            <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
           </div>
         </div>
         

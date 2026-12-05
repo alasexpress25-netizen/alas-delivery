@@ -78,6 +78,8 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant?.id]);
 
+  useReconnectRefresh(() => { if (restaurant?.id) fetchDeliveryStats(); });
+
   const fetchDeliveryStats = async () => {
       const { data, error } = await supabase
         .from('delivery_orders')

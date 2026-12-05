@@ -1,6 +1,6 @@
-# RestoGo Delivery
+# Alas Delivery
 
-Aplicación de restaurantes y delivery (panel de administración, cocina, caja, delivery, conductor, tienda pública).
+Aplicación de restaurantes: delivery y retiro, y atención en el salón (mesas, mozos, QR de mesa, reservas y cobro). Panel de administración, cocina, caja, delivery, conductor, mozo, tienda pública y cliente en la mesa.
 
 ## Backend: todo vive en Supabase
 
@@ -23,6 +23,12 @@ funciones SQL y Edge Functions se administran desde el panel de Supabase.
 | `bot` | Bot de pedidos (chat y voz) sin servidor propio. Chat: `join`, `message`, `history`, `config/:ref`, `cart/:clientKey`, `latest-order`. Voz (mozo virtual con Groq): `voice/:ref/message`, `voice/:ref/latest-order`. La clave de Groq sale de Vault (proveedor `groq_voice`). Estado de voz en `delivery_voice_states`. Estado en `delivery_bot_states`, historial en `delivery_bot_messages` (se limpian a las 24 h con pg_cron). |
 | `mp-webhook` | Webhook de Mercado Pago: sincroniza las suscripciones en `empresa_subscriptions`. |
 | `verify-subscription` | Verifica la suscripción del restaurante desde el frontend. |
+| `staff-login` | (ampliada) También valida el PIN individual de cada mozo (`role = 'waiter'` + `waiter_id`) y exige el módulo `salon`. |
+| `mesa` | Cliente sentado en la mesa (QR `?mesa=N&r=<local>`): menú del salón, pedir, ver sus pedidos, llamar al mozo y pedir la cuenta. Valida suscripción y módulo `salon`, toma los precios de la base y limita abusos. |
+| `mesa-pago` | Pago desde la mesa: el cliente pide pagar con un medio (efectivo, tarjeta, transferencia, Pix); el cajero confirma. El cliente nunca marca nada como pagado. |
+| `onesignal-push` | Avisos push (OneSignal) para mozo, cocina, caja, delivery y repartidor, disparados por triggers de la base. Requiere los secretos `ONESIGNAL_APP_ID` y `ONESIGNAL_REST_API_KEY`. |
+
+Otras funciones desplegadas que faltan documentar aquí: `admin-api`, `admin-login`, `record-access`, `r2-media`.
 
 ### Cómo funcionan los avisos
 
@@ -56,6 +62,16 @@ Dominio: `alasdelivery.alastecno.com` (archivo `public/CNAME`). `public/404.html
 Pasos únicos: Settings → Pages → Source: **GitHub Actions**; DNS: CNAME `alasdelivery` → `<usuario>.github.io`; activar Enforce HTTPS.
 Después: agregar `https://alasdelivery.alastecno.com` en Supabase → Authentication → URL Configuration y cargar el secret `PUBLIC_URL`.
 
+## Salón (módulo `salon`)
+
+- **Módulos y planes:** el producto se vende por módulos (`delivery`, `salon`, `inventory`). `restaurant_has_module(restaurant_id, modulo)` es la única fuente de verdad (la usan las Edge Functions, las políticas RLS y `lib/subscription.js`). `restaurants.salon_enabled` es el interruptor del dueño; el plan (o la prueba gratuita) es el permiso.
+- **Roles:** owner, kitchen, cashier, delivery, driver y **waiter**. El mozo entra con su PIN individual (hash y bloqueo por intentos en la base). Acceso por QR: `?role=waiter&r=<local>`.
+- **Cliente en la mesa:** `?mesa=N&r=<local>` (pantalla pública, sin login). El pedido pasa por la función `mesa`; el cliente no escribe en `orders`.
+- **Cobro:** el cajero cobra mesas desde la pestaña *Mesas* de su panel (`cashier_collect_table`, un pago por mozo responsable). El panel del administrador no cobra mesas.
+- **Reservas:** mesa, nombre, teléfono, personas, día y hora. Las vencidas pasan a `no_show` por `salon_tick()` (pg_cron, cada minuto).
+- **Avisos:** Realtime + recarga al reconectar (`hooks/useReconnectRefresh.js`) y Web Push con OneSignal para que lleguen con la pantalla apagada. El service worker de OneSignal vive en `public/push/onesignal/` para no pisar `sw.js`.
+- **Plan y estado de la integración:** ver `PLAN_ALAS_DELIVERY_SALON.md`.
+
 ## Hecho y verificado
 
 - Partes A-E desplegadas en Supabase: `bot` v4 (chat + voz, verificación por últimos 4 dígitos, suscripción vigente) y `tienda` v2.
@@ -65,6 +81,8 @@ Después: agregar `https://alasdelivery.alastecno.com` en Supabase → Authentic
 
 - Mercado Pago: cargar secrets (`MP_ACCESS_TOKEN_BR` / `_AR`, `MP_WEBHOOK_SECRET_*`, `PUBLIC_URL`) y configurar el webhook en la app "Alas Delivery".
 - Probar un pedido real de punta a punta (chat -> tienda -> cocina) y un push real a un celular.
+- Salón: prueba end-to-end con dos celulares (mozo -> cocina -> cobro, QR de mesa, pago desde la mesa) y avisos push con la pantalla apagada.
+- Planes por módulos: cargar precios e ids de Mercado Pago (`mp_plan_id_ar` / `mp_plan_id_br`) y activarlos.
 - Voz: probar con navegador real y clave de Groq (solo `donpedro-pizza` tiene clave en Vault).
 - Publicar en GitHub Pages y agregar la URL en Supabase -> Authentication -> URL Configuration.
 - Revocar las claves expuestas (Firebase `alasexpress25`, Groq) una vez probado todo; repo nuevo sin historial.

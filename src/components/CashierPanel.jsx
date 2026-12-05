@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair } from 'lucide-react';
@@ -53,9 +51,6 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     lastFetchRef.current = Date.now();
   }, [restaurant]);
 
-  // Si se corta internet o el equipo despierta, recarga los avisos
-  useReconnectRefresh(fetchNotifications);
-
   // Realtime subscription
   useEffect(() => {
     if (!restaurant) return;
@@ -75,7 +70,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
           });
         }
       )
-      .subscribe(reconnectHandler(fetchNotifications));
+      .subscribe();
     
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, t, toast, fetchNotifications]);
@@ -186,7 +181,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                 <Wallet className="w-6 h-6 text-cyan-600" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-8 h-8" textClass="text-sm" /><span>{restaurant?.name}</span></h1>
+                <h1 className="text-xl font-bold text-slate-900">{restaurant?.name}</h1>
                 <p className="text-sm text-slate-500">{t('cashier')} — Mostrador</p>
               </div>
             </div>

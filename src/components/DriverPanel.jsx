@@ -1,6 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck } from 'lucide-react';
@@ -60,9 +58,6 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
-  // Si se corta internet o el equipo despierta, recarga los pedidos
-  useReconnectRefresh(fetchOrders);
-
   // Realtime subscription
   useEffect(() => {
     if (!restaurant) return;
@@ -82,9 +77,9 @@ const DriverPanel = ({ onLogout, restaurant }) => {
           fetchOrders();
         }
       )
-      .subscribe(reconnectHandler(() => { fetchOrders(); fetchCustomers(); }, (status) => {
+      .subscribe((status) => {
         console.log('[Driver RT] channel:', status);
-      }));
+      });
 
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, fetchOrders, fetchCustomers]);
@@ -218,7 +213,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
           </div>
           <div>
             <h1 className="text-xl sm:text-3xl font-bold text-slate-900">{t('driver_panel')}</h1>
-            <p className="text-slate-500 text-xs sm:text-sm flex items-center gap-1.5"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-5 h-5" textClass="text-[10px]" ringClass="border border-slate-200" /><span>{restaurant?.name}</span></p>
+            <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
           </div>
         </div>
         <Button

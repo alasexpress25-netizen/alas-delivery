@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { RefreshCw, Receipt, BellRing, Check, X, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -37,9 +36,6 @@ const CashierTables = ({ restaurant }) => {
     setTables(Array.isArray(data) ? data : []);
   }, []);
 
-  // Si se corta internet o el equipo despierta, recarga las mesas
-  useReconnectRefresh(load);
-
   useEffect(() => {
     if (!restaurant?.id) return undefined;
     load();
@@ -53,7 +49,7 @@ const CashierTables = ({ restaurant }) => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restaurant.id}` }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_payment_requests', filter: `restaurant_id=eq.${restaurant.id}` }, load)
-      .subscribe(reconnectHandler(load));
+      .subscribe();
     const iv = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
     const vis = () => { if (document.visibilityState === 'visible' && Date.now() - lastFetch.current > 5000) load(); };
     document.addEventListener('visibilitychange', vis);

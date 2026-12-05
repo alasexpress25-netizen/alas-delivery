@@ -176,7 +176,8 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
   - Nuevo `src/hooks/useLiveRefresh.js`: canal realtime + recarga si el canal reconecta + recarga al volver a primer plano, al recuperar red (`online`) y al restaurar la página (`pageshow`) + sondeo de respaldo solo con pantalla visible + máximo una recarga cada 2 s.
   - Aplicado en `AdminStaff`, `AdminTables`, `AdminDashboard`, `AdminCashbox` (ahora escucha `payments`) y `CashierTables` (reemplaza su canal y temporizadores propios).
   - Verificado en la base: `delivery_orders`, `orders`, `notifications`, `payments`, `table_payment_requests`, `tables`, `waiters`, `table_assignments` y `reservations` están en la publicación `supabase_realtime`.
-  - **Pendiente (parte 2b):** `KitchenPanel`, `DriverPanel`, `WaiterPanel`, `AdminDelivery`, `AdminPanel` y `CashierPanel` ya tienen su propio realtime + refetch + Wake Lock; no se tocaron para no arriesgar lo que funciona. Falta sumarles la recarga al reconectar el canal (idéntica al hook) y probar en una tablet real. `KitchenPanel` escucha `orders`/`delivery_orders` sin filtro de servidor (filtra en el cliente): conviene filtrar por `restaurant_id` para no recibir eventos de otros locales.
+  - **[HECHO, ver la nota siguiente] Parte 2b, texto original:** `KitchenPanel`, `DriverPanel`, `WaiterPanel`, `AdminDelivery`, `AdminPanel` y `CashierPanel` ya tienen su propio realtime + refetch + Wake Lock; no se tocaron para no arriesgar lo que funciona. Falta sumarles la recarga al reconectar el canal (idéntica al hook) y probar en una tablet real. `KitchenPanel` escucha `orders`/`delivery_orders` sin filtro de servidor (filtra en el cliente): conviene filtrar por `restaurant_id` para no recibir eventos de otros locales.
+  - **Parte 2b verificada en el código (5-dic-2026):** `src/hooks/useReconnectRefresh.js` (`reconnectHandler` + `useReconnectRefresh`) está aplicado en `KitchenPanel`, `DriverPanel`, `WaiterPanel`, `AdminDelivery`, `AdminPanel`, `CashierPanel`, `AdminStaff`, `AdminTables`, `CashierTables` y `AdminDashboard`. `KitchenPanel` ya filtra en el servidor por `restaurant_id` (`orders` y `delivery_orders`). Se completaron dos huecos: `AdminCashbox` ahora escucha `payments` en tiempo real y recarga al reconectar, y `AdminDashboard` usa el hook que importaba y no llamaba. Compila con `vite build`. **Falta:** probar en una tablet real en reposo 30 min.
 - [~] **7.3 Avisos push con OneSignal — parte 1: mozo (5-dic-2026; servidor aplicado, frontend sin probar en navegador ni en celular):**
   - **Por qué:** realtime + Wake Lock solo sirven con la pantalla prendida; con el celular bloqueado el sistema congela la pestaña. Solo Web Push despierta el dispositivo.
   - **OneSignal:** app *Alas Delivery* (App ID `1b2ea857-476f-4ddd-b3f0-193cfb82bba8`, público). Secretos en Supabase: `ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY` (la clave nunca va al frontend).
@@ -185,10 +186,10 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
   - **Servidor:** Edge Function `onesignal-push` (verify_jwt apagado; autentica adentro) + migración `fase7c_push_onesignal.sql`: columna `notifications.push_sent_at` y trigger `trg_notify_push` (pg_net) que avisa al insertar tipos de mozo (`notif_order_ready`, `call_waiter`, `request_bill`, `helper_took`, `order`). La función "reclama" cada aviso una sola vez (solo recientes, estado `sent`), así que llamarla desde afuera no permite disparar nada que la base no haya generado. Destinatarios: el mozo indicado; si no, el asignado a la mesa; si no, todos los mozos activos del local. Idioma pt si `restaurants.country = 'BR'`.
   - **Verificado:** la función responde (llamada de prueba con id inexistente → `skipped`), trigger y columna creados, la función del trigger no es ejecutable por `anon`/`authenticated`.
   - **Falta:** probar en celular real (Android Chrome con la PWA instalada, pantalla apagada; iPhone solo con la PWA en inicio); confirmar en OneSignal que el *Site URL* coincide con el dominio de producción; la prueba real del botón *Probar*.
-  - **Siguiente (7.3b):** mismo esquema para caja y cocina (`new_order`, pedidos de delivery), con otra marca de envío por destinatario.
-- [ ] Fusión de `translations.js` (es/pt/en) sin perder claves de Alas.
-- [x] Auto-liberar reservas vencidas en servidor: ya lo hace `salon_tick()` por pg_cron (Fase 1). Falta confirmar que el frontend ya no lo hace en el navegador (`useTablesSync`).
-- [ ] Redirecciones en `404.html`/`index.html` y ajustes de PWA/`sw.js` para las rutas nuevas.
+  - **7.3b (hecha, verificada 5-dic-2026 en la base y en el código):** `onesignal-push` v2 acepta `action: 'event'` con `kitchen_new`, `delivery_new`, `driver_ready` y `cashier_payment`, con un solo envío por evento (`push_event_log`, clave `<kind>:<id>`). Triggers activos: `trg_push_orders`, `trg_push_delivery_orders`, `trg_push_payment_requests` (función `notify_push_event`, un fallo del push nunca frena el guardado). Frontend: `StaffPushBar` en `KitchenPanel`, `CashierPanel`, `DeliveryPanel` y `DriverPanel` (destinatario `<rol>_<local>`). **Falta:** probar en celulares reales (pantalla apagada) y confirmar el *Site URL* en OneSignal.
+- [ ] Fusión de `translations.js` (es/pt/en) sin perder claves de Alas. No bloquea: cada módulo del salón tiene su propio archivo de textos (`salonI18n`, `waiterI18n`, `clientI18n`, `cashierI18n`, `pushI18n`).
+- [x] Auto-liberar reservas vencidas en servidor: ya lo hace `salon_tick()` por pg_cron (Fase 1). **Confirmado (5-dic-2026):** el frontend no libera reservas por tiempo; solo hace cambios manuales desde `AdminTables` y `WaiterPanel`.
+- [x] Redirecciones en `404.html`/`index.html` y ajustes de PWA/`sw.js`: **no hacen falta** (5-dic-2026). Las rutas nuevas usan query string sobre `/` (`?mesa=N&r=...` y `?role=waiter`), que `App.jsx` ya resuelve, y `sw.js` solo deja pasar las peticiones sin cachear.
 - [x] **7.1 Revisión con `get_advisors` (5-dic-2026, aplicada):** `search_path` fijo en 4 funciones, 20 índices en claves foráneas (incluye las del módulo inventario), políticas `own_select`/`own_update` de `profiles` con `(select auth.uid())`. **Se dejó a propósito:** funciones SECURITY DEFINER ejecutables por usuarios con sesión (son las RPC de la app y validan el rol adentro), `waiter_login_list`/`restaurant_access_state`/`can_manage_menu_images` para `anon` (hacen falta antes del login o en políticas de storage), tablas sin política (solo las usan las Edge Functions), vistas `public_menu` y `public_restaurants` (la tienda pública las necesita; cambiarlas rompería la tienda), `unaccent` en `public` (la usa `auto_setup_restaurant`), índices "sin uso" (la base tiene pocos datos), y las políticas permisivas múltiples (fusionarlas es riesgoso; se revisa cuando haya más tráfico). **Pendiente tuyo:** activar "Leaked password protection" en Supabase Auth (Authentication → Settings); la app entra por código de correo, así que es de bajo impacto.
 - **Aceptación:** una tablet en reposo 30 min vuelve y recibe pedidos nuevos sin recargar.
 
@@ -199,16 +200,19 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - [x] `SubscriptionPanel`: muestra módulos por plan y paga el plan elegido (botón deshabilitado si el plan no tiene id de MP para el país).
 - [x] `mp-webhook` v35 y `verify-subscription` v34 guardan el plan contratado; `staff-login` v32 exige el módulo `salon` a los mozos.
 - [x] Gating en la base: políticas restrictivas en `tables`, `waiters`, `table_assignments`, `reservations`; `waiter_login_list` vacío sin el módulo.
-- [ ] Falta: gating en la interfaz (pestañas del admin con `hasModule`, Fase 3), `restaurant_has_module` en la Edge Function `mesa` (Fase 5) y módulo `inventory` (Fase 10), cambio de plan en MP (ver pendientes).
+- [x] Gating en la interfaz (Fase 3) y `restaurant_has_module` en la Edge Function `mesa` (verificado 5-dic-2026: `mesa` v6 llama a `restaurant_has_module(..., 'salon')` además de la suscripción vigente).
+- [ ] Falta: módulo `inventory` (Fase 10) y cambio de plan en MP (ver pendientes).
 - [ ] Falta: probar un pago real de prueba en Mercado Pago con un plan nuevo.
 - **Aceptación:** un local con plan `delivery` no ve ni puede usar nada del salón (ni por la interfaz ni por la API); al cambiar a restaurante completo, el salón se habilita sin recargar datos a mano.
 - Conviene hacerla **antes de la Fase 8** y, si se puede, antes de la Fase 3 para no armar pestañas que luego haya que condicionar.
 
 ### Fase 8 — QA y despliegue
-- [ ] Prueba end-to-end con un local real (mesa → cocina → cobro).
-- [ ] Prueba de aislamiento entre dos locales.
-- [ ] Actualizar `README.md` y la nota `estado-proyecto` en Supabase.
-- [ ] Merge a `main` y deploy por GitHub Actions.
+- [ ] Prueba end-to-end con un local real (mesa → cocina → cobro). Necesita navegador y celulares; no se puede hacer desde la base.
+- [x] Prueba de aislamiento entre dos locales (5-dic-2026, en la base, en una transacción que se revierte): un mozo del local A (Pizzería Don Pedro) no ve ninguna fila del local B (Papa Pizza) en 19 tablas con `restaurant_id` (`tables`, `waiters`, `table_assignments`, `reservations`, `orders`, `notifications`, `payments`, `table_payment_requests`, `suppliers`, `inventory_products`, `stock_entries`, `payment_methods`, `menu_items`, `qr_codes`, `quick_sales`, `delivery_orders`, `delivery_customers`, `empresa_subscriptions`, `profiles`); no puede crear pedidos en B, no modifica mesas de B y no puede dar de alta proveedores (módulo inventario). El rol `anon` no accede a `tables`, `waiters`, `reservations`, `orders`, `payments`, `table_payment_requests`, `suppliers` ni `inventory_products`. Control positivo: el mozo sí ve los datos de su propio local. No quedaron datos de prueba.
+- [x] `README.md` actualizado (salón, funciones, push, módulos) y nota `estado-proyecto` en Supabase ampliada.
+- [x] Compilación: `npm ci` + `vite build` sin errores (5-dic-2026).
+- [ ] Merge a `main` y deploy por GitHub Actions (lo hace el dueño del repo: `deploy.yml` publica `dist` en cada push a `main`).
+- **Antes del merge, probar con dos celulares:** login de mozos (Fase 2), pedido del mozo → cocina → entrega, QR de mesa → cocina → aviso al mozo, pago desde la mesa → confirmación del cajero, avisos push con pantalla apagada y tablet en reposo.
 - **Aceptación:** servicio completo en producción con un local piloto.
 
 ### Fase 10 — Proveedores y stock (módulo `inventory`)
@@ -245,7 +249,7 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): aplicada |
 | 5 | Hecha en código y desplegada; falta probar con todo al final | 5-dic-2026 | `ClientView`, función `mesa` v1, `migration_fase5_mesa.sql`; push con app cerrada queda en 5b |
 | 6 | Hecha en base, cajero y cliente (6b pago desde la mesa + Pix); 6c (país, Pix en BR, varios clientes por mesa) hecha y aplicada; falta vista por canal | 5-dic-2026 | `CashierTables`, `cashier_collect_table` |
-| 7 | Pendiente | | |
+| 7 | Casi hecha; falta fusión de `translations.js` y pruebas en dispositivos | 5-dic-2026 | 7.1, 7.2 (con 2b), 7.3 (mozo + 7.3b), reservas y rutas verificadas |
 | 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
-| 8 | Pendiente | | |
+| 8 | En curso | 5-dic-2026 | Aislamiento entre locales probado, README y `estado-proyecto` al día, compila; faltan prueba end-to-end y deploy |
 | 10 | Pendiente | | Proveedores y stock |

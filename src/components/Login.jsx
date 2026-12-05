@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import RestaurantLogo from '@/components/RestaurantLogo';
 import { motion } from 'framer-motion';
 import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -404,7 +403,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   if (mode === 'role_select' && !roleMode) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            <h1 className="text-3xl font-bold text-white mb-2 flex items-center justify-center gap-3"><RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-12 h-12" textClass="text-xl" ringClass="border-2 border-slate-600" /><span>{restaurant?.name}</span></h1>
+            <h1 className="text-3xl font-bold text-white mb-2">{restaurant?.name}</h1>
             <p className="text-slate-400 mb-8">{t('select_profile')}</p>
             
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-6 max-w-5xl w-full">

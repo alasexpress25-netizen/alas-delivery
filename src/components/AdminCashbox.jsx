@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Calendar as CalendarIcon, DollarSign, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useSalonT } from '@/lib/salonI18n';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 
 // El canal sale del propio pago (una sola tabla, sin duplicados): MOSTRADOR = venta rapida, DELIVERY/RETIRO = pedidos a domicilio o para retirar, el resto = mesas del salon.
 const channelOf = (p) => {
@@ -28,6 +29,17 @@ const AdminCashbox = ({ restaurant }) => {
     if(restaurant) fetchHistory();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDate, restaurant]);
+
+  // Fase 7.2: los cobros nuevos aparecen solos y se recarga al volver la red o reconectar el canal.
+  useReconnectRefresh(() => { if (restaurant) fetchHistory(); });
+  useEffect(() => {
+    if (!restaurant?.id) return undefined;
+    const ch = supabase.channel(`cashbox_payments_${restaurant.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments', filter: `restaurant_id=eq.${restaurant.id}` }, () => fetchHistory())
+      .subscribe(reconnectHandler(() => fetchHistory()));
+    return () => { supabase.removeChannel(ch); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restaurant?.id, selectedDate]);
 
   const fetchHistory = async () => {
     if (!restaurant) return;
