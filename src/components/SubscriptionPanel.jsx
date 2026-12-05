@@ -23,9 +23,11 @@ const MULTI_TXT = {
 
 const FULL_TXT = {
   es: { badge: '20 % OFF', promo: 'Aprovechá el beneficio del 20 % de descuento por tiempo ilimitado, desbloqueá tu app y dejala full.',
-        blocked: (d) => `Ya tenés una suscripción al día${d ? ` (hasta el ${d})` : ''}. Esperá a que venza y renová con el plan full.` },
+        blocked: (d) => `Ya tenés una suscripción al día${d ? ` (hasta el ${d})` : ''}. Esperá a que venza y renová con el plan full.`,
+        pending: 'El plan full todavía no está disponible para pagar. Pronto vas a poder contratarlo.' },
   en: { badge: '20% OFF', promo: 'Take advantage of the 20% discount for unlimited time: unlock your app and go full.',
-        blocked: (d) => `You already have an active subscription${d ? ` (until ${d})` : ''}. Wait for it to expire and renew with the full plan.` },
+        blocked: (d) => `You already have an active subscription${d ? ` (until ${d})` : ''}. Wait for it to expire and renew with the full plan.`,
+        pending: 'The full plan is not available for payment yet. You will be able to subscribe soon.' },
   pt: { badge: '20% OFF', promo: 'Aproveite o benefício de 20% de desconto por tempo ilimitado, desbloqueie seu app e deixe-o completo.',
         blocked: (d) => `Você já tem uma assinatura em dia${d ? ` (até ${d})` : ''}. Aguarde o vencimento e renove com o plano completo.` },
 };
@@ -63,6 +65,7 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   const [plans, setPlans] = useState([]);
   const [processingId, setProcessingId] = useState(null);
   const [fullBlocked, setFullBlocked] = useState(false);
+  const [fullPending, setFullPending] = useState(false);
   const t = translations[lang] || translations.es;
 
   const mpConfig = getMpConfig(restaurant, lang);
@@ -131,6 +134,11 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
       setFullBlocked(true);
       return;
     }
+    // Paquete sin id de Mercado Pago: se avisa en la tarjeta en lugar de dejar el botón apagado.
+    if (plan?.id !== 'default' && isFullPackage(plan) && !planCheckoutId(plan, restaurant?.country || (lang === 'pt' ? 'BR' : 'AR'))) {
+      setFullPending(true);
+      return;
+    }
     setProcessingId(plan?.id ?? 'default');
     toast({
       title: t.processing_payment,
@@ -152,8 +160,8 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
 
   const PlanCard = ({ plan }) => {
     const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
-    const unavailable = plan.id !== 'default' && !planCheckoutId(plan, country);
     const full = plan.id !== 'default' && isFullPackage(plan);
+    const unavailable = !full && plan.id !== 'default' && !planCheckoutId(plan, country);
     const ft = FULL_TXT[lang] || FULL_TXT.es;
     return (
       <motion.div whileHover={{ y: -2 }} className={`bg-white rounded-xl p-4 shadow-sm relative w-full ${full ? 'border-2 border-orange-500' : 'border'}`}>
@@ -176,6 +184,9 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
           <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-3">
             {ft.blocked(activeSubs[0]?.end_date ? formatDateShort(activeSubs[0].end_date) : null)}
           </p>
+        )}
+        {full && fullPending && !planCheckoutId(plan, country) && !(fullBlocked && current && activeSubs.length > 0) && (
+          <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-3">{ft.pending}</p>
         )}
         <div className="text-sm text-slate-500 mb-4 bg-blue-50 p-2 rounded text-center border border-blue-100">
           <p>{t.pay_with_email}</p>
@@ -208,8 +219,10 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   }
 
   // Prueba o vencida: se ofrece la base. Si no hay planes cargados, un único botón de pago.
+  // El botón de respaldo (plan único de MP_CONFIG) se muestra mientras ningún plan base tenga id de Mercado Pago.
   const baseList = offerablePlans(plans, []);
-  const list = baseList.length ? baseList : [{ id: 'default', name: t.generic_plan }];
+  const hasPayableBase = baseList.some((p) => !isFullPackage(p) && planCheckoutId(p, country));
+  const list = hasPayableBase ? baseList : [{ id: 'default', name: t.generic_plan }, ...baseList.filter((p) => isFullPackage(p))];
 
   return (
     <div className="grid gap-4 w-full">
