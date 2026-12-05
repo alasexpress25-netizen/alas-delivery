@@ -65,6 +65,37 @@ export function getMpConfig(restaurant, lang) {
   return MP_CONFIG[country] || MP_CONFIG.AR;
 }
 
-export function buildCheckoutUrl(mpConfig, restaurantId) {
-  return `${mpConfig.CHECKOUT_URL}?preapproval_plan_id=${mpConfig.PLAN_ID}&external_reference=restaurant_${restaurantId}`;
+// planId: plan de Mercado Pago del plan elegido (ver planCheckoutId). Sin él, el plan único de MP_CONFIG.
+export function buildCheckoutUrl(mpConfig, restaurantId, planId = mpConfig.PLAN_ID) {
+  return `${mpConfig.CHECKOUT_URL}?preapproval_plan_id=${planId}&external_reference=restaurant_${restaurantId}`;
+}
+
+// ---------------------------------------------------------------------------
+// Módulos y planes. El producto se vende por módulos; cada plan (subscription_plans.modules)
+// es una combinación. Tabla de planes y precios: se administra en la base, no aquí.
+// Prueba gratis vigente = todos los módulos. La regla vive en SQL (restaurant_modules).
+// ---------------------------------------------------------------------------
+export const MODULES = ['delivery', 'salon', 'inventory'];
+
+export const MODULE_LABELS = {
+  delivery: { es: 'Delivery', en: 'Delivery', pt: 'Delivery' },
+  salon: { es: 'Salón', en: 'Dine-in', pt: 'Salão' },
+  inventory: { es: 'Inventario', en: 'Inventory', pt: 'Estoque' },
+};
+
+// { state: 'paid' | 'trial' | 'expired', modules: string[] } del local. La decide la base.
+export async function fetchEntitlements(supabase, restaurantId) {
+  const { data, error } = await supabase.rpc('restaurant_entitlements', { p_restaurant_id: restaurantId });
+  if (error) throw error;
+  return { state: data?.state ?? 'expired', modules: Array.isArray(data?.modules) ? data.modules : [] };
+}
+
+// Un módulo está disponible para el local si el plan (o la prueba) lo incluye.
+// Para mostrar una función además hay que respetar el interruptor del dueño (salon_enabled, delivery_enabled).
+export const hasModule = (entitlements, module) => !!entitlements?.modules?.includes(module);
+
+// Plan de Mercado Pago de un plan de la plataforma para el país del local (null si no está cargado).
+export function planCheckoutId(plan, country) {
+  const id = country === 'BR' ? plan?.mp_plan_id_br : plan?.mp_plan_id_ar;
+  return id || null;
 }
