@@ -1,6 +1,7 @@
 import PinSettings from '@/components/PinSettings';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import LogoUploader from '@/components/LogoUploader';
+import AdminModules from '@/components/AdminModules';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Clock, TrendingUp, Utensils, FileText, Truck, Settings, Save, Lock, RefreshCw, User, Mail, Phone, Eye, EyeOff, Pencil, ShieldCheck, X, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -238,6 +239,8 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
         </div>
 
         <div className="p-8">
+            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">Módulos</h4>
+            <AdminModules restaurant={restaurant} />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                 {/* DATOS DE CONTACTO */}
                 <div className="space-y-6">

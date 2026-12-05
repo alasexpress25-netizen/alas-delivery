@@ -26,7 +26,6 @@ import FiscalIdDialog from './FiscalIdDialog';
 import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
 import InventoryManager from './InventoryManager';
-import AdminModules from './AdminModules';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
@@ -55,6 +54,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
     if (!restaurant?.id) return;
     fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
   }, [restaurant?.id]);
+  useEffect(() => { setSalonEnabled(!!restaurant?.salon_enabled); }, [restaurant?.salon_enabled]);
   const salonModule = hasModule(entitlements, 'salon');
   const salonActive = salonModule && salonEnabled;
   const inventoryModule = hasModule(entitlements, 'inventory') && restaurant?.inventory_enabled !== false;
@@ -391,7 +391,6 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         {deliveryOn && <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos">
-          <AdminModules restaurant={restaurant} entitlements={entitlements} onChange={(k, v) => { if (k === 'salon') setSalonEnabled(v); }} />
           <AdminDiscounts restaurant={restaurant} />
         </TabsContent>
         {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}

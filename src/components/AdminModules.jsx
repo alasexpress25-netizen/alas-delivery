@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Truck, Armchair, Package, Loader2 } from 'lucide-react';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
-import { hasModule } from '@/lib/subscription';
+import { hasModule, fetchEntitlements } from '@/lib/subscription';
 
 // Interruptores del dueño: Delivery, Salón e Inventario.
 // Un módulo está activo si el plan lo incluye Y el dueño lo encendió. Apagarlo no borra datos.
@@ -41,12 +41,18 @@ const ITEMS = [
   { key: 'inventory', col: 'inventory_enabled', icon: Package, color: 'text-violet-600 bg-violet-100' },
 ];
 
-const AdminModules = ({ restaurant, entitlements, onChange }) => {
+const AdminModules = ({ restaurant, entitlements: entProp, onChange }) => {
   const { lang } = useSettings();
   const { refreshRestaurant } = useAuth();
   const { toast } = useToast();
   const tx = (k) => (TXT[lang] || TXT.es)[k] || TXT.es[k];
   const [busy, setBusy] = useState(null);
+  const [entLoaded, setEntLoaded] = useState(null);
+  useEffect(() => {
+    if (entProp || !restaurant?.id) return;
+    fetchEntitlements(supabase, restaurant.id).then(setEntLoaded).catch(() => setEntLoaded(null));
+  }, [entProp, restaurant?.id]);
+  const entitlements = entProp || entLoaded;
 
   // salon_enabled nace en false; delivery e inventory nacen en true
   const isOn = (it) => (it.key === 'salon' ? restaurant?.salon_enabled === true : restaurant?.[it.col] !== false);
