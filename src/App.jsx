@@ -19,6 +19,7 @@ const CashierPanel = lazy(() => import('@/components/CashierPanel'));
 const DeliveryPanel = lazy(() => import('@/components/DeliveryPanel'));
 const DriverPanel = lazy(() => import('@/components/DriverPanel'));
 const WaiterPanel = lazy(() => import('@/components/WaiterPanel'));
+const ClientView = lazy(() => import('@/components/ClientView'));
 
 const LoadingFallback = () => (
   <div className="h-screen flex items-center justify-center bg-slate-900 text-white">
@@ -97,6 +98,17 @@ const AppContent = () => {
   }
 
   if (loading) return <LoadingFallback />;
+
+  // Cliente sentado en una mesa (QR ?mesa=N&r=...): pantalla publica, sin login. El personal con sesion abre su panel.
+  const clientTable = searchParams.get('mesa');
+  const clientRestaurant = searchParams.get('r') || searchParams.get('restaurantId');
+  if (clientTable && clientRestaurant && !isStaffSession) {
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <ClientView restaurantRef={clientRestaurant} table={clientTable} />
+      </Suspense>
+    );
+  }
 
   const content = (
       <div className="min-h-screen bg-slate-900 text-slate-900 font-sans">
