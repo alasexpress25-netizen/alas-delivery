@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import DeviceReminder from '@/components/DeviceReminder';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -75,6 +76,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
+  // Si se corta internet o el equipo despierta, recarga los avisos
+  useReconnectRefresh(fetchNotifications);
+
   // Realtime subscription
   useEffect(() => {
     if(!restaurant) return;
@@ -102,7 +106,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe();
+      .subscribe(reconnectHandler(fetchNotifications));
 
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, t, toast, fetchNotifications]);

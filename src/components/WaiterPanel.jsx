@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { LogOut, Bell, Armchair, ArrowLeft, Plus, Minus, Loader2, Receipt, CheckCircle2, Search, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -103,6 +104,9 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, tables, assign]);
 
+  // Si se corta internet o el equipo despierta, recarga las mesas y pedidos
+  useReconnectRefresh(load);
+
   // Tiempo real + respaldo (30 s) + al volver a primer plano. Los cambios se agrupan en un solo refetch.
   useEffect(() => {
     if (!rid) return undefined;
@@ -114,7 +118,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tables', filter: f }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_assignments', filter: f }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: f }, soon)
-      .subscribe();
+      .subscribe(reconnectHandler(load));
     const poll = setInterval(load, 30000);
     const onVis = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVis);

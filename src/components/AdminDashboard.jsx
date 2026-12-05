@@ -1,4 +1,5 @@
 import PinSettings from '@/components/PinSettings';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import LogoUploader from '@/components/LogoUploader';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Clock, TrendingUp, Utensils, FileText, Truck, Settings, Save, Lock, RefreshCw, User, Mail, Phone, Eye, EyeOff, Pencil, ShieldCheck, X, MapPin } from 'lucide-react';
@@ -71,7 +72,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
           fetchDeliveryStats();
         }
       )
-      .subscribe();
+      .subscribe(reconnectHandler(() => fetchDeliveryStats()));
 
     return () => { supabase.removeChannel(channel); };
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
@@ -59,6 +60,9 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
+  // Si se corta internet o el equipo despierta, recarga los pedidos
+  useReconnectRefresh(fetchOrders);
+
   // Realtime subscription
   useEffect(() => {
     if (!restaurant) return;
@@ -78,9 +82,9 @@ const DriverPanel = ({ onLogout, restaurant }) => {
           fetchOrders();
         }
       )
-      .subscribe((status) => {
+      .subscribe(reconnectHandler(() => { fetchOrders(); fetchCustomers(); }, (status) => {
         console.log('[Driver RT] channel:', status);
-      });
+      }));
 
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, fetchOrders, fetchCustomers]);

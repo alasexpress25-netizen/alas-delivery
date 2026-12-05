@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -183,6 +184,9 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
     }
   }, [restaurant, toast, t]);
 
+  // Si se corta internet o el equipo despierta, recarga los pedidos
+  useReconnectRefresh(fetchOrders);
+
   // Realtime subscription
   useEffect(() => {
     if (restaurant) {
@@ -198,7 +202,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
             fetchOrders();
           }
         )
-        .subscribe();
+        .subscribe(reconnectHandler(fetchOrders));
 
       return () => { supabase.removeChannel(channel); };
     }

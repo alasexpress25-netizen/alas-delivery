@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
@@ -98,6 +99,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     } catch (e) {}
   };
 
+  // Si se corta internet o el equipo despierta, recarga los pedidos
+  useReconnectRefresh(fetchOrders);
+
   useEffect(() => {
     if (!restaurant) return;
     fetchOrders();
@@ -126,9 +130,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe((status) => {
+      .subscribe(reconnectHandler(fetchOrders, (status) => {
         console.log('[Kitchen RT] orders channel:', status);
-      });
+      }));
 
     // Canal de delivery_orders filtrado en el servidor por local
     const deliveryChannel = supabase
@@ -145,9 +149,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe((status) => {
+      .subscribe(reconnectHandler(fetchOrders, (status) => {
         console.log('[Kitchen RT] delivery channel:', status);
-      });
+      }));
 
     return () => {
       supabase.removeChannel(ordersChannel);

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { Loader2, UserPlus, KeyRound, UserX, UserCheck, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,13 +43,16 @@ const AdminStaff = ({ restaurant }) => {
 
   useEffect(() => { load(); }, [load]);
 
+  // Si se corta internet o el equipo despierta, recarga el personal
+  useReconnectRefresh(load);
+
   // Tiempo real (waiters y table_assignments están publicadas)
   useEffect(() => {
     if (!rid) return undefined;
     const ch = supabase.channel(`admin_staff_${rid}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'waiters', filter: `restaurant_id=eq.${rid}` }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_assignments', filter: `restaurant_id=eq.${rid}` }, load)
-      .subscribe();
+      .subscribe(reconnectHandler(load));
     return () => { supabase.removeChannel(ch); };
   }, [rid, load]);
 

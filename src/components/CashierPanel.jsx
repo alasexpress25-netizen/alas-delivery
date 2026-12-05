@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
@@ -52,6 +53,9 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     lastFetchRef.current = Date.now();
   }, [restaurant]);
 
+  // Si se corta internet o el equipo despierta, recarga los avisos
+  useReconnectRefresh(fetchNotifications);
+
   // Realtime subscription
   useEffect(() => {
     if (!restaurant) return;
@@ -71,7 +75,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
           });
         }
       )
-      .subscribe();
+      .subscribe(reconnectHandler(fetchNotifications));
     
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, t, toast, fetchNotifications]);

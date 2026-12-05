@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { Loader2, Plus, Trash2, Users, CalendarPlus, Phone, Check, X, Armchair } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -68,13 +69,16 @@ const AdminTables = ({ restaurant, salonEnabled, onSalonEnabledChange }) => {
 
   useEffect(() => { load(); }, [load]);
 
+  // Si se corta internet o el equipo despierta, recarga mesas y reservas
+  useReconnectRefresh(load);
+
   // Tiempo real: mesas y reservas (también las cambia el mozo y el cron del servidor)
   useEffect(() => {
     if (!rid) return undefined;
     const ch = supabase.channel(`admin_tables_${rid}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tables', filter: `restaurant_id=eq.${rid}` }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reservations', filter: `restaurant_id=eq.${rid}` }, load)
-      .subscribe();
+      .subscribe(reconnectHandler(load));
     const onVis = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVis);
     return () => { supabase.removeChannel(ch); document.removeEventListener('visibilitychange', onVis); };
