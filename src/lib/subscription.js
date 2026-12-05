@@ -136,11 +136,18 @@ export const subscriptionModules = (sub) => {
 
 // Planes que se pueden contratar ahora. Sin base vigente solo se ofrece la base: los complementos se suman después.
 // Un complemento ya contratado (o cuyos módulos ya están cubiertos) no se vuelve a ofrecer.
+// Paquete completo: un plan que incluye todos los módulos. Se ofrece siempre, mientras falte algún módulo por contratar.
+export const isFullPackage = (plan) => {
+  const mods = Array.isArray(plan?.modules) ? plan.modules : [];
+  return MODULES.every((m) => mods.includes(m));
+};
+
 export function offerablePlans(plans, activeSubs) {
   const covered = new Set(activeSubs.flatMap(subscriptionModules));
   const hasBase = activeSubs.some((s) => !s.subscription_plans?.is_addon);
   return (plans || []).filter((p) => {
     const mods = Array.isArray(p.modules) ? p.modules : [];
+    if (isFullPackage(p)) return MODULES.some((m) => !covered.has(m));
     if (p.is_addon) return hasBase && mods.some((m) => !covered.has(m));
     return !hasBase;
   });

@@ -7,7 +7,7 @@ import { Loader2, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import ModuleSummary from '@/components/ModuleSummary';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, offerablePlans } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, offerablePlans, isFullPackage } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
@@ -19,6 +19,15 @@ const MULTI_TXT = {
   es: { addons: 'Sumá un complemento', baseFirst: 'Primero contratá la base; los complementos se suman después.' },
   en: { addons: 'Add an add-on', baseFirst: 'Subscribe to the base plan first; add-ons are added afterwards.' },
   pt: { addons: 'Adicione um complemento', baseFirst: 'Assine primeiro a base; os complementos são adicionados depois.' },
+};
+
+const FULL_TXT = {
+  es: { badge: '20 % OFF', promo: 'Aprovechá el beneficio del 20 % de descuento por tiempo ilimitado, desbloqueá tu app y dejala full.',
+        blocked: (d) => `Ya tenés una suscripción al día${d ? ` (hasta el ${d})` : ''}. Esperá a que venza y renová con el plan full.` },
+  en: { badge: '20% OFF', promo: 'Take advantage of the 20% discount for unlimited time: unlock your app and go full.',
+        blocked: (d) => `You already have an active subscription${d ? ` (until ${d})` : ''}. Wait for it to expire and renew with the full plan.` },
+  pt: { badge: '20% OFF', promo: 'Aproveite o benefício de 20% de desconto por tempo ilimitado, desbloqueie seu app e deixe-o completo.',
+        blocked: (d) => `Você já tem uma assinatura em dia${d ? ` (até ${d})` : ''}. Aguarde o vencimento e renove com o plano completo.` },
 };
 
 const TRIAL_TXT = {
@@ -53,6 +62,7 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState([]);
   const [processingId, setProcessingId] = useState(null);
+  const [fullBlocked, setFullBlocked] = useState(false);
   const t = translations[lang] || translations.es;
 
   const mpConfig = getMpConfig(restaurant, lang);
@@ -116,6 +126,11 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   }, [restaurant?.id]);
 
   const handleSubscribe = (plan) => {
+    // Paquete completo: no se puede contratar con una suscripción vigente (se pagaría doble). Hay que esperar a que venza.
+    if (plan?.id !== 'default' && isFullPackage(plan) && current && activeSubs.length > 0) {
+      setFullBlocked(true);
+      return;
+    }
     setProcessingId(plan?.id ?? 'default');
     toast({
       title: t.processing_payment,
@@ -138,9 +153,13 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
   const PlanCard = ({ plan }) => {
     const showPrice = currency === 'BRL' ? plan.price_brl : plan.price_ars;
     const unavailable = plan.id !== 'default' && !planCheckoutId(plan, country);
+    const full = plan.id !== 'default' && isFullPackage(plan);
+    const ft = FULL_TXT[lang] || FULL_TXT.es;
     return (
-      <motion.div whileHover={{ y: -2 }} className="bg-white border rounded-xl p-4 shadow-sm relative w-full">
+      <motion.div whileHover={{ y: -2 }} className={`bg-white rounded-xl p-4 shadow-sm relative w-full ${full ? 'border-2 border-orange-500' : 'border'}`}>
+        {full && <span className="absolute -top-3 right-4 bg-orange-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow">{ft.badge}</span>}
         <h3 className="font-bold text-slate-900">{plan.name}</h3>
+        {full && <p className="text-sm font-medium text-orange-700 mt-1">{ft.promo}</p>}
         {Array.isArray(plan.modules) && plan.modules.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
             {plan.modules.map((m) => (
@@ -151,6 +170,11 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
         {showPrice != null && Number(showPrice) > 0 && (
           <p className="text-2xl font-black text-slate-900 mt-1 mb-3">
             ${Number(showPrice).toLocaleString()} <span className="text-xs font-normal text-slate-500">{currency} / {lang === 'en' ? 'mo' : lang === 'pt' ? 'mês' : 'mes'}</span>
+          </p>
+        )}
+        {full && fullBlocked && current && activeSubs.length > 0 && (
+          <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-3">
+            {ft.blocked(activeSubs[0]?.end_date ? formatDateShort(activeSubs[0].end_date) : null)}
           </p>
         )}
         <div className="text-sm text-slate-500 mb-4 bg-blue-50 p-2 rounded text-center border border-blue-100">
