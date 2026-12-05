@@ -3,6 +3,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 
 const TXT = {
   es: {
+    n_order: 'Pedido del cliente',
     helper_took_txt: 'se encarga de tu comanda de la',
     handoff_q: '¿Te encargás de esta comanda?', accept: 'Aceptar', reject: 'Rechazar', taken_by: 'se encarga',
     helping: 'Ayudando en la mesa de', helped_by: 'ayudó', own_table_qr: 'Esa es tu mesa: abrila desde Mis mesas.', qr_other_closed: 'La mesa del QR no existe o está deshabilitada.',
@@ -14,6 +15,7 @@ const TXT = {
     n_ready: 'Pedido listo', n_call: 'Te llaman', n_bill: 'Piden la cuenta', other_waiter: 'de', reserved_by: 'Reservada a nombre de', offline: 'Sin conexión: reintentando…',
   },
   pt: {
+    n_order: 'Pedido do cliente',
     helper_took_txt: 'assume o seu pedido da',
     handoff_q: 'Você assume este pedido?', accept: 'Aceitar', reject: 'Recusar', taken_by: 'assume',
     helping: 'Ajudando na mesa de', helped_by: 'ajudou', own_table_qr: 'Essa é a sua mesa: abra por Minhas mesas.', qr_other_closed: 'A mesa do QR não existe ou está desativada.',
