@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StaffPushBar from '@/components/StaffPushBar';
+import { logoutPush } from '@/lib/onesignal';
 import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
@@ -6,6 +8,7 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 
 const DriverPanel = ({ onLogout, restaurant }) => {
+  const handleLogout = async () => { await logoutPush(); onLogout?.(); };
   const { toast } = useToast();
   const { t, formatTime } = useSettings();
   const [orders, setOrders] = useState([]);
@@ -201,6 +204,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20 md:pb-10">
+      <StaffPushBar role="driver" restaurantId={restaurant?.id} />
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4">
         <div className="flex items-center gap-4">
@@ -214,7 +218,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
         </div>
         <Button
           variant="ghost"
-          onClick={onLogout}
+          onClick={handleLogout}
           className="justify-start sm:justify-center text-red-600 hover:bg-red-50 w-full sm:w-auto"
         >
           <LogOut className="w-5 h-5 mr-2 sm:mr-0" />

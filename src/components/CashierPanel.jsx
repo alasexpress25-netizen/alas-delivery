@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StaffPushBar from '@/components/StaffPushBar';
+import { logoutPush } from '@/lib/onesignal';
 import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -13,6 +15,7 @@ import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useCashierT } from '@/lib/cashierI18n';
 
 const CashierPanel = ({ onLogout, restaurant }) => {
+  const handleLogout = async () => { await logoutPush(); onLogout?.(); };
   const { t } = useSettings();
   const { toast } = useToast();
   const ct = useCashierT();
@@ -168,6 +171,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <StaffPushBar role="cashier" restaurantId={restaurant?.id} />
       {/* Header */}
       <div className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10">
         <div className="container mx-auto px-4 py-4">
@@ -231,7 +235,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                 </div>
               )}
               
-              <Button variant="outline" onClick={onLogout} className="text-slate-600 hover:text-slate-900">
+              <Button variant="outline" onClick={handleLogout} className="text-slate-600 hover:text-slate-900">
                 <LogOut className="w-4 h-4 mr-2" />
                 {t('logout')}
               </Button>

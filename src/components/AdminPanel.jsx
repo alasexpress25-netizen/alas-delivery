@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import DeviceReminder from '@/components/DeviceReminder';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -178,6 +179,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8 pb-20 md:pb-10">
+      <DeviceReminder />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4 relative">
         <div className="flex justify-between w-full sm:w-auto items-center">
             <div className="flex items-center gap-4">
