@@ -1,8 +1,11 @@
 // module-request: el dueño pide la baja de un modulo contratado (Salon o Inventario).
 // Guarda la solicitud en module_requests (fuente de verdad) y avisa por correo a soporte tecnico.
-// El correo usa Resend: secretos RESEND_API_KEY (obligatorio para enviar), MAIL_FROM y SUPPORT_EMAIL (opcionales).
-// Sin RESEND_API_KEY la solicitud igual queda guardada y se ve en el admin maestro (Solicitudes de baja).
+// El correo sale por SMTP (Google). Secretos: SMTP_USER y SMTP_PASS (contrasena de aplicacion) obligatorios;
+// SMTP_HOST (smtp.gmail.com), SMTP_PORT (465), MAIL_FROM y SUPPORT_EMAIL opcionales.
+// Supabase bloquea la salida por los puertos 25 y 587: usar 465.
+// Sin SMTP_USER/SMTP_PASS la solicitud igual queda guardada y se ve en el admin maestro (Solicitudes de baja).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@6.9.16";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -57,10 +60,12 @@ Deno.serve(async (req) => {
 
   // Correo a soporte tecnico (mejor esfuerzo: si falla, la solicitud ya esta guardada)
   let sent = false;
-  const key = Deno.env.get("RESEND_API_KEY");
-  if (key) {
-    const to = Deno.env.get("SUPPORT_EMAIL") ?? "alastecno24@gmail.com";
-    const from = Deno.env.get("MAIL_FROM") ?? "Alas Delivery <onboarding@resend.dev>";
+  const smtpUser = Deno.env.get("SMTP_USER");
+  // Google muestra la contrasena de aplicacion en grupos de 4: se aceptan los espacios
+  const smtpPass = Deno.env.get("SMTP_PASS")?.replace(/\s+/g, "");
+  if (smtpUser && smtpPass) {
+    const to = Deno.env.get("SUPPORT_EMAIL") || "alastecno24@gmail.com";
+    const from = Deno.env.get("MAIL_FROM") || `Alas Delivery <${smtpUser}>`;
     const when = new Date().toLocaleString("es-AR", { timeZone: "America/Sao_Paulo" });
     const html = `<p>El cliente solicitó la baja de un módulo. Hay que comunicarse con él para gestionarla.</p>
       <ul>
@@ -72,15 +77,21 @@ Deno.serve(async (req) => {
         <li><b>ID del local:</b> ${esc(rest.id)}</li>
       </ul>`;
     try {
-      const r = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from, to: [to], reply_to: user.email ?? undefined, subject: `Solicitud de baja: ${LABEL[module]} — ${rest.name}`, html }),
+      const port = Number(Deno.env.get("SMTP_PORT") || 465);
+      const transport = nodemailer.createTransport({
+        host: Deno.env.get("SMTP_HOST") || "smtp.gmail.com",
+        port, secure: port === 465, auth: { user: smtpUser, pass: smtpPass },
+        connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
       });
-      sent = r.ok;
-      if (!r.ok) console.error("resend", r.status, await r.text());
-    } catch (e) { console.error("resend fetch", e); }
+      await transport.sendMail({
+        from, to, replyTo: user.email ?? undefined,
+        subject: `Solicitud de baja: ${LABEL[module]} — ${rest.name}`, html,
+      });
+      sent = true;
+    } catch (e) { console.error("smtp", e instanceof Error ? e.message : e); }
     if (sent) await sb.from("module_requests").update({ email_sent: true }).eq("id", reqRow.id);
+  } else {
+    console.warn("smtp: faltan SMTP_USER / SMTP_PASS");
   }
   return json({ ok: true, email_sent: sent });
 });

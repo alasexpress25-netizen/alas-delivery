@@ -40,7 +40,7 @@ Otras funciones desplegadas que faltan documentar aquí: `admin-api`, `admin-log
 ### Secretos de Edge Functions (Supabase → Edge Functions → Secrets)
 
 `MP_ACCESS_TOKEN_AR`, `MP_ACCESS_TOKEN_BR` (y opcional `MP_WEBHOOK_SECRET_AR` / `_BR`).
-Para el aviso de baja de módulos (`module-request`): `RESEND_API_KEY` (y opcional `MAIL_FROM`, `SUPPORT_EMAIL`; por defecto va a alastecno24@gmail.com).
+Para el aviso de baja de módulos (`module-request`, Google SMTP): `SMTP_USER` y `SMTP_PASS` (contraseña de aplicación). Opcionales: `SMTP_HOST` (smtp.gmail.com), `SMTP_PORT` (465; Supabase bloquea 25 y 587), `MAIL_FROM`, `SUPPORT_EMAIL` (por defecto alastecno24@gmail.com).
 URL de notificaciones en Mercado Pago: `https://fpiocfqsroszjgesleat.supabase.co/functions/v1/mp-webhook`
 
 ## Frontend

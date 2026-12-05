@@ -3,10 +3,11 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
-import { Loader2, ShieldCheck, CalendarX, Clock } from 'lucide-react';
+import { Loader2, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
+import ModuleSummary from '@/components/ModuleSummary';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, subscriptionModules, offerablePlans } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, offerablePlans } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
@@ -15,9 +16,9 @@ const CANCELLED_TXT = {
 };
 
 const MULTI_TXT = {
-  es: { yourSubs: 'Tus suscripciones', addons: 'Sumá un complemento', baseFirst: 'Primero contratá la base; los complementos se suman después.', cancelledOn: 'Cancelada: activa hasta', renews: 'Vence' },
-  en: { yourSubs: 'Your subscriptions', addons: 'Add an add-on', baseFirst: 'Subscribe to the base plan first; add-ons are added afterwards.', cancelledOn: 'Cancelled: active until', renews: 'Ends' },
-  pt: { yourSubs: 'Suas assinaturas', addons: 'Adicione um complemento', baseFirst: 'Assine primeiro a base; os complementos são adicionados depois.', cancelledOn: 'Cancelada: ativa até', renews: 'Vence' },
+  es: { addons: 'Sumá un complemento', baseFirst: 'Primero contratá la base; los complementos se suman después.' },
+  en: { addons: 'Add an add-on', baseFirst: 'Subscribe to the base plan first; add-ons are added afterwards.' },
+  pt: { addons: 'Adicione um complemento', baseFirst: 'Assine primeiro a base; os complementos são adicionados depois.' },
 };
 
 const TRIAL_TXT = {
@@ -169,30 +170,9 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
 
   // Vigente de verdad (estado válido Y fecha sin vencer): lista de suscripciones + complementos disponibles
   if (current) {
-    const shown = activeSubs.length ? activeSubs : (subscription ? [subscription] : []);
     return (
       <div className="grid gap-4 w-full">
-        <div className="bg-green-50 border border-green-200 rounded-xl p-5">
-          <div className="flex items-center gap-3 mb-3">
-            <ShieldCheck className="w-8 h-8 text-green-600" />
-            <h2 className="text-lg font-bold text-green-800">{mt.yourSubs}</h2>
-          </div>
-          <div className="space-y-2">
-            {shown.map((sub) => (
-              <div key={sub.id} className="bg-white/70 rounded-lg p-3 border border-green-100">
-                <p className="font-semibold text-green-900">{sub.subscription_plans?.name || t.generic_plan}</p>
-                <div className="flex flex-wrap gap-1 mt-1">
-                  {subscriptionModules(sub).map((m) => (
-                    <span key={m} className="text-xs bg-green-100 text-green-800 px-2 py-0.5 rounded-full">{MODULE_LABELS[m]?.[lang] || MODULE_LABELS[m]?.es || m}</span>
-                  ))}
-                </div>
-                <p className="text-xs text-slate-500 mt-1">
-                  {sub.estado === 'cancelled' ? mt.cancelledOn : mt.renews}: {sub.end_date ? formatDateShort(sub.end_date) : '—'}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
+        <ModuleSummary restaurant={restaurant} access={access} />
         {offer.length > 0 && (
           <>
             <h3 className="font-bold text-slate-800 px-1">{mt.addons}</h3>
@@ -230,6 +210,8 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
           </p>
         </div>
       )}
+
+      <ModuleSummary restaurant={restaurant} access={access} />
 
       {list.map((plan) => <PlanCard key={plan.id} plan={plan} />)}
       {plans.some((p) => p.is_addon) && <p className="text-xs text-slate-500 text-center">{mt.baseFirst}</p>}
