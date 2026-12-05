@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import DeviceReminder from '@/components/DeviceReminder';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -25,6 +25,8 @@ import AdminQR from './AdminQR';
 import FiscalIdDialog from './FiscalIdDialog';
 import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
+import InventoryManager from './InventoryManager';
+import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useSalonT } from '@/lib/salonI18n';
 
@@ -41,6 +43,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const [activeTab, setActiveTab] = useState('dashboard');
   const lastFetchRef = useRef(Date.now());
   const st = useSalonT();
+  const iv = useInvT();
   const [entitlements, setEntitlements] = useState(null);
   const [salonEnabled, setSalonEnabled] = useState(!!restaurant?.salon_enabled);
 
@@ -51,6 +54,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   }, [restaurant?.id]);
   const salonModule = hasModule(entitlements, 'salon');
   const salonActive = salonModule && salonEnabled;
+  const inventoryModule = hasModule(entitlements, 'inventory');
 
   useEffect(() => {
       setScope('admin');
@@ -321,6 +325,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
+            {inventoryModule && <TabTrigger value="inventario" icon={Package} label={iv('inventory')} />}
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
             <TabTrigger value="descuentos" icon={Percent} label={t('tab_config')} />
             <TabTrigger value="qr" icon={QrCode} label={t('tab_qr')} />
@@ -378,6 +383,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="descuentos"><AdminDiscounts restaurant={restaurant} /></TabsContent>
         {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
+        {inventoryModule && <TabsContent value="inventario"><InventoryManager restaurant={restaurant} role="owner" /></TabsContent>}
         <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} /></TabsContent>
         <TabsContent value="subscription">
              <SubscriptionPanel restaurant={restaurant} />

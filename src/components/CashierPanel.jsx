@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair } from 'lucide-react';
+import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -11,6 +11,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import AdminQuickSale from './AdminQuickSale';
 import AdminCashbox from './AdminCashbox';
 import CashierTables from './CashierTables';
+import InventoryManager from './InventoryManager';
+import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useCashierT } from '@/lib/cashierI18n';
 
@@ -19,6 +21,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
   const { t } = useSettings();
   const { toast } = useToast();
   const ct = useCashierT();
+  const iv = useInvT();
   const [entitlements, setEntitlements] = useState(null);
   const [activeTab, setActiveTab] = useState('quick_sale');
   const [notifications, setNotifications] = useState([]);
@@ -36,6 +39,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
   }, [restaurant?.id]);
   const salonOn = hasModule(entitlements, 'salon');
+  const inventoryOn = hasModule(entitlements, 'inventory');
 
   const fetchNotifications = useCallback(async () => {
     if (!restaurant) return;
@@ -247,7 +251,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
       {/* Main Content */}
       <div className="container mx-auto px-4 py-6">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <TabsList className={`grid w-full ${salonOn ? 'grid-cols-3' : 'grid-cols-2'} bg-white shadow-sm p-2 rounded-xl`}>
+          <TabsList className={`grid w-full ${[true, true, salonOn, inventoryOn].filter(Boolean).length >= 4 ? 'grid-cols-4' : [true, true, salonOn, inventoryOn].filter(Boolean).length === 3 ? 'grid-cols-3' : 'grid-cols-2'} bg-white shadow-sm p-2 rounded-xl`}>
             <TabsTrigger 
               value="quick_sale" 
               className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
@@ -271,6 +275,15 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                 <span>{ct('tab')}</span>
               </TabsTrigger>
             )}
+            {inventoryOn && (
+              <TabsTrigger
+                value="inventory"
+                className="data-[state=active]:bg-cyan-100 data-[state=active]:text-cyan-700 flex items-center gap-2"
+              >
+                <Package className="w-4 h-4" />
+                <span>{iv('inventory')}</span>
+              </TabsTrigger>
+            )}
           </TabsList>
 
           <TabsContent value="quick_sale">
@@ -279,6 +292,11 @@ const CashierPanel = ({ onLogout, restaurant }) => {
           {salonOn && (
             <TabsContent value="tables">
               <CashierTables restaurant={restaurant} />
+            </TabsContent>
+          )}
+          {inventoryOn && (
+            <TabsContent value="inventory">
+              <InventoryManager restaurant={restaurant} role="cashier" />
             </TabsContent>
           )}
           <TabsContent value="cashbox">

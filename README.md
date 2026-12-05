@@ -72,6 +72,10 @@ Después: agregar `https://alasdelivery.alastecno.com` en Supabase → Authentic
 - **Avisos:** Realtime + recarga al reconectar (`hooks/useReconnectRefresh.js`) y Web Push con OneSignal para que lleguen con la pantalla apagada. El service worker de OneSignal vive en `public/push/onesignal/` para no pisar `sw.js`.
 - **Plan y estado de la integración:** ver `PLAN_ALAS_DELIVERY_SALON.md`.
 
+## Inventario (módulo `inventory`)
+
+- Proveedores, productos y movimientos de stock. El stock solo cambia con `register_stock_entry` (atómica); cada movimiento guarda quién lo hizo (sesión real) y no se edita ni se borra. Dueño administra; dueño, cajero y mozo registran. Migración: `database/migrations/fase10_inventario.sql`.
+
 ## Hecho y verificado
 
 - Partes A-E desplegadas en Supabase: `bot` v4 (chat + voz, verificación por últimos 4 dígitos, suscripción vigente) y `tienda` v2.

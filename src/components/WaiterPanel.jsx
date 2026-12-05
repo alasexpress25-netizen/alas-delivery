@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { LogOut, Bell, Armchair, ArrowLeft, Plus, Minus, Loader2, Receipt, CheckCircle2, Search, UtensilsCrossed } from 'lucide-react';
+import { LogOut, Bell, Armchair, ArrowLeft, Plus, Minus, Loader2, Receipt, CheckCircle2, Search, UtensilsCrossed, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -9,6 +9,9 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useWaiterT } from '@/lib/waiterI18n';
 import PushAlertsBanner from '@/components/PushAlertsBanner';
 import { logoutPush } from '@/lib/onesignal';
+import InventoryManager from '@/components/InventoryManager';
+import { useInvT } from '@/lib/inventoryI18n';
+import { fetchEntitlements, hasModule } from '@/lib/subscription';
 
 const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took', 'order'];
 const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill', order: 'n_order' };
@@ -25,11 +28,18 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   const { toast } = useToast();
   const { formatTime } = useSettings();
   const wt = useWaiterT();
+  const iv = useInvT();
+  const [entitlements, setEntitlements] = useState(null);
   const meta = user?.app_metadata || {};
   const waiterId = meta.waiter_id;
   const rid = restaurant?.id;
+  useEffect(() => {
+    if (!rid) return;
+    fetchEntitlements(supabase, rid).then(setEntitlements).catch(() => setEntitlements(null));
+  }, [rid]);
+  const inventoryOn = hasModule(entitlements, 'inventory');
 
-  const [tab, setTab] = useState('tables');          // tables | alerts
+  const [tab, setTab] = useState('tables');          // tables | alerts | inventory
   const [showAll, setShowAll] = useState(false);
   const [waiters, setWaiters] = useState([]);
   const [tables, setTables] = useState([]);
@@ -359,7 +369,9 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
       {header}
       {offline && <div className="bg-amber-600 text-white text-xs text-center py-1">{wt('offline')}</div>}
       <div className="p-4 max-w-2xl mx-auto space-y-4">
-        {tab === 'tables' ? (
+        {tab === 'inventory' ? (
+          <div className="bg-slate-100 text-slate-900 rounded-xl p-3"><InventoryManager restaurant={restaurant} role="waiter" /></div>
+        ) : tab === 'tables' ? (
           <>
             <div className="flex gap-2">
               <button onClick={() => setShowAll(false)} className={`px-4 py-1.5 rounded-full text-sm ${!showAll ? 'bg-orange-600' : 'bg-slate-800 text-slate-400'}`}>{wt('mine')}</button>
@@ -413,12 +425,13 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
         )}
       </div>
 
-      <nav className="fixed bottom-0 inset-x-0 bg-slate-800 border-t border-slate-700 grid grid-cols-2">
+      <nav className={`fixed bottom-0 inset-x-0 bg-slate-800 border-t border-slate-700 grid ${inventoryOn ? 'grid-cols-3' : 'grid-cols-2'}`}>
         <button onClick={() => setTab('tables')} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'tables' ? 'text-orange-400' : 'text-slate-400'}`}><Armchair className="w-5 h-5" />{wt('tables')}</button>
         <button onClick={() => setTab('alerts')} className={`py-3 flex flex-col items-center gap-0.5 text-xs relative ${tab === 'alerts' ? 'text-orange-400' : 'text-slate-400'}`}>
           <Bell className="w-5 h-5" />{wt('alerts')}
           {alerts.length + handoffs.length > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-red-500 text-white text-[10px] px-1.5 rounded-full font-bold">{alerts.length + handoffs.length}</span>}
         </button>
+        {inventoryOn && <button onClick={() => setTab('inventory')} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'inventory' ? 'text-orange-400' : 'text-slate-400'}`}><Package className="w-5 h-5" />{iv('inventory')}</button>}
       </nav>
     </div>
   );

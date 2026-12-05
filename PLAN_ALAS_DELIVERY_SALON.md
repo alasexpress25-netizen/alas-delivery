@@ -201,7 +201,7 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - [x] `mp-webhook` v35 y `verify-subscription` v34 guardan el plan contratado; `staff-login` v32 exige el módulo `salon` a los mozos.
 - [x] Gating en la base: políticas restrictivas en `tables`, `waiters`, `table_assignments`, `reservations`; `waiter_login_list` vacío sin el módulo.
 - [x] Gating en la interfaz (Fase 3) y `restaurant_has_module` en la Edge Function `mesa` (verificado 5-dic-2026: `mesa` v6 llama a `restaurant_has_module(..., 'salon')` además de la suscripción vigente).
-- [ ] Falta: módulo `inventory` (Fase 10) y cambio de plan en MP (ver pendientes).
+- [x] Módulo `inventory` (Fase 10) hecho. [ ] Falta cambio de plan en MP (ver pendientes).
 - [ ] Falta: probar un pago real de prueba en Mercado Pago con un plan nuevo.
 - **Aceptación:** un local con plan `delivery` no ve ni puede usar nada del salón (ni por la interfaz ni por la API); al cambiar a restaurante completo, el salón se habilita sin recargar datos a mano.
 - Conviene hacerla **antes de la Fase 8** y, si se puede, antes de la Fase 3 para no armar pestañas que luego haya que condicionar.
@@ -221,6 +221,7 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - **Problemas del original que no se deben repetir:** (1) el stock se actualiza desde el navegador, producto por producto, después de insertar el movimiento: dos usuarios a la vez pisan el stock y un fallo a mitad deja el movimiento y el stock desincronizados → pasar a una función SQL atómica (`register_stock_entry`); (2) las políticas de RestoGo son `USING (true)` para cualquier autenticado → en Alas va RLS por local y módulo; (3) los ajustes (`adjustment`) solo restan, no hay ajuste en positivo; (4) el nombre de quien recibe se escribe a mano (`receiver_name`), no se puede confiar → la base guarda el usuario y rol de la sesión (`created_by`, `created_by_role`, `created_by_name`) y no se pueden editar ni borrar movimientos (solo se corrige con otro movimiento).
 - **Entregables:** migración (RLS restrictiva `inventory_module_gate` como en el salón + función atómica), pestañas Inventario / Proveedores / Entradas condicionadas por `hasModule(ent, 'inventory')`, textos es/pt/en, alertas de stock mínimo.
 - **Fuera de alcance por ahora:** descuento automático de stock por venta y recetas (RestoGo Max no lo tiene).
+- **Avance (5-dic-2026):** migración `database/migrations/fase10_inventario.sql` **aplicada** en Supabase (columnas, restricciones, trigger que protege el stock, RLS con puerta por módulo, `register_stock_entry`, realtime). Frontend hecho: `InventoryManager.jsx` (Stock con alerta de mínimo, Movimientos, Proveedores, formulario de movimiento con varias líneas) y `lib/inventoryI18n.js` (es/pt/en). Pestaña *Inventario* en Admin (dueño: edita productos y proveedores), Caja y Mozo (solo registran movimientos y ven los suyos), todas condicionadas por `hasModule(ent, 'inventory')`. El stock inicial se carga con un ajuste de entrada. Compila con `vite build`; **falta probar en navegador** con un local con el complemento (y dos usuarios a la vez).
 - **Aceptación:** local con el complemento Inventario carga proveedores y productos, registra una compra y una salida, y el stock queda correcto aun con dos usuarios a la vez; un local sin el complemento no ve ni puede usar nada.
 
 ### Fase 9 (opcional, aparte) — AFIP
@@ -252,4 +253,4 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 7 | Casi hecha; falta fusión de `translations.js` y pruebas en dispositivos | 5-dic-2026 | 7.1, 7.2 (con 2b), 7.3 (mozo + 7.3b), reservas y rutas verificadas |
 | 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
 | 8 | En curso | 5-dic-2026 | Aislamiento entre locales probado, README y `estado-proyecto` al día, compila; faltan prueba end-to-end y deploy |
-| 10 | Pendiente | | Proveedores y stock |
+| 10 | Hecha en base y código; falta probar en navegador | 5-dic-2026 | `InventoryManager`, `register_stock_entry` |

@@ -8,6 +8,7 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Link } from 'react-router-dom';
 import { ownerLogin } from '@/lib/ownerApi';
+import RestaurantLogo from '@/components/RestaurantLogo';
 
 // Chrome ignora autocomplete="off" en campos type=password. Si el navegador permite ocultar el texto por CSS,
 // se usa un campo de texto enmascarado para que no ofrezca autorrelleno; si no, queda type=password.
@@ -403,7 +404,16 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   if (mode === 'role_select' && !roleMode) {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            <h1 className="text-3xl font-bold text-white mb-2">{restaurant?.name}</h1>
+            <div className="flex items-center justify-center gap-3 mb-2">
+                <RestaurantLogo
+                    logoUrl={restaurant?.logo_url}
+                    name={restaurant?.name}
+                    className="w-14 h-14"
+                    textClass="text-2xl"
+                    ringClass="border-2 border-white/20"
+                />
+                <h1 className="text-3xl font-bold text-white">{restaurant?.name}</h1>
+            </div>
             <p className="text-slate-400 mb-8">{t('select_profile')}</p>
             
             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-6 max-w-5xl w-full">
