@@ -53,6 +53,11 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   };
 
 
+  // Con Delivery apagado no se entra como repartidor ni conductor (tampoco por enlace directo)
+  useEffect(() => {
+    if (restaurant?.delivery_enabled === false && ['delivery', 'driver'].includes(roleMode)) setRoleMode(null);
+  }, [restaurant?.delivery_enabled, roleMode]);
+
   useEffect(() => {
     if (restaurant) {
        setMode('role_select');
@@ -438,6 +443,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 color="bg-red-100" 
                 onClick={() => setRoleMode('kitchen')} 
             />
+            {restaurant?.delivery_enabled !== false && (
             <RoleCard 
                 icon={<Truck className="w-8 h-8 text-green-600" />} 
                 title={t('delivery_role')} 
@@ -445,6 +451,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 color="bg-green-100" 
                 onClick={() => setRoleMode('delivery')} 
             />
+            )}
             {restaurant?.salon_enabled !== false && (
             <RoleCard 
                 icon={<UtensilsCrossed className="w-8 h-8 text-amber-600" />} 
@@ -454,6 +461,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 onClick={() => setRoleMode('waiter')} 
             />
             )}
+            {restaurant?.delivery_enabled !== false && (
             <RoleCard 
                 icon={<Bike className="w-8 h-8 text-emerald-600" />} 
                 title={t('driver_role')} 
@@ -461,6 +469,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 color="bg-emerald-100" 
                 onClick={() => setRoleMode('driver')} 
             />
+            )}
             </div>
 
             <Button variant="outline" onClick={signOut} className="mt-12 text-slate-400 border-slate-600 hover:bg-slate-800 hover:text-white">

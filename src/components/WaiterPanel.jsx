@@ -37,7 +37,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
     if (!rid) return;
     fetchEntitlements(supabase, rid).then(setEntitlements).catch(() => setEntitlements(null));
   }, [rid]);
-  const inventoryOn = hasModule(entitlements, 'inventory');
+  const inventoryOn = hasModule(entitlements, 'inventory') && restaurant?.inventory_enabled !== false;
 
   const [tab, setTab] = useState('tables');          // tables | alerts | inventory
   const [showAll, setShowAll] = useState(false);

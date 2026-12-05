@@ -38,8 +38,8 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     if (!restaurant?.id) return;
     fetchEntitlements(supabase, restaurant.id).then(setEntitlements).catch(() => setEntitlements(null));
   }, [restaurant?.id]);
-  const salonOn = hasModule(entitlements, 'salon');
-  const inventoryOn = hasModule(entitlements, 'inventory');
+  const salonOn = hasModule(entitlements, 'salon') && restaurant?.salon_enabled === true;
+  const inventoryOn = hasModule(entitlements, 'inventory') && restaurant?.inventory_enabled !== false;
 
   const fetchNotifications = useCallback(async () => {
     if (!restaurant) return;

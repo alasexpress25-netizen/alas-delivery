@@ -26,6 +26,8 @@ import FiscalIdDialog from './FiscalIdDialog';
 import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
 import InventoryManager from './InventoryManager';
+import AdminModules from './AdminModules';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useSalonT } from '@/lib/salonI18n';
@@ -44,6 +46,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const lastFetchRef = useRef(Date.now());
   const st = useSalonT();
   const iv = useInvT();
+  const { refreshRestaurant } = useAuth();
   const [entitlements, setEntitlements] = useState(null);
   const [salonEnabled, setSalonEnabled] = useState(!!restaurant?.salon_enabled);
 
@@ -54,7 +57,14 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   }, [restaurant?.id]);
   const salonModule = hasModule(entitlements, 'salon');
   const salonActive = salonModule && salonEnabled;
-  const inventoryModule = hasModule(entitlements, 'inventory');
+  const inventoryModule = hasModule(entitlements, 'inventory') && restaurant?.inventory_enabled !== false;
+  const deliveryOn = restaurant?.delivery_enabled !== false;
+
+  // Si el dueño apaga un módulo mientras está en su pestaña, vuelve al inicio
+  useEffect(() => {
+    if ((activeTab === 'delivery' && !deliveryOn) || (activeTab === 'inventario' && !inventoryModule)
+        || ((activeTab === 'mesas' || activeTab === 'personal') && !salonModule)) setActiveTab('dashboard');
+  }, [activeTab, deliveryOn, inventoryModule, salonModule]);
 
   useEffect(() => {
       setScope('admin');
@@ -322,7 +332,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
-            <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />
+            {deliveryOn && <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />}
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
             {inventoryModule && <TabTrigger value="inventario" icon={Package} label={iv('inventory')} />}
@@ -378,13 +388,16 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         </TabsContent>
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
         <TabsContent value="caja"><AdminCashbox restaurant={restaurant} /></TabsContent>
-        <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>
+        {deliveryOn && <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
-        <TabsContent value="descuentos"><AdminDiscounts restaurant={restaurant} /></TabsContent>
-        {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
+        <TabsContent value="descuentos">
+          <AdminModules restaurant={restaurant} entitlements={entitlements} onChange={(k, v) => { if (k === 'salon') setSalonEnabled(v); }} />
+          <AdminDiscounts restaurant={restaurant} />
+        </TabsContent>
+        {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
         {inventoryModule && <TabsContent value="inventario"><InventoryManager restaurant={restaurant} role="owner" /></TabsContent>}
-        <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} /></TabsContent>
+        <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} deliveryActive={deliveryOn} /></TabsContent>
         <TabsContent value="subscription">
              <SubscriptionPanel restaurant={restaurant} />
         </TabsContent>

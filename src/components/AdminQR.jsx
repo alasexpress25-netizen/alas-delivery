@@ -22,7 +22,7 @@ const TYPE_ICONS = {
 };
 
 // salonActive: el local tiene el módulo salón Y el dueño lo encendió. Sin eso no se muestran QR de mesas ni de mozos.
-const AdminQR = ({ restaurant, salonActive = false }) => {
+const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => {
   const { toast } = useToast();
   const { t } = useSettings();
   const st = useSalonT();
@@ -273,11 +273,11 @@ const AdminQR = ({ restaurant, salonActive = false }) => {
   };
 
   // Group QR codes by type for display
-  const roleQrs = qrCodes.filter(q => q.type === 'role' && (salonActive || q.role_key !== 'waiter'));
+  const roleQrs = qrCodes.filter(q => q.type === 'role' && (salonActive || q.role_key !== 'waiter') && (deliveryActive || !['delivery', 'driver'].includes(q.role_key)));
   const tableQrs = salonActive
     ? qrCodes.filter(q => q.type === 'table').sort((x, y) => x.table_number - y.table_number)
     : [];
-  const clienteQrs = qrCodes.filter(q => q.type === 'cliente');
+  const clienteQrs = deliveryActive ? qrCodes.filter(q => q.type === 'cliente') : [];
 
   if (loading) {
     return (
