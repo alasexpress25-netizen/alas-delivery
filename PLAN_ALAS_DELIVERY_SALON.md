@@ -137,10 +137,14 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - **Aceptación:** el owner crea 10 mesas, 2 mozos, asigna mesas y genera los QR.
 
 ### Fase 4 — Panel del mozo
-- [ ] `WaiterPanel`, `WaiterTablesView`, `WaiterQuickSale` adaptados a la sesión de Alas.
-- [ ] Tomar pedido por mesa → llega a `KitchenPanel` (ya preparado) con `waiter_id`.
-- [ ] Avisos en tiempo real: pedido listo, cliente llama al mozo, pide la cuenta.
-- **Aceptación:** flujo completo mozo → cocina → mozo, con avisos en ambos sentidos.
+- [x] `WaiterPanel.jsx` (reemplaza al provisorio): mesas propias o todas, estado de cada mesa con pedidos abiertos y total, aviso visual cuando hay un pedido listo.
+- [x] Tomar pedido por mesa: menú del salón (`show_in_salon`) con búsqueda y carrito. Crea la orden en `orders` con `waiter_id` y `waiter_name`; va a `KitchenPanel` (pedidos solo de bar/bebidas quedan directo como listos) y marca la mesa como ocupada. Un mozo puede tomar pedido en la mesa de otro; entregar solo puede los suyos.
+- [x] Entregar pedido listo; avisos en tiempo real (`notif_order_ready`, `call_waiter`, `request_bill`) con vibración y notificación en pantalla, marcables como atendidos. Solo ve los dirigidos a él o de mesas sin mozo asignado.
+- [x] Pantalla siempre encendida (Wake Lock), refetch al volver a primer plano y cada 30 s, aviso de sin conexión.
+- [x] Probado en la base con una sesión de mozo simulada (transacción revertida): crea su pedido, no puede crear ni entregar pedidos de otro mozo, lee menú y mesas, crea y resuelve avisos.
+- Textos en `lib/waiterI18n.js` (es/pt/en).
+- **Queda para después:** `WaiterQuickSale` (venta rápida del mozo) no se portó; se evalúa en la Fase 6 junto con el cobro. Los avisos `call_waiter` y `request_bill` los genera el cliente en la Fase 5.
+- **Aceptación:** flujo completo mozo → cocina → mozo, con avisos en ambos sentidos (se prueba al final, con las demás fases).
 
 ### Fase 5 — Cliente en la mesa (QR)
 - [ ] Pantalla `ClientView` en la ruta `?mesa=N&r=...`.
@@ -183,9 +187,9 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - **Aceptación:** servicio completo en producción con un local piloto.
 
 ### Fase 10 — Proveedores y stock (módulo `inventory`)
-**Corrección:** sí viene de RestoGo Max (`Restogomax-main`): `AdminInventory.jsx` (529 líneas), `AdminSuppliers.jsx` (341) y `AdminStockEntry.jsx` (489). Se porta, no se hace de cero.
+**Decisión (5-dic-2026):** RestoGo Max (`Restogomax-main`: `AdminInventory`, `AdminSuppliers`, `AdminStockEntry`) es solo una muestra de referencia. Se diseña **de cero y mejorado**, sin arrastrar sus errores. Requisito nuevo: **cada movimiento de stock queda registrado con quién lo hizo** (dueño, cajero o mozo, con su identidad real de sesión, no un nombre escrito a mano) y puede registrarlo cualquiera de ellos.
 - **Datos:** las tablas `suppliers`, `inventory_products` y `stock_entries` ya existen en la base de Alas (0 filas) con el mismo esquema que RestoGo Max. Solo tienen la política `owner_all`; falta el gating por módulo `inventory`.
-- **Problemas del original a corregir al portar:** (1) el stock se actualiza desde el navegador, producto por producto, después de insertar el movimiento: dos usuarios a la vez pisan el stock y un fallo a mitad deja el movimiento y el stock desincronizados → pasar a una función SQL atómica (`register_stock_entry`); (2) las políticas de RestoGo son `USING (true)` para cualquier autenticado → en Alas va RLS por local y módulo; (3) los ajustes (`adjustment`) solo restan, no hay ajuste en positivo; (4) `AdminStockEntry` también se usa en `CashierPanel` y `WaiterPanel` (decidir qué roles registran entradas).
+- **Problemas del original que no se deben repetir:** (1) el stock se actualiza desde el navegador, producto por producto, después de insertar el movimiento: dos usuarios a la vez pisan el stock y un fallo a mitad deja el movimiento y el stock desincronizados → pasar a una función SQL atómica (`register_stock_entry`); (2) las políticas de RestoGo son `USING (true)` para cualquier autenticado → en Alas va RLS por local y módulo; (3) los ajustes (`adjustment`) solo restan, no hay ajuste en positivo; (4) el nombre de quien recibe se escribe a mano (`receiver_name`), no se puede confiar → la base guarda el usuario y rol de la sesión (`created_by`, `created_by_role`, `created_by_name`) y no se pueden editar ni borrar movimientos (solo se corrige con otro movimiento).
 - **Entregables:** migración (RLS restrictiva `inventory_module_gate` como en el salón + función atómica), pestañas Inventario / Proveedores / Entradas condicionadas por `hasModule(ent, 'inventory')`, textos es/pt/en, alertas de stock mínimo.
 - **Fuera de alcance por ahora:** descuento automático de stock por venta y recetas (RestoGo Max no lo tiene).
 - **Aceptación:** local con el complemento Inventario carga proveedores y productos, registra una compra y una salida, y el stock queda correcto aun con dos usuarios a la vez; un local sin el complemento no ve ni puede usar nada.
@@ -213,7 +217,7 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 1 | Hecha | 5-dic-2026 | 4 migraciones aplicadas y probadas; copia en `database_migrations_salon_fase1.sql` |
 | 2 | Hecha, falta prueba en navegador | 5-dic-2026 | `staff-login` v31 desplegada; frontend entregado |
 | 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
-| 4 | Pendiente | | |
+| 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base |
 | 5 | Pendiente | | |
 | 6 | Pendiente | | |
 | 7 | Pendiente | | |
