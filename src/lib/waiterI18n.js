@@ -3,6 +3,8 @@ import { useSettings } from '@/contexts/SettingsContext';
 
 const TXT = {
   es: {
+    helper_took_txt: 'se encarga de tu comanda de la',
+    handoff_q: '¿Te encargás de esta comanda?', accept: 'Aceptar', reject: 'Rechazar', taken_by: 'se encarga',
     helping: 'Ayudando en la mesa de', helped_by: 'ayudó', own_table_qr: 'Esa es tu mesa: abrila desde Mis mesas.', qr_other_closed: 'La mesa del QR no existe o está deshabilitada.',
     waiter: 'Mozo', tables: 'Mesas', alerts: 'Avisos', mine: 'Mis mesas', all: 'Todas', no_mine: 'No tenés mesas asignadas. Mirá todas las mesas.', no_tables: 'No hay mesas.',
     free: 'Libre', busy: 'Ocupada', reserved: 'Reservada', table: 'Mesa', back: 'Volver', take_order: 'Tomar pedido', open_orders: 'Pedidos de la mesa', no_orders: 'Sin pedidos abiertos.',
@@ -12,6 +14,8 @@ const TXT = {
     n_ready: 'Pedido listo', n_call: 'Te llaman', n_bill: 'Piden la cuenta', other_waiter: 'de', reserved_by: 'Reservada a nombre de', offline: 'Sin conexión: reintentando…',
   },
   pt: {
+    helper_took_txt: 'assume o seu pedido da',
+    handoff_q: 'Você assume este pedido?', accept: 'Aceitar', reject: 'Recusar', taken_by: 'assume',
     helping: 'Ajudando na mesa de', helped_by: 'ajudou', own_table_qr: 'Essa é a sua mesa: abra por Minhas mesas.', qr_other_closed: 'A mesa do QR não existe ou está desativada.',
     waiter: 'Garçom', tables: 'Mesas', alerts: 'Avisos', mine: 'Minhas mesas', all: 'Todas', no_mine: 'Você não tem mesas atribuídas. Veja todas as mesas.', no_tables: 'Não há mesas.',
     free: 'Livre', busy: 'Ocupada', reserved: 'Reservada', table: 'Mesa', back: 'Voltar', take_order: 'Fazer pedido', open_orders: 'Pedidos da mesa', no_orders: 'Sem pedidos abertos.',
@@ -21,6 +25,7 @@ const TXT = {
     n_ready: 'Pedido pronto', n_call: 'Estão chamando', n_bill: 'Pedem a conta', other_waiter: 'de', reserved_by: 'Reservada em nome de', offline: 'Sem conexão: tentando de novo…',
   },
   en: {
+    handoff_q: 'Can you take this order?', accept: 'Accept', reject: 'Decline', taken_by: 'is handling it',
     helping: 'Helping at the table of', helped_by: 'helped', own_table_qr: 'That is your table: open it from My tables.', qr_other_closed: 'The QR table does not exist or is disabled.',
     waiter: 'Waiter', tables: 'Tables', alerts: 'Alerts', mine: 'My tables', all: 'All', no_mine: 'No tables assigned to you. See all tables.', no_tables: 'No tables.',
     free: 'Free', busy: 'Occupied', reserved: 'Reserved', table: 'Table', back: 'Back', take_order: 'Take order', open_orders: 'Table orders', no_orders: 'No open orders.',
