@@ -142,7 +142,9 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - [x] Entregar pedido listo; avisos en tiempo real (`notif_order_ready`, `call_waiter`, `request_bill`) con vibración y notificación en pantalla, marcables como atendidos. Solo ve los dirigidos a él o de mesas sin mozo asignado.
 - [x] Pantalla siempre encendida (Wake Lock), refetch al volver a primer plano y cada 30 s, aviso de sin conexión.
 - [x] Probado en la base con una sesión de mozo simulada (transacción revertida): crea su pedido, no puede crear ni entregar pedidos de otro mozo, lee menú y mesas, crea y resuelve avisos.
-- Textos en `lib/waiterI18n.js` (es/pt/en).
+- **4b — Ayuda entre mozos (decidido 5-dic-2026):** un mozo libre puede ayudar en la mesa de otro. El pedido queda a nombre del mozo dueño de la mesa (su facturación y sus avisos) y se registra quién ayudó (`orders.helped_by_waiter_id`, `helped_by_name`). Se entra desde la lista "Todas" o escaneando el QR de la mesa con la sesión de mozo abierta; en la mesa propia el QR no abre el modo ayuda. Se crea con la función `waiter_help_order` (toma mozo y local de la sesión); migración en `migration_mozo_ayuda.sql`. Un mozo no usa el QR como cliente: sigue usando su panel.
+- **4c — Aviso y aceptación del ayudante (decidido 5-dic-2026):** cuando cocina marca listo un pedido tomado con ayuda, el aviso le llega a los dos (dueño y ayudante). El ayudante ve **Aceptar / Rechazar**. Si acepta: el aviso "pedido listo" del dueño se apaga, al dueño le llega "Juan se encarga de la comanda de la Mesa N" y el ayudante lo entrega. Si rechaza: al dueño no le llega nada y sigue siendo suyo. Funciones `waiter_claim_order` y `waiter_deliver_order`; migración `migration_mozo_ayuda_aceptar.sql`.
+- Textos en `lib/waiterI18n.js`: es y pt completos; en cae a es por ahora (se traduce como actualización cuando se venda en inglés). Los avisos guardados en la base llevan solo datos (ej. el nombre del ayudante) y el texto se arma en el panel según el idioma.
 - **Queda para después:** `WaiterQuickSale` (venta rápida del mozo) no se portó; se evalúa en la Fase 6 junto con el cobro. Los avisos `call_waiter` y `request_bill` los genera el cliente en la Fase 5.
 - **Aceptación:** flujo completo mozo → cocina → mozo, con avisos en ambos sentidos (se prueba al final, con las demás fases).
 
@@ -217,7 +219,7 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 1 | Hecha | 5-dic-2026 | 4 migraciones aplicadas y probadas; copia en `database_migrations_salon_fase1.sql` |
 | 2 | Hecha, falta prueba en navegador | 5-dic-2026 | `staff-login` v31 desplegada; frontend entregado |
 | 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
-| 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base |
+| 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): código listo, migración sin aplicar |
 | 5 | Pendiente | | |
 | 6 | Pendiente | | |
 | 7 | Pendiente | | |
