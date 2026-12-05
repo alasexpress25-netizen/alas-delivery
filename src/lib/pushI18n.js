@@ -1,0 +1,34 @@
+// Textos de las alertas push (es / pt / en).
+import { useSettings } from '@/contexts/SettingsContext';
+
+const TXT = {
+  es: {
+    active: 'Avisos activos', test: 'Probar', testing: 'Enviando…', test_ok: 'Prueba enviada: en unos segundos te llega la notificación.', test_fail: 'No se pudo enviar la prueba',
+    needs_enable: 'Avisos desactivados: no vas a recibir pedidos con la pantalla apagada.', enable: 'Activar avisos',
+    denied: 'Bloqueaste las notificaciones. Activalas en el candado de la barra del navegador (Permisos → Notificaciones) o en Ajustes del teléfono → Apps → Notificaciones.',
+    unsupported: 'Este navegador no puede recibir avisos con la app cerrada. En iPhone: instalá la app desde Compartir → Agregar a inicio y abrila desde ahí.',
+    blocked: 'No se pudo cargar el servicio de avisos (bloqueador o sin conexión).', retry: 'Reintentar',
+  },
+  pt: {
+    active: 'Avisos ativos', test: 'Testar', testing: 'Enviando…', test_ok: 'Teste enviado: em alguns segundos chega a notificação.', test_fail: 'Não foi possível enviar o teste',
+    needs_enable: 'Avisos desativados: você não vai receber pedidos com a tela apagada.', enable: 'Ativar avisos',
+    denied: 'Você bloqueou as notificações. Ative no cadeado da barra do navegador (Permissões → Notificações) ou em Ajustes do telefone → Apps → Notificações.',
+    unsupported: 'Este navegador não recebe avisos com o app fechado. No iPhone: instale o app em Compartilhar → Adicionar à Tela de Início e abra por lá.',
+    blocked: 'Não foi possível carregar o serviço de avisos (bloqueador ou sem conexão).', retry: 'Tentar de novo',
+  },
+  en: {
+    active: 'Alerts on', test: 'Test', testing: 'Sending…', test_ok: 'Test sent: the notification should arrive in a few seconds.', test_fail: 'Could not send the test',
+    needs_enable: 'Alerts are off: you will not get orders while the screen is off.', enable: 'Turn on alerts',
+    denied: 'Notifications are blocked. Enable them from the lock icon in the browser bar (Permissions → Notifications) or in phone Settings → Apps → Notifications.',
+    unsupported: 'This browser cannot get alerts while the app is closed. On iPhone: install the app via Share → Add to Home Screen and open it from there.',
+    blocked: 'The alerts service could not be loaded (blocker or offline).', retry: 'Retry',
+  },
+};
+
+export const usePushT = () => {
+  const { lang } = useSettings();
+  const dict = TXT[lang] || TXT.es;
+  return (key) => dict[key] || TXT.es[key] || key;
+};
+
+export default TXT;

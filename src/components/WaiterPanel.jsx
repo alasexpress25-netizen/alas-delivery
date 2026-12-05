@@ -7,6 +7,8 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useSettings } from '@/contexts/SettingsContext';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useWaiterT } from '@/lib/waiterI18n';
+import PushAlertsBanner from '@/components/PushAlertsBanner';
+import { logoutPush } from '@/lib/onesignal';
 
 const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took', 'order'];
 const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill', order: 'n_order' };
@@ -232,13 +234,20 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
     return [wt('pending'), 'text-sky-400'];
   };
 
+  // Al salir, este dispositivo deja de recibir los avisos de este mozo (importante si el celular se comparte).
+  const handleLogout = async () => { await logoutPush(); onLogout?.(); };
+  const pushTags = useMemo(() => ({ role: 'waiter', restaurant_id: rid || '' }), [rid]);
+
   const header = (
-    <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-700 px-4 py-3 flex items-center justify-between">
-      <div className="min-w-0">
-        <p className="font-bold text-white truncate">{restaurant?.name}</p>
-        <p className="text-xs text-slate-400">{wt('waiter')}{me?.name ? ` · ${me.name}` : ''}</p>
+    <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-700">
+      <div className="px-4 py-3 flex items-center justify-between">
+        <div className="min-w-0">
+          <p className="font-bold text-white truncate">{restaurant?.name}</p>
+          <p className="text-xs text-slate-400">{wt('waiter')}{me?.name ? ` · ${me.name}` : ''}</p>
+        </div>
+        <Button variant="ghost" size="sm" onClick={handleLogout} className="text-slate-300"><LogOut className="w-4 h-4 mr-1" />{wt('logout')}</Button>
       </div>
-      <Button variant="ghost" size="sm" onClick={onLogout} className="text-slate-300"><LogOut className="w-4 h-4 mr-1" />{wt('logout')}</Button>
+      <PushAlertsBanner externalId={waiterId ? `waiter_${waiterId}` : null} tags={pushTags} />
     </div>
   );
 
