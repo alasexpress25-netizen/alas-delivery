@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { LogOut, Bell, Armchair, ArrowLeft, Plus, Minus, Loader2, Receipt, CheckCircle2, Search, UtensilsCrossed, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
@@ -112,6 +114,9 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, tables, assign]);
 
+  // Si se corta internet o el equipo despierta, recarga las mesas y pedidos
+  useReconnectRefresh(load);
+
   // Tiempo real + respaldo (30 s) + al volver a primer plano. Los cambios se agrupan en un solo refetch.
   useEffect(() => {
     if (!rid) return undefined;
@@ -123,7 +128,7 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tables', filter: f }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'table_assignments', filter: f }, soon)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: f }, soon)
-      .subscribe();
+      .subscribe(reconnectHandler(load));
     const poll = setInterval(load, 30000);
     const onVis = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVis);
@@ -251,9 +256,16 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   const header = (
     <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-700">
       <div className="px-4 py-3 flex items-center justify-between">
-        <div className="min-w-0">
-          <p className="font-bold text-white truncate">{restaurant?.name}</p>
-          <p className="text-xs text-slate-400">{wt('waiter')}{me?.name ? ` · ${me.name}` : ''}</p>
+        <div className="min-w-0 flex items-center gap-3">
+          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-12 h-12" textClass="text-xl" ringClass="border-2 border-slate-600" />
+          <div className="min-w-0">
+            <p className="font-bold text-white truncate">{restaurant?.name}</p>
+            <p className="text-xs text-slate-400">{wt('waiter')}{me?.name ? ` · ${me.name}` : ''}</p>
+          </div>
+          <div className="flex flex-col items-center pl-3 border-l border-slate-700 shrink-0">
+            <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-6 h-6 rounded-full object-cover border border-slate-600" />
+            <span className="text-[7px] font-bold text-orange-400 uppercase tracking-widest mt-0.5">Alas Delivery</span>
+          </div>
         </div>
         <Button variant="ghost" size="sm" onClick={handleLogout} className="text-slate-300"><LogOut className="w-4 h-4 mr-1" />{wt('logout')}</Button>
       </div>

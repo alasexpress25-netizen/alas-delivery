@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
 import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Bell, Volume2, VolumeX } from 'lucide-react';
 import { useKitchenVoice } from '@/hooks/useKitchenVoice';
@@ -97,6 +99,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     } catch (e) {}
   };
 
+  // Si se corta internet o el equipo despierta, recarga los pedidos
+  useReconnectRefresh(fetchOrders);
+
   useEffect(() => {
     if (!restaurant) return;
     fetchOrders();
@@ -125,9 +130,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe((status) => {
+      .subscribe(reconnectHandler(fetchOrders, (status) => {
         console.log('[Kitchen RT] orders channel:', status);
-      });
+      }));
 
     // Canal de delivery_orders filtrado en el servidor por local
     const deliveryChannel = supabase
@@ -144,9 +149,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe((status) => {
+      .subscribe(reconnectHandler(fetchOrders, (status) => {
         console.log('[Kitchen RT] delivery channel:', status);
-      });
+      }));
 
     return () => {
       supabase.removeChannel(ordersChannel);
@@ -327,16 +332,16 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
       {/* Header */}
       <div className="bg-slate-800 p-4 shadow-lg border-b border-slate-700 flex justify-between items-center sticky top-0 z-10">
         <div className="flex items-center gap-3">
-          <img
-            src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
-            alt="Resto Go Logo"
-            className="w-10 h-10 rounded-full object-cover border-2 border-slate-600"
-          />
+          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" ringClass="border-2 border-slate-600" />
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2 text-white">
               {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
             </h1>
-            <p className="text-xs text-slate-400">Resto Go • {restaurant?.name || 'Loading...'}</p>
+            <p className="text-xs text-slate-400">{restaurant?.name || 'Loading...'}</p>
+          </div>
+          <div className="flex flex-col items-center pl-3 border-l border-slate-700">
+            <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-600" />
+            <span className="text-[8px] font-bold text-orange-400 uppercase tracking-widest mt-0.5">Alas Delivery</span>
           </div>
         </div>
 

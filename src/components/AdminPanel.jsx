@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import DeviceReminder from '@/components/DeviceReminder';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -89,6 +91,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
+  // Si se corta internet o el equipo despierta, recarga los avisos
+  useReconnectRefresh(fetchNotifications);
+
   // Realtime subscription
   useEffect(() => {
     if(!restaurant) return;
@@ -116,7 +121,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
           }
         }
       )
-      .subscribe();
+      .subscribe(reconnectHandler(fetchNotifications));
 
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, t, toast, fetchNotifications]);
@@ -198,14 +203,16 @@ const AdminPanel = ({ onLogout, restaurant }) => {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4 relative">
         <div className="flex justify-between w-full sm:w-auto items-center">
             <div className="flex items-center gap-4">
+                <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-20 sm:h-20" textClass="text-2xl sm:text-3xl" ringClass="border-2 border-slate-100 shadow-md" />
                 <div className="flex flex-col items-center">
-                  <img 
-                    src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} 
-                    alt="Alas Delivery Logo" 
-                    className="w-12 h-12 sm:w-14 sm:h-14 rounded-full shadow-md object-cover border-2 border-slate-100"
+                  <img
+                    src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
+                    alt="Alas Delivery Logo"
+                    className="w-7 h-7 sm:w-8 sm:h-8 rounded-full shadow object-cover border border-slate-100"
                   />
-                  <span className="text-[10px] font-bold text-orange-600 uppercase tracking-widest mt-1">Alas Delivery</span>
-                </div>                <div className="h-10 w-px bg-slate-200 mx-1"></div>
+                  <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
+                </div>
+                <div className="h-10 w-px bg-slate-200 mx-1"></div>
 
                 <div>
                     <h1 className="text-xl sm:text-3xl font-bold text-slate-900 truncate max-w-[150px] sm:max-w-md">{restaurant.name}</h1>

@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { pinInputProps } from '@/lib/pinInput';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
 import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -56,6 +58,9 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     lastFetchRef.current = Date.now();
   }, [restaurant]);
 
+  // Si se corta internet o el equipo despierta, recarga los avisos
+  useReconnectRefresh(fetchNotifications);
+
   // Realtime subscription
   useEffect(() => {
     if (!restaurant) return;
@@ -75,7 +80,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
           });
         }
       )
-      .subscribe();
+      .subscribe(reconnectHandler(fetchNotifications));
     
     return () => { supabase.removeChannel(channel); };
   }, [restaurant, t, toast, fetchNotifications]);
@@ -182,12 +187,14 @@ const CashierPanel = ({ onLogout, restaurant }) => {
         <div className="container mx-auto px-4 py-4">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-cyan-100 rounded-full flex items-center justify-center">
-                <Wallet className="w-6 h-6 text-cyan-600" />
-              </div>
+              <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" />
               <div>
                 <h1 className="text-xl font-bold text-slate-900">{restaurant?.name}</h1>
                 <p className="text-sm text-slate-500">{t('cashier')} — Mostrador</p>
+              </div>
+              <div className="flex flex-col items-center pl-3 border-l border-slate-200">
+                <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-100" />
+                <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
               </div>
             </div>
             

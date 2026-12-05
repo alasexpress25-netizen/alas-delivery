@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Truck, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSettings } from '@/contexts/SettingsContext';
 import AdminDelivery from './AdminDelivery';
+import RestaurantLogo from '@/components/RestaurantLogo';
 
 const DeliveryPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
@@ -16,12 +17,14 @@ const DeliveryPanel = ({ onLogout, restaurant }) => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4">
         <div className="flex items-center gap-4">
-          <div className="bg-blue-600 text-white p-3 rounded-full">
-            <Truck className="w-6 h-6" />
-          </div>
+          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-16 sm:h-16" textClass="text-2xl" />
           <div>
             <h1 className="text-xl sm:text-3xl font-bold text-slate-900">{t('qr_role_delivery')}</h1>
             <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
+          </div>
+          <div className="flex flex-col items-center pl-3 border-l border-slate-200">
+            <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-100" />
+            <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
           </div>
         </div>
         
