@@ -62,16 +62,6 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (rpcRestaurant) {
-        // País elegido al registrarse: se aplica una sola vez si el local aún no tiene país.
-        // El trigger de la base (restaurants) agrega Pix si el país es BR.
-        const wanted = meta?.restaurant_country;
-        if (!rpcRestaurant.country && (wanted === 'AR' || wanted === 'BR')) {
-          const { data: upd } = await supabase.from('restaurants')
-            .update({ country: wanted, currency: wanted === 'BR' ? 'BRL' : 'ARS', idioma: wanted === 'BR' ? 'pt' : 'es', country_configured: true })
-            .eq('id', rpcRestaurant.id).select('*').maybeSingle();
-          setRestaurant(upd || rpcRestaurant);
-          return;
-        }
         setRestaurant(rpcRestaurant);
       } else {
         setRestaurant(null);
@@ -203,7 +193,7 @@ export const AuthProvider = ({ children }) => {
         options: {
           shouldCreateUser: !!createUser,
           emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
-          ...(createUser ? { data: { restaurant_name: restaurantName, restaurant_email: email, ...(country ? { restaurant_country: country } : {}) } } : {}),
+          ...(createUser ? { data: { restaurant_name: restaurantName, restaurant_email: email, ...(country ? { country } : {}) } } : {}),
         },
       });
       if (error) {

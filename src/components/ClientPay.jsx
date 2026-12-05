@@ -22,7 +22,7 @@ const ClientPay = ({ restaurantRef, table, clientToken, ct, money, errText, acti
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const lastStatus = useRef(null);
-  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&ct=${encodeURIComponent(clientToken)}`;
+  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&client=${encodeURIComponent(clientToken)}`;
 
   const load = useCallback(async () => {
     const r = await api(`status?${qs}`);
@@ -50,13 +50,13 @@ const ClientPay = ({ restaurantRef, table, clientToken, ct, money, errText, acti
   const pay = async (m) => {
     if (busy) return;
     setBusy(true);
-    const r = await api('request', { r: restaurantRef, mesa: table, ct: clientToken, method_id: m.id });
+    const r = await api('request', { r: restaurantRef, mesa: table, client: clientToken, method_id: m.id });
     setBusy(false);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     setPicking(false);
     load();
   };
-  const cancel = async () => { setBusy(true); await api('cancel', { r: restaurantRef, mesa: table, ct: clientToken }); setBusy(false); load(); };
+  const cancel = async () => { setBusy(true); await api('cancel', { r: restaurantRef, mesa: table, client: clientToken }); setBusy(false); load(); };
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast({ title: ct('pay_copied') }); } catch { /* sin permiso */ } };
 
   if (req?.status === 'accepted' && !hasBill) {

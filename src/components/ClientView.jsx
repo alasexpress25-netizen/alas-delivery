@@ -51,7 +51,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const [readyBanner, setReadyBanner] = useState(false);
   const seenReady = useRef(null);
   const [client, setClient] = useState(() => loadClient(restaurantRef, table));
-  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&ct=${encodeURIComponent(client.token)}`;
+  const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&client=${encodeURIComponent(client.token)}`;
   const setName = (name) => {
     const next = { ...client, name: name.slice(0, 30) };
     setClient(next);
@@ -111,7 +111,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const sendOrder = async () => {
     if (!cart.length || sending) return;
     setSending(true);
-    const r = await api('order', { r: restaurantRef, mesa: table, ct: client.token, name: client.name.trim() || undefined, items: cart.map((x) => ({ id: x.id, qty: x.qty })) });
+    const r = await api('order', { r: restaurantRef, mesa: table, client: client.token, name: client.name.trim() || undefined, items: cart.map((x) => ({ id: x.id, qty: x.qty })) });
     setSending(false);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: ct('sent_ok') });
@@ -121,7 +121,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const callStaff = async (type) => {
     if (busyCall) return;
     setBusyCall(type);
-    const r = await api('call', { r: restaurantRef, mesa: table, ct: client.token, type });
+    const r = await api('call', { r: restaurantRef, mesa: table, client: client.token, type });
     setTimeout(() => setBusyCall(null), 4000);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: r.data?.already ? ct('already') : ct(type === 'call_waiter' ? 'called' : 'billed') });
