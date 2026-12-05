@@ -149,11 +149,13 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - **Aceptación:** flujo completo mozo → cocina → mozo, con avisos en ambos sentidos (se prueba al final, con las demás fases).
 
 ### Fase 5 — Cliente en la mesa (QR)
-- [ ] Pantalla `ClientView` en la ruta `?mesa=N&r=...`.
-- [ ] Nueva Edge Function `mesa` (copia el patrón de `tienda`: suscripción vigente, precios desde la base, límite anti-abuso): valida que la mesa exista, crea el pedido en `orders` con el mozo asignado, lista los pedidos de esa mesa, y envía `call_waiter` / `request_bill`. El cliente **no** escribe directo en `orders`.
-- [ ] Push al cliente cuando su pedido está listo (reutiliza `push`).
-- [ ] Protección anti-abuso (límite de pedidos por mesa/minuto).
-- **Aceptación:** escaneo el QR de la mesa 3, pido, cocina lo ve, el mozo recibe el aviso.
+- [x] `ClientView.jsx` en la ruta `?mesa=N&r=...` (pública, sin login; el personal con sesión abre su panel). Menú del salón con búsqueda y carrito, pedidos de la mesa con estado y total, "Llamar al mozo" y "Pedir la cuenta". Textos es/pt en `lib/clientI18n.js`.
+- [x] Edge Function `mesa` (desplegada, sin JWT como `tienda`): valida local con salón activo, suscripción vigente, mesa existente/habilitada/no reservada y QR habilitado; precios y estación de cada producto salen de la base. El cliente **no** escribe directo en `orders`. Crea el pedido con el mozo asignado a la mesa; si hay cocina avisa a cocina (`new_order`) y al mozo (`order`), y si es solo bar/bebidas queda listo y avisa al mozo.
+- [x] Anti-abuso: 5 pedidos por mesa y 40 por local cada 10 min; avisos de mozo/cuenta sin repetir antes de 3 min y máximo 6 por mesa cada 10 min; máx. 40 líneas y 20 unidades por producto.
+- [x] El cliente se entera de que su pedido está listo con aviso en pantalla, vibración y notificación del navegador (si la permitió), consultando cada 8 s mientras la pantalla está visible.
+- [x] Migración `migration_fase5_mesa.sql` (aplicada): corrige `notifications.type` para admitir `helper_took` (sin esto fallaba el aviso de la Fase 4c) y agrega índices.
+- **Queda para después (5b):** push real con la app cerrada. Hace falta un trigger sobre `orders` que llame a `push` y extender esa función; hoy el trigger solo escucha `delivery_orders`.
+- **Aceptación:** escaneo el QR de la mesa 3, pido, cocina lo ve, el mozo recibe el aviso (se prueba al final, con las demás fases).
 
 ### Fase 6 — Caja y cobros de salón
 - [ ] Cobro por mesa (cierre de cuenta, medios de pago, descuentos) integrado a `payments` y `AdminCashbox`.
@@ -219,8 +221,8 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 1 | Hecha | 5-dic-2026 | 4 migraciones aplicadas y probadas; copia en `database_migrations_salon_fase1.sql` |
 | 2 | Hecha, falta prueba en navegador | 5-dic-2026 | `staff-login` v31 desplegada; frontend entregado |
 | 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
-| 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): código listo, migración sin aplicar |
-| 5 | Pendiente | | |
+| 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): aplicada |
+| 5 | Hecha en código y desplegada; falta probar con todo al final | 5-dic-2026 | `ClientView`, función `mesa` v1, `migration_fase5_mesa.sql`; push con app cerrada queda en 5b |
 | 6 | Pendiente | | |
 | 7 | Pendiente | | |
 | 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
