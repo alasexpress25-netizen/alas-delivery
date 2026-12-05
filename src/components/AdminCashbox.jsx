@@ -3,8 +3,21 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { Calendar as CalendarIcon, DollarSign, Search, ChevronDown, ChevronRight } from 'lucide-react';
 import { useSettings } from '@/contexts/SettingsContext';
+import { useSalonT } from '@/lib/salonI18n';
+
+// El canal sale del propio pago (una sola tabla, sin duplicados): MOSTRADOR = venta rapida, DELIVERY/RETIRO = pedidos a domicilio o para retirar, el resto = mesas del salon.
+const channelOf = (p) => {
+  const n = String(p.table_number || '').toUpperCase();
+  if (n === 'MOSTRADOR') return 'counter';
+  if (n === 'DELIVERY' || n === 'RETIRO') return 'delivery';
+  return 'salon';
+};
+const CHANNELS = ['salon', 'delivery', 'counter'];
+const CH_COLOR = { salon: 'bg-amber-500', delivery: 'bg-sky-600', counter: 'bg-violet-600' };
 
 const AdminCashbox = ({ restaurant }) => {
+  const st = useSalonT();
+  const [channel, setChannel] = useState('all');
   const { t, formatTime, getCurrentDateLocal, getDateRangeForDay } = useSettings();
   const [payments, setPayments] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => getCurrentDateLocal());
@@ -32,10 +45,23 @@ const AdminCashbox = ({ restaurant }) => {
 
     if (data) {
       setPayments(data);
-      const sum = data.reduce((acc, curr) => acc + curr.final_amount, 0);
+      const sum = data.reduce((acc, curr) => acc + Number(curr.final_amount || 0), 0);
       setTotals({ total: sum, count: data.length });
     }
   };
+
+  const byChannel = CHANNELS.map((c) => {
+    const list = payments.filter((p) => channelOf(p) === c);
+    return { key: c, count: list.length, total: list.reduce((a, p) => a + Number(p.final_amount || 0), 0) };
+  });
+  const visible = channel === 'all' ? payments : payments.filter((p) => channelOf(p) === channel);
+  const byMethod = Object.values(visible.reduce((acc, p) => {
+    const name = p.payment_methods?.name || 'Unknown';
+    acc[name] = acc[name] || { name, count: 0, total: 0 };
+    acc[name].count += 1; acc[name].total += Number(p.final_amount || 0);
+    return acc;
+  }, {})).sort((a, b) => b.total - a.total);
+  const shownTotal = visible.reduce((a, p) => a + Number(p.final_amount || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -66,6 +92,34 @@ const AdminCashbox = ({ restaurant }) => {
              </div>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {byChannel.map((c) => (
+            <button key={c.key} onClick={() => setChannel(channel === c.key ? 'all' : c.key)}
+              className={`text-left rounded-2xl p-4 text-white shadow ${CH_COLOR[c.key]} ${channel !== 'all' && channel !== c.key ? 'opacity-40' : ''}`}>
+              <p className="text-sm opacity-90">{st(`ch_${c.key}`)}</p>
+              <p className="text-2xl font-bold truncate">${c.total.toFixed(2)}</p>
+              <p className="text-xs opacity-80">{c.count} {t('transactions')}</p>
+            </button>
+          ))}
+        </div>
+
+        {byMethod.length > 0 && (
+          <div className="bg-white rounded-2xl shadow-sm p-4">
+            <div className="flex justify-between items-baseline mb-2">
+              <h3 className="font-bold text-slate-700 text-sm">{st('by_method')}{channel !== 'all' ? ` · ${st(`ch_${channel}`)}` : ''}</h3>
+              <span className="text-sm font-bold text-slate-900">${shownTotal.toFixed(2)}</span>
+            </div>
+            <div className="space-y-1">
+              {byMethod.map((m) => (
+                <div key={m.name} className="flex justify-between text-sm">
+                  <span className="text-slate-600">{m.name} <span className="text-slate-400">({m.count})</span></span>
+                  <span className="font-medium text-slate-900">${m.total.toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl shadow-sm overflow-hidden">
             <div className="p-4 bg-slate-50 border-b border-slate-100 font-bold text-slate-700 grid grid-cols-12 gap-2 text-sm">
                 <div className="col-span-2">{t('time')}</div>
@@ -75,10 +129,10 @@ const AdminCashbox = ({ restaurant }) => {
                 <div className="col-span-2 text-right">{t('amount')}</div>
             </div>
             <div className="divide-y divide-slate-100">
-                {payments.length === 0 ? (
+                {visible.length === 0 ? (
                     <div className="p-8 text-center text-slate-400">{t('no_movements')}</div>
                 ) : (
-                    payments.map(pay => (
+                    visible.map(pay => (
                         <div key={pay.id}>
                           <div 
                             className="p-4 grid grid-cols-12 gap-2 text-sm hover:bg-slate-50 items-center cursor-pointer transition-colors"
@@ -92,7 +146,7 @@ const AdminCashbox = ({ restaurant }) => {
                                 )}
                                 {formatTime(pay.created_at)}
                             </div>
-                            <div className="col-span-2 font-bold text-slate-900">{t('table_number')} {pay.table_number}</div>
+                            <div className="col-span-2 font-bold text-slate-900">{channelOf(pay) === 'salon' ? `${t('table_number')} ${pay.table_number}` : st(`ch_${channelOf(pay)}`)}</div>
                             <div className="col-span-3 text-slate-600 truncate">{pay.group_name}</div>
                             <div className="col-span-3">
                                 <span className="bg-slate-100 px-2 py-1 rounded text-xs font-medium text-slate-600">
@@ -100,7 +154,7 @@ const AdminCashbox = ({ restaurant }) => {
                                 </span>
                             </div>
                             <div className="col-span-2 text-right font-bold text-green-600">
-                                ${pay.final_amount.toFixed(2)}
+                                ${Number(pay.final_amount || 0).toFixed(2)}
                             </div>
                           </div>
                           
@@ -128,7 +182,7 @@ const AdminCashbox = ({ restaurant }) => {
                               </div>
                               <div className="mt-2 pt-2 border-t border-slate-300 flex justify-between text-sm font-bold">
                                 <span className="text-slate-700">{t('subtotal')}</span>
-                                <span className="text-slate-900">${pay.amount.toFixed(2)}</span>
+                                <span className="text-slate-900">${Number(pay.amount || 0).toFixed(2)}</span>
                               </div>
                             </div>
                           )}
