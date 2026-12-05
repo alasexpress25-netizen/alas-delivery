@@ -23,7 +23,9 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
     email: '',
     phone: '',
     address: '',
-    transfer_alias: ''
+    transfer_alias: '',
+    pix_key: '',
+    pix_holder: ''
   });
 
   const [isSaving, setIsSaving] = useState(false);
@@ -46,7 +48,9 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
          email: restaurant.email || '',
          phone: restaurant.phone || '',
          address: restaurant.address || '',
-         transfer_alias: restaurant.transfer_alias || ''
+         transfer_alias: restaurant.transfer_alias || '',
+         pix_key: restaurant.pix_key || '',
+         pix_holder: restaurant.pix_holder || ''
        });
 
        hasInitialized.current = true;
@@ -108,7 +112,9 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
           email: settings.email,
           phone: settings.phone,
           address: settings.address,
-          transfer_alias: settings.transfer_alias
+          transfer_alias: settings.transfer_alias,
+          pix_key: (settings.pix_key || '').trim() || null,
+          pix_holder: (settings.pix_holder || '').trim() || null
         })
         .eq('id', restaurant.id);
 
@@ -141,7 +147,9 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
       email: restaurant.email || '',
       phone: restaurant.phone || '',
       address: restaurant.address || '',
-      transfer_alias: restaurant.transfer_alias || ''
+      transfer_alias: restaurant.transfer_alias || '',
+         pix_key: restaurant.pix_key || '',
+         pix_holder: restaurant.pix_holder || ''
     });
     setIsEditMode(false);
   };
@@ -311,6 +319,26 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead }) => {
                     <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Pagos y Seguridad</h4>
 
                     <div className="space-y-4">
+                        {/* Pix */}
+                        <div className="space-y-1.5">
+                            <label className="text-xs font-semibold text-slate-500 uppercase">Chave Pix</label>
+                            <input
+                                type="text"
+                                value={settings.pix_key}
+                                readOnly={!isEditing}
+                                onChange={(e) => setSettings(prev => ({...prev, pix_key: e.target.value}))}
+                                className={`w-full px-4 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+                            />
+                            <input
+                                type="text"
+                                value={settings.pix_holder}
+                                readOnly={!isEditing}
+                                onChange={(e) => setSettings(prev => ({...prev, pix_holder: e.target.value}))}
+                                className={`w-full px-4 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                placeholder="Titular do Pix"
+                            />
+                        </div>
                         {/* Alias */}
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500 uppercase">Alias de Transferencia</label>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { RefreshCw, Receipt, BellRing, Check } from 'lucide-react';
+import { RefreshCw, Receipt, BellRing, Check, X, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -21,6 +21,7 @@ const CashierTables = ({ restaurant }) => {
   const [methodId, setMethodId] = useState('');
   const [discount, setDiscount] = useState('0');
   const [busy, setBusy] = useState(false);
+  const [reason, setReason] = useState('');
   const [offline, setOffline] = useState(false);
   const lastFetch = useRef(0);
 
@@ -44,6 +45,7 @@ const CashierTables = ({ restaurant }) => {
     const ch = supabase.channel(`cashier_tables_${restaurant.id}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `restaurant_id=eq.${restaurant.id}` }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'table_payment_requests', filter: `restaurant_id=eq.${restaurant.id}` }, load)
       .subscribe();
     const iv = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 30000);
     const vis = () => { if (document.visibilityState === 'visible' && Date.now() - lastFetch.current > 5000) load(); };
@@ -93,6 +95,19 @@ const CashierTables = ({ restaurant }) => {
     load();
   };
 
+  const resolveRequest = async (accept) => {
+    const pr = current?.pay_request;
+    if (!pr) return;
+    setBusy(true);
+    const { error } = await supabase.rpc('cashier_resolve_payment_request', { p_request: pr.id, p_accept: accept, p_reason: accept ? null : reason.trim() || null });
+    setBusy(false);
+    if (error) { toast({ variant: 'destructive', title: st('error'), description: error.message }); load(); return; }
+    toast({ title: accept ? st('pay_accepted_ok') : st('pay_rejected_ok') });
+    setReason('');
+    if (accept) { setOpenTable(null); setPicked([]); }
+    load();
+  };
+
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
   if (current) {
@@ -107,6 +122,20 @@ const CashierTables = ({ restaurant }) => {
           <Button variant="outline" onClick={() => { setOpenTable(null); setPicked([]); }}>{st('cancel')}</Button>
         </div>
 
+        {current.pay_request && (
+          <div className="bg-sky-50 border-2 border-sky-300 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sky-800 font-semibold"><Wallet className="w-5 h-5" />{st('pay_req')} {current.pay_request.method_name}</div>
+            <div className="text-3xl font-bold text-slate-900">{money(current.pay_request.amount)}</div>
+            <p className="text-sm text-slate-600">{st('pay_check_hint')}</p>
+            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder={st('pay_reason')} maxLength={200}
+              className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900 text-sm" />
+            <div className="grid grid-cols-2 gap-2">
+              <Button disabled={busy} onClick={() => resolveRequest(true)} className="bg-green-600 hover:bg-green-700 text-white h-11"><Check className="w-4 h-4 mr-1" />{st('pay_confirm')}</Button>
+              <Button disabled={busy} variant="outline" onClick={() => resolveRequest(false)} className="h-11 border-red-300 text-red-700"><X className="w-4 h-4 mr-1" />{st('pay_reject')}</Button>
+            </div>
+          </div>
+        )}
+
         <div className="bg-white rounded-2xl shadow-sm divide-y divide-slate-100">
           <label className="flex items-center gap-2 p-3 text-sm font-medium text-slate-600">
             <input type="checkbox" checked={picked.length === orders.length} onChange={(e) => setPicked(e.target.checked ? orders.map((o) => o.id) : [])} />
@@ -118,7 +147,7 @@ const CashierTables = ({ restaurant }) => {
               <div className="flex-1 min-w-0">
                 <div className="flex justify-between text-sm">
                   <span className="text-slate-500">
-                    {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr_mesa' ? ` · ${st('source_qr')}` : ''}
+                    {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr' ? ` · ${st('source_qr')}` : ''}
                   </span>
                   <span className="font-bold text-slate-900">{money(o.total_amount)}</span>
                 </div>
@@ -175,13 +204,14 @@ const CashierTables = ({ restaurant }) => {
             const total = (t.orders || []).reduce((a, o) => a + Number(o.total_amount || 0), 0);
             return (
               <button key={t.table_number} onClick={() => openDetail(t)}
-                className={`text-left bg-white rounded-2xl shadow-sm p-4 border-2 ${t.bill_requested ? 'border-amber-400' : 'border-transparent'} hover:shadow-md transition`}>
+                className={`text-left bg-white rounded-2xl shadow-sm p-4 border-2 ${t.pay_request ? 'border-sky-400' : t.bill_requested ? 'border-amber-400' : 'border-transparent'} hover:shadow-md transition`}>
                 <div className="flex items-center justify-between">
                   <span className="text-lg font-bold text-slate-900">{st('table')} {t.table_number}</span>
                   {t.bill_requested && <BellRing className="w-5 h-5 text-amber-500" />}
                 </div>
                 {t.waiter_name && <p className="text-xs text-slate-500">{t.waiter_name}</p>}
-                {t.bill_requested && <p className="text-xs font-medium text-amber-600 mt-1">{st('bill_asked')}</p>}
+                {t.pay_request ? <p className="text-xs font-bold text-sky-700 mt-1">{st('pay_requested')} · {t.pay_request.method_name}</p>
+                  : t.bill_requested && <p className="text-xs font-medium text-amber-600 mt-1">{st('bill_asked')}</p>}
                 <p className="text-xl font-bold text-green-600 mt-2"><Receipt className="w-4 h-4 inline mr-1 -mt-1" />{money(total)}</p>
               </button>
             );

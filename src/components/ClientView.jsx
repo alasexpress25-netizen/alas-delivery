@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClientT } from '@/lib/clientI18n';
+import ClientPay from './ClientPay';
 
 const FN = `${import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co'}/functions/v1/mesa`;
 
@@ -219,6 +220,7 @@ const ClientView = ({ restaurantRef, table }) => {
                 <div className="flex justify-between font-bold text-lg px-1"><span>{ct('total')}</span><span>{money(bill)}</span></div>
               </div>
             )}
+            <ClientPay restaurantRef={restaurantRef} table={table} ct={ct} money={money} errText={errText} active={tab === 'table'} />
             {'Notification' in window && Notification.permission === 'default' && (
               <Button variant="outline" onClick={askNotify} className="w-full border-slate-600 text-slate-200">{ct('notify_me')}</Button>
             )}

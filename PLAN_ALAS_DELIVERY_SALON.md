@@ -161,7 +161,10 @@ Se crean tantos planes como hagan falta; agregar uno nuevo es cargar una fila, s
 - [x] Cobro por mesa en la base (`migration_fase6_cobro.sql`, aplicada): `cashier_open_tables()` lista las mesas con comandas abiertas (mozo, ayudante, aviso de cuenta pedida) y `cashier_collect_table(mesa, comandas, medio, descuento extra)` cobra en una sola transacción, con bloqueo (dos cajeros no cobran la misma comanda). Genera **un pago por mozo responsable** (comisiones), reparte el redondeo en el último, marca las comandas `paid`, libera la mesa si no quedan comandas abiertas y apaga los avisos de la mesa. Los precios salen de la base; el cliente solo elige comandas, medio y descuento.
 - [x] `CashierTables.jsx` + `lib/cashierI18n.js` (es/pt; en cae a es): pestaña **Mesas** en `CashierPanel` (visible si el plan incluye `salon`). Lista de mesas con total y marca de "pidió la cuenta", detalle con comandas seleccionables (cobro parcial/por comanda), medio de pago con su recargo o descuento, descuento extra y total. Tiempo real + refresco cada 30 s.
 - [x] Los pagos entran en `payments`, así que `AdminCashbox` (historial y totales del día) ya los muestra junto con la venta rápida.
-- [ ] Falta: pestaña de cobro de mesas en `AdminPanel` (el dueño puede cobrar con la misma función), y vista de ventas por canal (salón / delivery / mostrador) en dashboard y arqueo.
+- **Decidido (5-dic-2026): el panel del administrador NO cobra mesas.** Si el dueño quiere cobrar, entra como cajero.
+- **6b — Pago desde la mesa (decidido 5-dic-2026):** el cliente toca "Pagar", elige el medio (Efectivo, Tarjeta, Transferencia, **Pix**) y ve el monto con el recargo o descuento del medio. Para Pix y transferencia ve la clave/alias recién cuando pide pagar. Eso crea una solicitud (`table_payment_requests`); **el cliente nunca marca nada como pagado**. El cajero recibe aviso con sonido, ve el banner "El cliente pide pagar con X · $monto", controla que el dinero llegó y toca **Confirmar pago recibido** (cobra con `cashier_resolve_payment_request` → `cashier_collect_table`, un pago por mozo, mesa libre) o **Rechazar** (con motivo opcional). El cliente ve en pantalla "Pago aceptado" (con vibración) o "no se pudo confirmar". Si el cajero cobra por el camino normal, la solicitud cuenta como aceptada. Edge Function `mesa-pago` (sin JWT, monto calculado en servidor, 5 solicitudes por mesa cada 10 min). Migración `migration_fase6b_pago_cliente.sql` (aplicada).
+- **Pix:** medio de pago "Pix" cargado para los locales de Brasil; el dueño carga su Chave Pix y titular en Configuración (`restaurants.pix_key`, `pix_holder`). Pix manual (el cajero confirma en su app del banco); Pix automático con QR dinámico y confirmación por banco/Mercado Pago queda como mejora futura.
+- [ ] Falta: vista de ventas por canal (salón / delivery / mostrador) en dashboard y arqueo.
 - [ ] Falta: venta rápida del mozo (`WaiterQuickSale`), decisión pendiente.
 - **Aceptación:** el arqueo de caja del día suma salón + delivery + mostrador sin duplicados (se prueba al final).
 
@@ -225,7 +228,7 @@ Facturación electrónica argentina como Edge Function, si la decisión 2 es "s�
 | 3 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `AdminTables`, `AdminStaff`, `AdminQR`, `AdminPanel` |
 | 4 | Hecha en código; falta probar con todo al final | 5-dic-2026 | `WaiterPanel`; políticas del mozo probadas en la base. 4b (ayuda entre mozos): código listo, 4c (aceptar/rechazar): aplicada |
 | 5 | Hecha en código y desplegada; falta probar con todo al final | 5-dic-2026 | `ClientView`, función `mesa` v1, `migration_fase5_mesa.sql`; push con app cerrada queda en 5b |
-| 6 | Hecha en base y cajero; faltan dueño y vista por canal | 5-dic-2026 | `CashierTables`, `cashier_collect_table` |
+| 6 | Hecha en base, cajero y cliente (6b pago desde la mesa + Pix); falta vista por canal | 5-dic-2026 | `CashierTables`, `cashier_collect_table` |
 | 7 | Pendiente | | |
 | 7b | Hecha en base y backend; falta cargar precios y probar pago | 5-dic-2026 | Suscripciones por módulos (sección 2.1) |
 | 8 | Pendiente | | |
