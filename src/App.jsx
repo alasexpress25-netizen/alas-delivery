@@ -18,6 +18,7 @@ const KitchenPanel = lazy(() => import('@/components/KitchenPanel'));
 const CashierPanel = lazy(() => import('@/components/CashierPanel'));
 const DeliveryPanel = lazy(() => import('@/components/DeliveryPanel'));
 const DriverPanel = lazy(() => import('@/components/DriverPanel'));
+const WaiterPanel = lazy(() => import('@/components/WaiterPanel'));
 
 const LoadingFallback = () => (
   <div className="h-screen flex items-center justify-center bg-slate-900 text-white">
@@ -49,7 +50,7 @@ const AppContent = () => {
            await setClientRestaurant(restaurantParam);
          }
          // El acceso de staff ahora exige PIN: el deep link solo preselecciona el perfil
-         if (['kitchen', 'cashier', 'delivery', 'driver'].includes(roleParam)) {
+         if (['kitchen', 'cashier', 'delivery', 'driver', 'waiter'].includes(roleParam)) {
              setPendingRole(roleParam);
          }
        };
@@ -122,6 +123,10 @@ const AppContent = () => {
                 {activeRole.role === 'driver' && (
                     restaurant ? <DriverPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
                 )}
+
+                {activeRole.role === 'waiter' && (
+                    restaurant ? <WaiterPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
+                )}
               </>
             )}
           </Suspense>
@@ -130,7 +135,7 @@ const AppContent = () => {
   );
 
   // Staff roles accessed via QR skip subscription check
-  const isStaffRole = activeRole && ['kitchen', 'cashier', 'delivery', 'driver'].includes(activeRole.role);
+  const isStaffRole = activeRole && ['kitchen', 'cashier', 'delivery', 'driver', 'waiter'].includes(activeRole.role);
 
   return restaurant && !isStaffRole ? (
       <SubscriptionBlocker>
