@@ -403,7 +403,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         </TabsContent>
         {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onGoModules={() => setActiveTab('dashboard')} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
-        {inventoryModule && <TabsContent value="inventario"><InventoryManager restaurant={restaurant} role="owner" /></TabsContent>}
+        {inventoryModule && <TabsContent value="inventario"><div className="bg-slate-100 text-slate-900 p-2 sm:p-4 rounded-xl"><InventoryManager restaurant={restaurant} role="owner" /></div></TabsContent>}
         <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} deliveryActive={deliveryOn} /></TabsContent>
         <TabsContent value="subscription">
              <SubscriptionPanel restaurant={restaurant} />
