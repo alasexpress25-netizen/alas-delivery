@@ -21,14 +21,37 @@ const DriverPanel = lazy(() => import('@/components/DriverPanel'));
 const WaiterPanel = lazy(() => import('@/components/WaiterPanel'));
 const ClientView = lazy(() => import('@/components/ClientView'));
 
-const LoadingFallback = () => (
-  <div className="h-screen flex items-center justify-center bg-app-canvas text-white">
-    <div className="flex flex-col items-center gap-4">
-      <Loader2 className="w-10 h-10 animate-spin text-orange-500"/>
-      <p className="text-sm text-slate-400 animate-pulse">Cargando...</p>
+const LoadingFallback = () => {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    // Si la carga se cuelga (red lenta, token por renovar, archivo viejo tras una actualización), se ofrece
+    // recargar y, si sigue colgada, se recarga sola una vez (lo mismo que hacés a mano con F5).
+    const t1 = setTimeout(() => setSlow(true), 8000);
+    const t2 = setTimeout(() => {
+      try {
+        const last = Number(sessionStorage.getItem('alas_autoreload') || 0);
+        if (Date.now() - last > 60000) {
+          sessionStorage.setItem('alas_autoreload', String(Date.now()));
+          window.location.reload();
+        }
+      } catch { /* sin sessionStorage: solo queda el botón */ }
+    }, 20000);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, []);
+  return (
+    <div className="h-screen flex items-center justify-center bg-app-canvas text-white">
+      <div className="flex flex-col items-center gap-4">
+        <Loader2 className="w-10 h-10 animate-spin text-orange-500"/>
+        <p className="text-sm text-slate-400 animate-pulse">Cargando...</p>
+        {slow && (
+          <button onClick={() => window.location.reload()} className="mt-2 px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-semibold">
+            Tarda demasiado · Recargar
+          </button>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 const AppContent = () => {
   const { restaurant, setClientRestaurant, loading, user, signOut } = useAuth();

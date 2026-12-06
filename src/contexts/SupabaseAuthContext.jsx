@@ -81,19 +81,30 @@ export const AuthProvider = ({ children }) => {
     // (Recovery flow needs to allow password update without full restaurant context initially)
     const isRecovery = window.location.hash.includes('type=recovery');
     
-    if (currentUser && !isRecovery) {
-      await loadRestaurantContext(currentUser.id, currentUser);
-      if (!currentUser.app_metadata?.staff) recordAccess(currentUser.id); // Etapa 4: no bloquea ni espera
-    } else {
-      setRestaurant(null);
+    try {
+      if (currentUser && !isRecovery) {
+        await loadRestaurantContext(currentUser.id, currentUser);
+        if (!currentUser.app_metadata?.staff) recordAccess(currentUser.id); // Etapa 4: no bloquea ni espera
+      } else {
+        setRestaurant(null);
+      }
+    } finally {
+      setLoading(false); // pase lo que pase, nunca dejar la pantalla en "Cargando..."
     }
-    setLoading(false);
   }, []);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => handleSession(session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => handleSession(session));
-    return () => subscription.unsubscribe();
+    let alive = true;
+    supabase.auth.getSession()
+      .then(({ data: { session } }) => handleSession(session))
+      .catch((e) => { console.error('getSession falló', e); if (alive) setLoading(false); });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      // Importante: NO hacer consultas a Supabase dentro de este callback (ni esperarlas). Al abrir la app con el
+      // token vencido, Supabase lo renueva y mantiene un bloqueo interno; si el callback consulta la base antes de
+      // que termine, se traba para siempre y queda el "Cargando...". Se difiere al siguiente ciclo.
+      setTimeout(() => { if (alive) handleSession(session); }, 0);
+    });
+    return () => { alive = false; subscription.unsubscribe(); };
   }, [handleSession]);
 
   const registerRestaurant = useCallback(async (email, password, restaurantName) => {
