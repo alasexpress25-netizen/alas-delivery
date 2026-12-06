@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { translations } from '@/lib/translations';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 
@@ -65,10 +65,11 @@ export const SettingsProvider = ({ children }) => {
       }
   };
 
-  const t = (key) => {
+  // Estable mientras no cambie el idioma (ver nota en los hooks use*T de src/lib).
+  const t = useCallback((key) => {
     const dict = translations[lang] || translations['es'];
     return dict[key] || key;
-  };
+  }, [lang]);
 
   const getTimezone = () => {
       return restaurant?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;

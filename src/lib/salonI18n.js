@@ -1,4 +1,5 @@
 // Textos del salón (es / pt / en). Se fusionan con translations.js en la Fase 7.
+import { useMemo } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
 
 const TXT = {
@@ -75,8 +76,12 @@ const TXT = {
 
 export const useSalonT = () => {
   const { lang } = useSettings();
-  const dict = TXT[lang] || TXT.es;
-  return (key) => dict[key] || TXT.es[key] || key;
+  // La función debe ser estable (cambia solo con el idioma): si se recrea en cada render,
+  // los useCallback/useEffect que la usan como dependencia se disparan en bucle (recargas y parpadeo).
+  return useMemo(() => {
+    const dict = TXT[lang] || TXT.es;
+    return (key) => dict[key] || TXT.es[key] || key;
+  }, [lang]);
 };
 
 export default TXT;
