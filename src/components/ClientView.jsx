@@ -6,6 +6,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useClientT } from '@/lib/clientI18n';
 import ClientPay from './ClientPay';
+import { loginPush, enablePush } from '@/lib/onesignal';
 
 const FN = `${import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co'}/functions/v1/mesa`;
 
@@ -51,6 +52,7 @@ const ClientView = ({ restaurantRef, table }) => {
   const [sending, setSending] = useState(false);
   const [busyCall, setBusyCall] = useState(null);
   const [readyBanner, setReadyBanner] = useState(false);
+  const [notifyPerm, setNotifyPerm] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const seenReady = useRef(null);
   const [client, setClient] = useState(() => loadClient(restaurantRef, table));
   const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&client=${encodeURIComponent(client.token)}`;
@@ -84,10 +86,10 @@ const ClientView = ({ restaurantRef, table }) => {
     if (seenReady.current && [...ready].some((id) => !seenReady.current.has(id))) {
       if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
       setReadyBanner(true);
-      try { if ('Notification' in window && Notification.permission === 'granted') new Notification(ct('ready_alert')); } catch { /* no disponible */ }
+      // El aviso con la pantalla apagada lo manda el servidor (push). new Notification() no funciona en Chrome para Android.
     }
     seenReady.current = ready;
-  }, [qs, ct]);
+  }, [qs]);
 
   useEffect(() => { loadMenu(); }, [loadMenu]);
 
@@ -129,7 +131,24 @@ const ClientView = ({ restaurantRef, table }) => {
     toast({ title: r.data?.already ? ct('already') : ct(type === 'call_waiter' ? 'called' : 'billed') });
   };
 
-  const askNotify = async () => { try { if ('Notification' in window) await Notification.requestPermission(); } catch { /* no disponible */ } };
+  // Aviso real al celular cuando el pedido está listo (push): el dispositivo se asocia a este cliente de la mesa.
+  // Funciona con la pantalla apagada y con la pestaña cerrada; en iPhone solo si la app está agregada a la pantalla de inicio.
+  const pushId = `client_${client.token}`;
+  const pushTags = useMemo(() => ({ role: 'client', restaurant_id: info?.restaurant?.id || '', table: String(table) }), [info, table]);
+  const askNotify = async () => {
+    try {
+      await loginPush(pushId, pushTags);
+      await enablePush();
+    } catch { /* bloqueador o sin conexión: queda el aviso en pantalla */ }
+    if ('Notification' in window) setNotifyPerm(Notification.permission);
+    if ('Notification' in window && Notification.permission === 'granted') toast({ title: ct('notify_on') });
+  };
+
+  // Si ya había dado permiso antes (otra visita), se vuelve a asociar este dispositivo sin preguntar nada
+  useEffect(() => {
+    if (!info || notifyPerm !== 'granted') return;
+    loginPush(pushId, pushTags).then(() => enablePush()).catch(() => {});
+  }, [info, notifyPerm, pushId, pushTags]);
 
   const goStaff = () => { window.location.href = `${window.location.origin}${import.meta.env.BASE_URL}?role=waiter&r=${encodeURIComponent(restaurantRef)}`; };
 
@@ -374,7 +393,7 @@ const ClientView = ({ restaurantRef, table }) => {
               </div>
             )}
             <ClientPay restaurantRef={restaurantRef} table={table} clientToken={client.token} ct={ct} money={money} errText={errText} active={tab === 'table'} />
-            {'Notification' in window && Notification.permission === 'default' && (
+            {notifyPerm === 'default' && (
               <Button variant="outline" onClick={askNotify} className="w-full bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800">{ct('notify_me')}</Button>
             )}
           </>

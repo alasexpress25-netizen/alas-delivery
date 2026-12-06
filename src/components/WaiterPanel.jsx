@@ -14,10 +14,14 @@ import { logoutPush } from '@/lib/onesignal';
 import InventoryManager from '@/components/InventoryManager';
 import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
+import TabBadge from '@/components/ui/TabBadge';
+import { useAppBadge } from '@/lib/appBadge';
 
 const ALERT_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took', 'order'];
 const ALERT_KEY = { notif_order_ready: 'n_ready', call_waiter: 'n_call', request_bill: 'n_bill', helper_took: 'n_bill', order: 'n_order' };
 const CLOSED = ['paid', 'cancelled'];
+// Qué avisos son más urgentes: se muestran primero en la tarjeta de la mesa
+const URGENCY = ['call_waiter', 'request_bill', 'notif_order_ready', 'order', 'helper_took'];
 const num = (v) => parseInt(v, 10);
 const byNumber = (a, b) => num(a.table_number) - num(b.table_number);
 
@@ -167,6 +171,20 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
   };
   const ownerOf = (tn) => assign[tn] || null;
   const isHelping = (tn) => { const o = ownerOf(tn); return !!o && o !== waiterId; };
+
+  // Avisos sin atender por mesa (solo los míos): sirven para marcar cada mesa y para los contadores de las solapas
+  const alertsByTable = useMemo(() => {
+    const map = {};
+    alerts.forEach((a) => {
+      const k = String(a.table_number);
+      (map[k] = map[k] || []).push(a);
+    });
+    Object.values(map).forEach((list) => list.sort((x, y) => URGENCY.indexOf(x.type) - URGENCY.indexOf(y.type)));
+    return map;
+  }, [alerts]);
+  const tablesWithAlerts = Object.keys(alertsByTable).length;
+  // El mismo total sobre el icono de la app instalada
+  useAppBadge(alerts.length + handoffs.length);
 
   const ordersOf = useCallback((tn) => orders.filter((o) => String(o.table_number) === String(tn)), [orders]);
   const visibleTables = useMemo(() => (showAll ? tables : tables.filter((x) => assign[x.table_number] === waiterId)), [showAll, tables, assign, waiterId]);
@@ -396,9 +414,17 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
                   const open = ordersOf(tb.table_number);
                   const hasReady = open.some((o) => o.kitchen_status === 'ready' && o.status !== 'delivered');
                   const owner = assign[tb.table_number];
+                  const tAlerts = alertsByTable[String(tb.table_number)] || [];
+                  const urgent = tAlerts.some((a) => a.type === 'call_waiter' || a.type === 'request_bill');
                   return (
-                    <button key={tb.id} onClick={() => openTable(tb.table_number)} className={`relative text-left bg-slate-800 rounded-xl p-4 space-y-2 active:scale-[0.98] transition ${hasReady ? 'ring-2 ring-green-500' : ''}`}>
+                    <button key={tb.id} onClick={() => openTable(tb.table_number)} className={`relative text-left bg-slate-800 rounded-xl p-4 space-y-2 active:scale-[0.98] transition ${urgent ? 'ring-2 ring-red-500' : hasReady ? 'ring-2 ring-green-500' : ''}`}>
+                      {tAlerts.length > 0 && (
+                        <span className={`absolute -top-2 -right-2 z-10 flex items-center gap-0.5 rounded-full px-2 h-6 text-xs font-bold text-white shadow-lg ${urgent ? 'bg-red-500 animate-pulse' : 'bg-green-600'}`}>
+                          <Bell className="w-3 h-3" />{tAlerts.length}
+                        </span>
+                      )}
                       <div className="flex items-center justify-between"><span className="text-xl font-bold">{tb.table_number}</span><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${chip}`}>{label}</span></div>
+                      {tAlerts.length > 0 && <p className={`text-xs font-semibold ${urgent ? 'text-red-300' : 'text-green-300'}`}>{wt(ALERT_KEY[tAlerts[0].type])}</p>}
                       {open.length > 0 && <p className="text-xs text-slate-400 flex items-center gap-1"><Receipt className="w-3 h-3" />{open.length} · ${open.reduce((s, o) => s + Number(o.total_amount || 0), 0).toLocaleString()}</p>}
                       {showAll && owner && owner !== waiterId && <p className="text-[11px] text-slate-500 truncate">{waiterName(owner)}</p>}
                     </button>
@@ -438,10 +464,13 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
       </div>
 
       <nav className={`fixed bottom-0 inset-x-0 bg-slate-800 border-t border-slate-700 grid ${inventoryOn ? 'grid-cols-3' : 'grid-cols-2'}`}>
-        <button onClick={() => setTab('tables')} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'tables' ? 'text-orange-400' : 'text-slate-400'}`}><Armchair className="w-5 h-5" />{wt('tables')}</button>
+        <button onClick={() => setTab('tables')} className={`py-3 flex flex-col items-center gap-0.5 text-xs relative ${tab === 'tables' ? 'text-orange-400' : 'text-slate-400'}`}>
+          <Armchair className="w-5 h-5" />{wt('tables')}
+          <TabBadge count={tablesWithAlerts} className="absolute top-1.5 left-1/2 ml-2" />
+        </button>
         <button onClick={() => setTab('alerts')} className={`py-3 flex flex-col items-center gap-0.5 text-xs relative ${tab === 'alerts' ? 'text-orange-400' : 'text-slate-400'}`}>
           <Bell className="w-5 h-5" />{wt('alerts')}
-          {alerts.length + handoffs.length > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-red-500 text-white text-[10px] px-1.5 rounded-full font-bold">{alerts.length + handoffs.length}</span>}
+          <TabBadge count={alerts.length + handoffs.length} className="absolute top-1.5 left-1/2 ml-2" />
         </button>
         {inventoryOn && <button onClick={() => setTab('inventory')} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'inventory' ? 'text-orange-400' : 'text-slate-400'}`}><Package className="w-5 h-5" />{iv('inventory')}</button>}
       </nav>

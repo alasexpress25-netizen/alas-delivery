@@ -50,10 +50,13 @@ export function initOneSignal() {
 export async function loginPush(externalId, tags = {}) {
   if (!externalId) return;
   const OS = await initOneSignal();
-  if (loggedAs !== externalId) {
+  // Se compara con lo que OneSignal tiene realmente asociado a este dispositivo (no solo con lo que recordamos acá):
+  // si otro puesto inició/cerró sesión en el mismo equipo, el dispositivo quedó atado a otra persona o a ninguna.
+  const current = OS.User?.externalId ?? loggedAs;
+  if (current !== externalId) {
     await OS.login(externalId);
-    loggedAs = externalId;
   }
+  loggedAs = externalId;
   if (Object.keys(tags).length) OS.User.addTags(tags);
 }
 

@@ -18,6 +18,9 @@ import InventoryManager from './InventoryManager';
 import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useCashierT } from '@/lib/cashierI18n';
+import TabBadge from '@/components/ui/TabBadge';
+import { useCashierBadges } from '@/hooks/useCashierBadges';
+import { useAppBadge } from '@/lib/appBadge';
 
 const CashierPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
@@ -44,6 +47,11 @@ const CashierPanel = ({ onLogout, restaurant }) => {
   const salonOn = hasModule(entitlements, 'salon') && restaurant?.salon_enabled === true;
   const inventoryOn = hasModule(entitlements, 'inventory') && restaurant?.inventory_enabled !== false;
 
+  // Contadores de pendientes en las solapas (mesas que piden cobrar y movimientos de stock nuevos)
+  // y el mismo total sobre el icono de la app instalada.
+  const badges = useCashierBadges({ restaurantId: restaurant?.id, salonOn, inventoryOn, activeTab });
+  useAppBadge(badges.total);
+
   const fetchNotifications = useCallback(async () => {
     if (!restaurant) return;
     const { data } = await supabase
@@ -51,6 +59,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
       .select('*')
       .eq('restaurant_id', restaurant.id)
       .eq('status', 'sent')
+      .neq('type', 'stock_movement') // los movimientos de stock se avisan en la solapa Inventario
       .order('created_at', { ascending: false })
       .limit(20);
     
@@ -72,6 +81,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
       .on('postgres_changes', 
         { event: 'INSERT', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` },
         (payload) => {
+          if (payload.new.type === 'stock_movement') return;
           setNotifications(prev => [payload.new, ...prev]);
           playNotificationSound();
           toast({
@@ -281,6 +291,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
               >
                 <Armchair className="w-4 h-4" />
                 <span>{ct('tab')}</span>
+                <TabBadge count={badges.tables} />
               </TabsTrigger>
             )}
             {inventoryOn && (
@@ -290,6 +301,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
               >
                 <Package className="w-4 h-4" />
                 <span>{iv('inventory')}</span>
+                <TabBadge count={badges.stock} />
               </TabsTrigger>
             )}
           </TabsList>

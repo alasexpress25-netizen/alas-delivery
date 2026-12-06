@@ -1,0 +1,266 @@
+// Envía avisos push (OneSignal, prioridad alta) a mozo, cocina, delivery, repartidor, caja y, ahora, al cliente de la mesa.
+// Entradas (POST):
+//  - { action: 'notification', id }   -> trigger sobre `notifications` (avisos del mozo).
+//  - { action: 'event', kind, id }    -> trigger sobre orders / delivery_orders / table_payment_requests.
+//       kind: kitchen_new | delivery_new | driver_ready | cashier_payment | client_ready (pedido listo para el cliente de la mesa)
+//  - { action: 'test' }               -> la pide el propio personal logueado (JWT) para probar que sus avisos llegan.
+// verify_jwt está apagado porque los triggers no tienen JWT: la autenticación y las validaciones se hacen acá adentro.
+//
+// Cambios respecto de la versión anterior:
+//  - Nuevo kind 'client_ready' (destinatario `client_<token>`, abre la mesa del cliente al tocar el aviso).
+//  - La respuesta incluye `delivered` (false si OneSignal no tenía ningún dispositivo suscrito) para que la prueba sea honesta.
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+
+const OS_URL = 'https://api.onesignal.com/notifications';
+const SITE_URL = 'https://alasdelivery.alastecno.com/';
+const WAITER_TYPES = ['notif_order_ready', 'call_waiter', 'request_bill', 'helper_took', 'order'];
+const STAFF_ROLES = ['kitchen', 'cashier', 'delivery', 'driver'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const CLIENT_TOKEN = /^[A-Za-z0-9_-]{16,64}$/;
+const FRESH_MS = 2 * 60 * 1000;
+const CLIENT_READY_MAX_AGE_MS = 12 * 60 * 60 * 1000; // un pedido de mesa más viejo que esto ya no avisa
+
+const TXT: Record<string, Record<string, string>> = {
+  es: {
+    table: 'Mesa',
+    notif_order_ready: 'Pedido listo para entregar',
+    call_waiter: 'Te llaman',
+    request_bill: 'Piden la cuenta',
+    helper_took: 'Un compañero se encarga de tu comanda',
+    order: 'Nuevo pedido del cliente',
+    test_title: 'Prueba de avisos',
+    test_body: 'Si ves esto, vas a recibir los avisos de tu puesto.',
+    kitchen_new: '🍳 Nuevo pedido en cocina',
+    delivery_new: '🛵 Nuevo pedido de delivery',
+    delivery_new_body: 'Entró un pedido para confirmar.',
+    driver_ready: '📦 Pedido listo para retirar',
+    cashier_payment: '💵 Piden pagar',
+    client_ready: '🍽️ ¡Tu pedido está listo!',
+    client_ready_body: 'El mozo ya te lo lleva.',
+    delivery_word: 'Delivery',
+  },
+  pt: {
+    table: 'Mesa',
+    notif_order_ready: 'Pedido pronto para entregar',
+    call_waiter: 'Estão chamando',
+    request_bill: 'Pedem a conta',
+    helper_took: 'Um colega assume o seu pedido',
+    order: 'Novo pedido do cliente',
+    test_title: 'Teste de avisos',
+    test_body: 'Se você vê isto, vai receber os avisos do seu posto.',
+    kitchen_new: '🍳 Novo pedido na cozinha',
+    delivery_new: '🛵 Novo pedido de delivery',
+    delivery_new_body: 'Entrou um pedido para confirmar.',
+    driver_ready: '📦 Pedido pronto para retirar',
+    cashier_payment: '💵 Pedem para pagar',
+    client_ready: '🍽️ Seu pedido está pronto!',
+    client_ready_body: 'O garçom já está levando.',
+    delivery_word: 'Delivery',
+  },
+};
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+// UUID determinístico a partir de un texto: sirve de idempotency_key y evita que dos avisos distintos del mismo pedido choquen.
+async function uuidFrom(text: string) {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).slice(0, 16);
+  h[6] = (h[6] & 0x0f) | 0x40;
+  h[8] = (h[8] & 0x3f) | 0x80;
+  const x = Array.from(h, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+
+async function sendPush(externalIds: string[], title: string, body: string, idempotencyKey: string, tag: string, ttl = 300, url = SITE_URL) {
+  const appId = Deno.env.get('ONESIGNAL_APP_ID');
+  const key = Deno.env.get('ONESIGNAL_REST_API_KEY');
+  if (!appId || !key) throw new Error('Faltan los secretos ONESIGNAL_APP_ID / ONESIGNAL_REST_API_KEY');
+  if (!externalIds.length) return { sent: 0, delivered: false, skipped: 'sin_destinatarios' };
+  const res = await fetch(OS_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Key ${key}` },
+    body: JSON.stringify({
+      app_id: appId,
+      target_channel: 'push',
+      include_aliases: { external_id: externalIds },
+      headings: { en: title },
+      contents: { en: body },
+      url,
+      priority: 10, // prioridad alta: Android lo entrega aunque el equipo esté en reposo
+      ttl,
+      web_push_topic: tag,
+      idempotency_key: idempotencyKey,
+    }),
+  });
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`OneSignal ${res.status}: ${JSON.stringify(out).slice(0, 300)}`);
+  // OneSignal responde 200 con id vacío y "errors" cuando ningún dispositivo estaba suscrito: se avisa para no dar un falso "enviado".
+  const delivered = !!out?.id;
+  if (!delivered) console.warn('[onesignal-push] sin dispositivos para', externalIds.join(','), JSON.stringify(out?.errors ?? out).slice(0, 300));
+  return { sent: externalIds.length, delivered, onesignal: out };
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+
+  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false },
+  });
+
+  let payload: Record<string, unknown> = {};
+  try { payload = await req.json(); } catch { return json({ error: 'bad_json' }, 400); }
+
+  const langOf = async (restaurantId: string) => {
+    const { data: r } = await sb.from('restaurants').select('country').eq('id', restaurantId).maybeSingle();
+    return TXT[String(r?.country || '').toUpperCase() === 'BR' ? 'pt' : 'es'];
+  };
+
+  try {
+    // ---- Prueba: la pide el propio personal logueado ----
+    if (payload.action === 'test') {
+      const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+      if (!jwt) return json({ error: 'no_auth' }, 401);
+      const { data: u, error: uerr } = await sb.auth.getUser(jwt);
+      if (uerr || !u?.user) return json({ error: 'no_auth' }, 401);
+      const meta = u.user.app_metadata || {};
+      let target: string | null = null;
+      let restaurantId: string | null = null;
+      if (meta.waiter_id) {
+        const { data: w } = await sb.from('waiters').select('restaurant_id').eq('id', meta.waiter_id).maybeSingle();
+        if (w) { target = `waiter_${meta.waiter_id}`; restaurantId = w.restaurant_id; }
+      } else if (meta.staff === true && STAFF_ROLES.includes(String(meta.role)) && UUID.test(String(meta.restaurant_id || ''))) {
+        target = `${meta.role}_${meta.restaurant_id}`;
+        restaurantId = String(meta.restaurant_id);
+      }
+      if (!target || !restaurantId) return json({ error: 'not_staff' }, 403);
+      const t = await langOf(restaurantId);
+      const out = await sendPush([target], `✅ ${t.test_title}`, t.test_body, crypto.randomUUID(), 'test');
+      return json({ ok: true, ...out });
+    }
+
+    // ---- Aviso del mozo: lo dispara el trigger al insertar en `notifications` ----
+    if (payload.action === 'notification') {
+      const id = String(payload.id || '');
+      if (!UUID.test(id)) return json({ error: 'bad_id' }, 400);
+
+      // Se "reclama" la fila una sola vez: solo si es reciente, está en estado 'sent', es de tipo mozo y no se envió antes.
+      const since = new Date(Date.now() - FRESH_MS).toISOString();
+      const { data: claimed, error: cerr } = await sb
+        .from('notifications')
+        .update({ push_sent_at: new Date().toISOString() })
+        .eq('id', id).eq('status', 'sent').is('push_sent_at', null)
+        .in('type', WAITER_TYPES).gte('created_at', since)
+        .select('id,type,table_number,restaurant_id,waiter_id')
+        .maybeSingle();
+      if (cerr) throw cerr;
+      if (!claimed) return json({ ok: true, skipped: 'no_aplica_o_ya_enviado' });
+
+      // Destinatarios: el mozo indicado; si no, el asignado a la mesa; si no, todos los mozos activos del local.
+      let ids: string[] = [];
+      if (claimed.waiter_id) {
+        ids = [claimed.waiter_id];
+      } else {
+        const { data: a } = await sb.from('table_assignments').select('waiter_id')
+          .eq('restaurant_id', claimed.restaurant_id).eq('table_number', claimed.table_number)
+          .not('waiter_id', 'is', null).limit(1);
+        if (a && a[0]?.waiter_id) {
+          ids = [a[0].waiter_id];
+        } else {
+          const { data: ws } = await sb.from('waiters').select('id')
+            .eq('restaurant_id', claimed.restaurant_id).eq('is_active', true);
+          ids = (ws || []).map((w: { id: string }) => w.id);
+        }
+      }
+
+      const t = await langOf(claimed.restaurant_id);
+      const title = `🔔 ${t.table} ${claimed.table_number ?? ''}`.trim();
+      const out = await sendPush(ids.map((x) => `waiter_${x}`), title, t[claimed.type] || t.order, claimed.id, `n_${claimed.id}`);
+      return json({ ok: true, ...out });
+    }
+
+    // ---- Eventos de cocina, delivery, repartidor, caja y cliente: los disparan los triggers de la base ----
+    if (payload.action === 'event') {
+      const kind = String(payload.kind || '');
+      const id = String(payload.id || '');
+      if (!UUID.test(id)) return json({ error: 'bad_id' }, 400);
+      const since = Date.now() - FRESH_MS;
+      const fresh = (iso?: string | null) => !!iso && new Date(iso).getTime() >= since;
+
+      let role = '';
+      let restaurantId = '';
+      let dedupId = id;
+      let target = '';            // si queda vacío, se usa `<rol>_<local>`
+      let openUrl = SITE_URL;     // a dónde lleva el aviso al tocarlo
+      const titleKey = kind;
+      let body = '';
+
+      if (kind === 'kitchen_new') {
+        const { data: o } = await sb.from('orders')
+          .select('id,restaurant_id,table_number,source,delivery_id,status,kitchen_status,created_at').eq('id', id).maybeSingle();
+        if (!o || o.kitchen_status !== 'pending' || o.status !== 'pending' || !fresh(o.created_at)) return json({ ok: true, skipped: 'no_aplica' });
+        role = 'kitchen'; restaurantId = o.restaurant_id;
+        if (o.delivery_id) dedupId = o.delivery_id; // un pedido de delivery puede tener varias filas en orders: un solo aviso
+        const t = await langOf(restaurantId);
+        body = o.source === 'delivery' || o.delivery_id ? t.delivery_word : `${t.table} ${o.table_number ?? ''}`.trim();
+      } else if (kind === 'delivery_new') {
+        const { data: d } = await sb.from('delivery_orders')
+          .select('id,restaurant_id,status,created_at').eq('id', id).maybeSingle();
+        if (!d || d.status !== 'pending' || !fresh(d.created_at)) return json({ ok: true, skipped: 'no_aplica' });
+        role = 'delivery'; restaurantId = d.restaurant_id;
+        body = (await langOf(restaurantId)).delivery_new_body;
+      } else if (kind === 'driver_ready') {
+        const { data: d } = await sb.from('delivery_orders')
+          .select('id,restaurant_id,status,delivery_address,updated_at').eq('id', id).maybeSingle();
+        if (!d || d.status !== 'ready_for_packing' || !fresh(d.updated_at)) return json({ ok: true, skipped: 'no_aplica' });
+        role = 'driver'; restaurantId = d.restaurant_id;
+        body = String(d.delivery_address || '').slice(0, 90);
+      } else if (kind === 'cashier_payment') {
+        const { data: p } = await sb.from('table_payment_requests')
+          .select('id,restaurant_id,table_number,method_name,amount,status,created_at').eq('id', id).maybeSingle();
+        if (!p || p.status !== 'pending' || !fresh(p.created_at)) return json({ ok: true, skipped: 'no_aplica' });
+        role = 'cashier'; restaurantId = p.restaurant_id;
+        const t = await langOf(restaurantId);
+        body = [`${t.table} ${p.table_number ?? ''}`.trim(), p.method_name, p.amount != null ? String(p.amount) : ''].filter(Boolean).join(' · ');
+      } else if (kind === 'client_ready') {
+        // El pedido tarda en cocinarse, así que no se exige que sea "reciente" (2 min): se pide que siga abierto y no sea viejo.
+        const { data: o } = await sb.from('orders')
+          .select('id,restaurant_id,table_number,client_token,status,kitchen_status,created_at').eq('id', id).maybeSingle();
+        if (!o || !o.client_token || !CLIENT_TOKEN.test(String(o.client_token))) return json({ ok: true, skipped: 'no_aplica' });
+        if (o.kitchen_status !== 'ready' || ['paid', 'cancelled', 'delivered'].includes(String(o.status))) return json({ ok: true, skipped: 'no_aplica' });
+        if (Date.now() - new Date(o.created_at).getTime() > CLIENT_READY_MAX_AGE_MS) return json({ ok: true, skipped: 'viejo' });
+        role = 'client'; restaurantId = o.restaurant_id;
+        target = `client_${o.client_token}`;
+        const t = await langOf(restaurantId);
+        body = `${t.table} ${o.table_number ?? ''} · ${t.client_ready_body}`.trim();
+        openUrl = `${SITE_URL}?r=${encodeURIComponent(restaurantId)}&mesa=${encodeURIComponent(String(o.table_number ?? ''))}`;
+      } else {
+        return json({ error: 'unknown_kind' }, 400);
+      }
+
+      // Se "reclama" una sola vez por tipo y pedido: si ya se envió, no se repite (aunque llamen a esta URL desde afuera).
+      const { error: ierr } = await sb.from('push_event_log').insert({ key: `${kind}:${dedupId}` });
+      if (ierr) {
+        if ((ierr as { code?: string }).code === '23505') return json({ ok: true, skipped: 'ya_enviado' });
+        throw ierr;
+      }
+
+      const t = await langOf(restaurantId);
+      const out = await sendPush(
+        [target || `${role}_${restaurantId}`], t[titleKey], body || t.delivery_new_body,
+        await uuidFrom(`${kind}:${dedupId}`), `${kind}_${dedupId}`, 600, openUrl,
+      );
+      return json({ ok: true, ...out });
+    }
+
+    return json({ error: 'unknown_action' }, 400);
+  } catch (e) {
+    console.error('[onesignal-push]', e instanceof Error ? e.message : e);
+    return json({ error: 'push_failed', detail: e instanceof Error ? e.message : String(e) }, 500);
+  }
+});

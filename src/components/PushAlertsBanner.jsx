@@ -23,7 +23,11 @@ const PushAlertsBanner = ({ externalId, tags }) => {
     if (!externalId) return undefined;
     let alive = true;
     loginPush(externalId, JSON.parse(tagsKey)).catch(() => {}).finally(() => { if (alive) refresh(); });
-    const onVis = () => { if (document.visibilityState === 'visible') refresh(); };
+    // Al volver a la app se re-asocia el dispositivo con esta persona (se pierde si en el mismo equipo entró otro puesto)
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      loginPush(externalId, JSON.parse(tagsKey)).catch(() => {}).finally(refresh);
+    };
     document.addEventListener('visibilitychange', onVis);
     return () => { alive = false; document.removeEventListener('visibilitychange', onVis); };
   }, [externalId, tagsKey, refresh]);
@@ -41,6 +45,10 @@ const PushAlertsBanner = ({ externalId, tags }) => {
     setBusy(false);
     if (error || data?.error) {
       toast({ variant: 'destructive', title: pt('test_fail'), description: data?.detail || error?.message });
+    } else if (data?.onesignal && !data.onesignal.id) {
+      // OneSignal aceptó el pedido pero no había ningún dispositivo suscrito para entregarlo
+      toast({ variant: 'destructive', title: pt('test_nodevice_title'), description: pt('test_nodevice') });
+      refresh();
     } else {
       toast({ title: pt('test_ok') });
     }
