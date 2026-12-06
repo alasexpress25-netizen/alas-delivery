@@ -1,14 +1,138 @@
-/*
-  TEMPLATE STYLES: These styles are used as a base template.
-  AI is allowed to modify these styles as needed.
-*/
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @import url('https://fonts.googleapis.com/css2?family=Pacifico&display=swap');
 
-body {
-    @apply bg-gradient-to-br from-indigo-900 via-purple-900 to-slate-900 bg-slate-900 text-white;
-    font-family: 'DM Sans', sans-serif;
+@layer base {
+  :root {
+    --background: 210 40% 98%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 24 95% 50%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 214 32% 94%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 16% 47%;
+    --accent: 214 32% 94%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 84% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 25% 89%;
+    --input: 214 25% 86%;
+    --ring: 24 95% 53%;
+    --radius: 0.875rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    background-color: #0b0f17;
+    color: #f8fafc;
+    font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Plus Jakarta Sans', 'DM Sans', sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* 2026 Ambient Architectural Backdrop */
+  .bg-app-canvas {
+    background-color: #0b0f17;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(234, 88, 12, 0.14), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 90% 100%, rgba(56, 189, 248, 0.08), transparent 65%);
+  }
+
+  /* 2026 Tactile 3D Button Physics */
+  .btn-3d-primary {
+    background: linear-gradient(180deg, #fb923c 0%, #ea580c 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 4px 0 #9a3412,
+      0 10px 22px -6px rgba(234, 88, 12, 0.45);
+    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+  }
+  .btn-3d-primary:hover:not(:disabled) {
+    filter: brightness(1.04);
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.42),
+      0 5px 0 #9a3412,
+      0 14px 26px -6px rgba(234, 88, 12, 0.55);
+  }
+  .btn-3d-primary:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.25),
+      0 1px 0 #9a3412,
+      0 4px 10px -4px rgba(234, 88, 12, 0.35);
+  }
+
+  .btn-3d-dark {
+    background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 4px 0 #020617,
+      0 8px 18px -6px rgba(15, 23, 42, 0.55);
+    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .btn-3d-dark:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.2),
+      0 5px 0 #020617,
+      0 12px 22px -6px rgba(15, 23, 42, 0.65);
+  }
+  .btn-3d-dark:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 1px 0 #020617;
+  }
+
+  /* 2026 Satin Elevated Surface */
+  .surface-satin {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.85),
+      0 1px 2px rgba(15, 23, 42, 0.05),
+      0 12px 32px -12px rgba(15, 23, 42, 0.12);
+  }
+
+  .surface-satin-dark {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.08),
+      0 20px 44px -16px rgba(0, 0, 0, 0.6);
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-3d-primary,
+  .btn-3d-dark {
+    transition: none;
+  }
 }

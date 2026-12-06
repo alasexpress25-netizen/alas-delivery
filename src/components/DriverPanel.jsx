@@ -211,11 +211,11 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     <div className="max-w-7xl mx-auto space-y-6 pb-20 md:pb-10">
       <StaffPushBar role="driver" restaurantId={restaurant?.id} />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4">
         <div className="flex items-center gap-4">
           <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-16 sm:h-16" textClass="text-2xl" />
           <div>
-            <h1 className="text-xl sm:text-3xl font-bold text-slate-900">{t('driver_panel')}</h1>
+            <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900">{t('driver_panel')}</h1>
             <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
           </div>
           <div className="flex flex-col items-center pl-3 border-l border-slate-200">
@@ -235,19 +235,19 @@ const DriverPanel = ({ onLogout, restaurant }) => {
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-l-yellow-400">
-          <div className="flex items-center gap-2 text-yellow-600 mb-1">
+        <div className="bg-white p-5 rounded-2xl surface-satin border border-amber-200/80">
+          <div className="flex items-center gap-2 text-amber-600 mb-1.5">
             <Package className="w-5 h-5" />
-            <span className="text-sm font-medium">{t('driver_ready_pickup')}</span>
+            <span className="text-sm font-semibold">{t('driver_ready_pickup')}</span>
           </div>
-          <p className="text-3xl font-bold text-slate-900">{readyOrders.length}</p>
+          <p className="text-3xl font-extrabold text-slate-900 tabular-nums">{readyOrders.length}</p>
         </div>
-        <div className="bg-white p-4 rounded-xl shadow-sm border-l-4 border-l-blue-400">
-          <div className="flex items-center gap-2 text-blue-600 mb-1">
+        <div className="bg-white p-5 rounded-2xl surface-satin border border-sky-200/80">
+          <div className="flex items-center gap-2 text-sky-600 mb-1.5">
             <Clock className="w-5 h-5" />
-            <span className="text-sm font-medium">{t('driver_on_way')}</span>
+            <span className="text-sm font-semibold">{t('driver_on_way')}</span>
           </div>
-          <p className="text-3xl font-bold text-slate-900">{onWayOrders.length}</p>
+          <p className="text-3xl font-extrabold text-slate-900 tabular-nums">{onWayOrders.length}</p>
         </div>
       </div>
 

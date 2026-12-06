@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Plus, Trash2, Edit2, ImagePlus, X, Camera } from 'lucide-react';
+import { Plus, Trash2, Edit2, ImagePlus, X, Camera, Search, UtensilsCrossed } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
@@ -236,6 +236,8 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
   const [editPrepTime, setEditPrepTime] = useState('');
   const [editShowInCounter, setEditShowInCounter] = useState(true);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [menuSearch, setMenuSearch] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
 
   useEffect(() => {
     fetchMenuItems();
@@ -391,30 +393,51 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
   const itemsWithPhotos = menuItems.filter(i => i.image_url).length;
   const totalItems = menuItems.length;
 
+  const categories = Object.keys(groupedItems);
+  const filteredGroupedEntries = Object.entries(groupedItems)
+    .filter(([cat]) => selectedCategory === 'ALL' || cat === selectedCategory)
+    .map(([cat, items]) => {
+      const q = menuSearch.trim().toLowerCase();
+      const filtered = q
+        ? items.filter((i) =>
+            (i.name || '').toLowerCase().includes(q) ||
+            (i.description || '').toLowerCase().includes(q)
+          )
+        : items;
+      return [cat, filtered];
+    })
+    .filter(([, items]) => items.length > 0);
+
   return (
-    <div className="bg-white rounded-2xl shadow-xl p-6 md:p-8">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h3 className="text-xl font-bold text-slate-900">{t('menu_items')}</h3>
-          {totalItems > 0 && (
-            <p className="text-xs text-slate-500 mt-1">
-              {totalItems} items • {itemsWithPhotos} con foto
-              {itemsWithPhotos < totalItems && (
-                <span className="text-amber-600 ml-1">
-                  • {totalItems - itemsWithPhotos} sin foto para tienda
-                </span>
-              )}
-            </p>
-          )}
+    <div className="bg-white rounded-3xl border border-white/80 surface-satin p-5 sm:p-8 space-y-7">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-5">
+        <div className="flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-orange-400 to-orange-600 text-white flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_4px_0_#9a3412]">
+            <UtensilsCrossed className="w-5 h-5" />
+          </div>
+          <div>
+            <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">{t('menu_items')}</h3>
+            {totalItems > 0 && (
+              <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                {totalItems} platos · {itemsWithPhotos} con foto · {categories.length} categorías
+                {itemsWithPhotos < totalItems && (
+                  <span className="text-amber-600 font-medium ml-1">
+                    · {totalItems - itemsWithPhotos} sin foto
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
         </div>
       </div>
 
       {/* ─── Add New Item Form ─── */}
-      <form onSubmit={handleAddString} className="mb-8 border-b border-slate-100 pb-8">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+      <form onSubmit={handleAddString} className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 sm:p-6">
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">Agregar nuevo plato o bebida</p>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
           {/* Image */}
           <div className="md:col-span-3">
-            <Label className="text-sm mb-2 block">Foto (opcional)</Label>
+            <Label className="text-xs font-semibold text-slate-600 mb-2 block">Foto (opcional)</Label>
             <ImageUploader
               imageUrl={newItemImageUrl}
               onUpload={(url) => setNewItemImageUrl(url)}
@@ -432,59 +455,59 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
 
           {/* Fields */}
           <div className="md:col-span-9">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               <div className="space-y-1">
-                <Label>{t('item_name')}</Label>
+                <Label className="text-xs font-semibold text-slate-600">{t('item_name')}</Label>
                 <input
                   value={newItemName}
                   onChange={(e) => setNewItemName(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900"
+                  className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                   placeholder="Ej: Hamburguesa Completa"
                 />
               </div>
               <div className="space-y-1">
-                <Label>{t('price')}</Label>
+                <Label className="text-xs font-semibold text-slate-600">{t('price')}</Label>
                 <input
                   type="number"
                   step="0.01"
                   value={newItemPrice}
                   onChange={(e) => setNewItemPrice(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900"
+                  className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm font-mono tabular-nums text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                   placeholder={t('item_price_placeholder')}
                 />
               </div>
               <div className="space-y-1">
-                <Label>{t('subcategory')}</Label>
+                <Label className="text-xs font-semibold text-slate-600">{t('subcategory')}</Label>
                 <input
                   value={newItemSubcategory}
                   onChange={(e) => setNewItemSubcategory(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900"
+                  className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                   placeholder="Ej: Bebidas, Masas"
                 />
               </div>
               <div className="space-y-1">
-                <Label>{t('assigned_to')}</Label>
+                <Label className="text-xs font-semibold text-slate-600">{t('assigned_to')}</Label>
                 <select
                   value={newItemAssignedTo}
                   onChange={(e) => setNewItemAssignedTo(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900"
+                  className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                 >
                   <option value="Cocina">{t('kitchen')}</option>
                   <option value="Mozos">{t('waiters')}</option>
                 </select>
               </div>
               <div className="md:col-span-2 space-y-1">
-                <Label>Descripción (para tienda)</Label>
+                <Label className="text-xs font-semibold text-slate-600">Descripción (para tienda)</Label>
                 <input
                   value={newItemDescription}
                   onChange={(e) => setNewItemDescription(e.target.value)}
-                  className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900"
+                  className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                   placeholder="Ej: Con jamón, queso, huevo y papas fritas"
                 />
               </div>
             </div>
-            <div className="mt-3 flex justify-end">
-              <Button type="submit" disabled={loading || !newItemName || !newItemPrice || !newItemSubcategory}>
+            <div className="mt-4 flex justify-end">
+              <Button type="submit" disabled={loading || !newItemName || !newItemPrice || !newItemSubcategory} className="btn-3d-primary border-0 text-white px-6 rounded-xl">
                 <Plus className="w-4 h-4 mr-2" /> {t('add')}
               </Button>
             </div>
@@ -492,51 +515,99 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
         </div>
       </form>
 
+      {/* ─── Filter & Search Toolbar ─── */}
+      {totalItems > 0 && (
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+          <div className="relative sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={menuSearch}
+              onChange={(e) => setMenuSearch(e.target.value)}
+              placeholder="Buscar en el menú..."
+              className="w-full h-10 pl-10 pr-8 rounded-xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
+            />
+            {menuSearch && (
+              <button type="button" onClick={() => setMenuSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-hide pb-1 sm:pb-0">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('ALL')}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${selectedCategory === 'ALL' ? 'bg-slate-900 text-white shadow-[0_2px_0_#020617]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+            >
+              Todas ({totalItems})
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${selectedCategory === cat ? 'bg-orange-600 text-white shadow-[0_2px_0_#9a3412]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
+              >
+                {cat} ({groupedItems[cat].length})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* ─── Items List (grouped by category) ─── */}
-      <div className="space-y-6">
-        {Object.keys(groupedItems).length === 0 ? (
-          <p className="text-slate-500 italic text-center py-8">{t('menu_empty')}</p>
+      <div className="space-y-7">
+        {filteredGroupedEntries.length === 0 ? (
+          <p className="text-slate-500 italic text-center py-10">{t('menu_empty')}</p>
         ) : (
-          Object.entries(groupedItems).map(([category, items]) => (
-            <div key={category}>
-              <h4 className="text-sm font-bold text-slate-600 uppercase tracking-wide mb-2 px-1">
-                {category} <span className="text-slate-400 font-normal">({items.length})</span>
-              </h4>
-              <div className="space-y-2">
+          filteredGroupedEntries.map(([category, items]) => (
+            <div key={category} className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <h4 className="text-sm font-extrabold text-slate-800 tracking-tight flex items-center gap-2">
+                  <span>{category}</span>
+                  <span className="text-xs font-medium text-slate-400 tabular-nums">({items.length})</span>
+                </h4>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                 {items.map((item) => (
-                  <div key={item.id} className="flex items-center gap-3 p-3 bg-slate-50 rounded-xl hover:bg-slate-100 transition-colors">
+                  <div
+                    key={item.id}
+                    className="group flex items-center gap-3.5 p-3.5 bg-white rounded-2xl border border-slate-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_-3px_rgba(15,23,42,0.08)] hover:border-orange-200 hover:shadow-[0_10px_24px_-8px_rgba(15,23,42,0.14)] transition-all"
+                  >
                     {/* Thumbnail */}
-                    <div className="w-14 h-14 rounded-lg overflow-hidden flex-shrink-0 bg-slate-200">
+                    <div className="w-20 h-20 rounded-2xl overflow-hidden flex-shrink-0 bg-gradient-to-br from-slate-100 to-slate-200 border border-slate-200/70">
                       {item.image_url ? (
-                        <img src={item.image_url} alt={item.name} className="w-full h-full object-cover" />
+                        <img src={item.image_url} alt={item.name} referrerPolicy="no-referrer" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200" />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center">
-                          <Camera className="w-5 h-5 text-slate-400" />
+                        <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                          <Camera className="w-5 h-5" />
                         </div>
                       )}
                     </div>
                     {/* Info */}
                     <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{item.name}</p>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-bold text-slate-900 truncate">{item.name}</p>
+                        <p className="font-mono tabular-nums font-extrabold text-orange-600 text-base shrink-0">${item.price?.toFixed(2)}</p>
+                      </div>
                       {item.description && (
-                        <p className="text-xs text-slate-500 truncate">{item.description}</p>
+                        <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{item.description}</p>
                       )}
-                      <p className="text-xs text-slate-400">
+                      <p className="text-[11px] text-slate-400 mt-1.5 truncate">
                         {item.assigned_to || 'N/A'}
-                        {' • '}
-                        {item.show_in_delivery !== false ? '✓Delivery' : '✗Delivery'}
-                        {' • '}
-                        {item.show_in_counter !== false ? '✓Mostrador' : '✗Mostrador'}
+                        {' · '}
+                        {item.show_in_delivery !== false ? 'Delivery activo' : 'Sin delivery'}
+                        {' · '}
+                        {item.show_in_counter !== false ? 'Mostrador' : 'Sin mostrador'}
                       </p>
                     </div>
-                    {/* Price + Actions */}
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <p className="font-bold text-slate-900 text-lg">${item.price?.toFixed(2)}</p>
-                      <Button variant="ghost" size="icon" className="text-blue-500 hover:text-blue-700 hover:bg-blue-50" onClick={() => handleEdit(item)}>
-                        <Edit2 className="w-5 h-5" />
+                    {/* Actions */}
+                    <div className="flex flex-col gap-1.5 flex-shrink-0">
+                      <Button variant="outline" size="icon" className="h-8 w-8 text-sky-600 hover:text-sky-700 hover:bg-sky-50" onClick={() => handleEdit(item)}>
+                        <Edit2 className="w-3.5 h-3.5" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="text-red-500 hover:text-red-700 hover:bg-red-50" onClick={() => handleDelete(item.id)}>
-                        <Trash2 className="w-5 h-5" />
+                      <Button variant="outline" size="icon" className="h-8 w-8 text-rose-500 hover:text-rose-700 hover:bg-rose-50" onClick={() => handleDelete(item.id)}>
+                        <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </div>
                   </div>
@@ -671,7 +742,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
             <Button
               onClick={handleSaveEdit}
               disabled={loading || !isFormValid()}
-              className="bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+              className="btn-3d-primary border-0 text-white font-semibold"
             >
               {loading ? 'Guardando...' : (t('save') || 'Guardar')}
             </Button>

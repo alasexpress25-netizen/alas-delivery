@@ -206,17 +206,22 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   // 1. Pantalla de código (6 dígitos) — login y registro
   if (otpStep) {
       return (
-          <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md bg-white rounded-2xl shadow-2xl p-8">
+          <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                className="w-full max-w-md bg-white rounded-3xl border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.65)] p-8"
+              >
                   <div className="text-center space-y-5">
-                      <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-violet-100 mx-auto">
-                          <Mail className="w-8 h-8 text-violet-600" />
+                      <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-b from-orange-400 to-orange-600 shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_6px_0_#9a3412,0_12px_24px_-6px_rgba(234,88,12,0.45)] mx-auto">
+                          <Mail className="w-8 h-8 text-white" />
                       </div>
                       <div>
-                          <h3 className="text-xl font-semibold text-slate-900">{t('otp_title')}</h3>
+                          <h3 className="text-xl font-bold text-slate-900">{t('otp_title')}</h3>
                           <p className="text-sm text-slate-500 mt-2">
                               {t('otp_sent_to')}{' '}
-                              <span className="font-medium text-violet-600">{email}</span>
+                              <span className="font-semibold text-orange-600">{email}</span>
                           </p>
                       </div>
 
@@ -229,11 +234,11 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                               maxLength={6}
                               value={code}
                               onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, ''))}
-                              className="w-full p-3 border rounded-lg text-center text-3xl tracking-[0.5em] text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none"
+                              className="w-full p-3.5 border border-slate-200 bg-slate-50/70 rounded-xl text-center font-mono tabular-nums text-3xl tracking-[0.5em] text-slate-900 shadow-[inset_0_2px_4px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
                               placeholder="······"
                               required
                           />
-                          <Button type="submit" disabled={loading || code.length !== 6} className="w-full bg-violet-600 text-white h-12 text-lg hover:bg-violet-700">
+                          <Button type="submit" disabled={loading || code.length !== 6} className="w-full btn-3d-primary border-0 text-white h-12 text-base font-bold rounded-xl">
                               {loading ? <span className="animate-spin">⏳</span> : t('otp_verify_btn')}
                           </Button>
                       </form>
@@ -268,29 +273,38 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   // 3. Login/Register Screen with 2 Tabs
   if (mode === 'login' || mode === 'register') {
       return (
-          <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
+          <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
               {/* Logo and Title */}
-              <div className="mb-6 text-center">
-                  <div className="w-20 h-20 bg-gradient-to-br from-violet-500 to-purple-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg">
-                      <Store className="w-10 h-10 text-white" />
+              <div className="mb-7 text-center">
+                  <div className="w-24 h-24 bg-white rounded-[1.5rem] p-1.5 flex items-center justify-center mx-auto mb-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_0_#cbd5e1,0_20px_40px_-10px_rgba(0,0,0,0.65)] border border-white/90">
+                      <img
+                        src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
+                        alt="Alas Delivery"
+                        className="w-full h-full object-contain rounded-[1.15rem]"
+                      />
                   </div>
-                  <h1 className="text-3xl font-bold text-white">Alas Delivery</h1>
-                  <p className="text-slate-400 text-sm mt-1">{t('app_tagline')}</p>
+                  <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">Alas Delivery</h1>
+                  <p className="text-slate-400 text-sm mt-1.5">{t('app_tagline')}</p>
               </div>
 
               {/* Card with Tabs */}
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                className="w-full max-w-md bg-white rounded-3xl border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.65)] overflow-hidden"
+              >
                   {/* Language Switcher */}
-                  <div className="flex justify-end items-center gap-1 p-3 pb-0">
-                      <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+                  <div className="flex justify-end items-center gap-1 p-4 pb-0">
+                      <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] border border-slate-200/70">
                           {['es','en','pt'].map(l => (
                               <button 
                                 key={l} 
                                 onClick={() => setLang(l)} 
-                                className={`text-xs font-bold uppercase px-3 py-1.5 rounded-md transition-all ${
+                                className={`text-xs font-bold uppercase px-3 py-1.5 rounded-lg transition-all duration-150 ${
                                   lang === l 
-                                    ? 'bg-violet-600 text-white shadow-sm' 
-                                    : 'text-slate-500 hover:bg-slate-200'
+                                    ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_4px_8px_-2px_rgba(15,23,42,0.12)]' 
+                                    : 'text-slate-500 hover:text-slate-800'
                                 }`}
                               >
                                 {l}
@@ -300,29 +314,31 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                   </div>
 
                   {/* Tabs */}
-                  <div className="flex border-b border-slate-200 px-4 pt-2">
-                      <button
-                          onClick={() => setMode('login')}
-                          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all ${
-                              mode === 'login' 
-                                  ? 'border-violet-600 text-violet-600' 
-                                  : 'border-transparent text-slate-500 hover:text-slate-700'
-                          }`}
-                      >
-                          <User className="w-4 h-4" />
-                          {t('login_title')}
-                      </button>
-                      <button
-                          onClick={() => setMode('register')}
-                          className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-all ${
-                              mode === 'register' 
-                                  ? 'border-violet-600 text-violet-600' 
-                                  : 'border-transparent text-slate-500 hover:text-slate-700'
-                          }`}
-                      >
-                          <Store className="w-4 h-4" />
-                          {t('register_tab')}
-                      </button>
+                  <div className="px-5 pt-3">
+                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] border border-slate-200/70">
+                        <button
+                            onClick={() => setMode('login')}
+                            className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 ${
+                                mode === 'login' 
+                                    ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_6px_12px_-4px_rgba(15,23,42,0.14)]' 
+                                    : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                            <User className="w-4 h-4" />
+                            {t('login_title')}
+                        </button>
+                        <button
+                            onClick={() => setMode('register')}
+                            className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 ${
+                                mode === 'register' 
+                                    ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_6px_12px_-4px_rgba(15,23,42,0.14)]' 
+                                    : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                            <Store className="w-4 h-4" />
+                            {t('register_tab')}
+                        </button>
+                    </div>
                   </div>
 
                   {/* Form Content */}
@@ -330,20 +346,20 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                       <form onSubmit={handleAuth} className="space-y-4">
                           {mode === 'register' && (
                               <div>
-                                  <label className="text-xs font-bold text-slate-500 uppercase">{t('business_name')}</label>
+                                  <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('business_name')}</label>
                                   <input 
                                     value={restName} onChange={(e) => setRestName(e.target.value)} 
-                                    className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" 
+                                    className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all" 
                                     placeholder="La Pizzería de Juan" required 
                                   />
                               </div>
                           )}
                           {mode === 'register' && (
                               <div>
-                                  <label className="text-xs font-bold text-slate-500 uppercase">{t('country_label')}</label>
+                                  <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('country_label')}</label>
                                   <select
                                     value={country} onChange={(e) => setCountry(e.target.value)} required
-                                    className="w-full px-4 py-2 border rounded-lg bg-white text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none"
+                                    className="w-full px-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70 text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
                                   >
                                     <option value="">{t('select_country')}</option>
                                     <option value="AR">🇦🇷 {t('country_argentina')}</option>
@@ -353,21 +369,21 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                               </div>
                           )}
                           <div>
-                              <label className="text-xs font-bold text-slate-500 uppercase">{t('email')}</label>
+                              <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('email')}</label>
                               <input 
                                 type="email" value={email} onChange={(e) => setEmail(e.target.value)} 
-                                className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" 
+                                className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all" 
                                 placeholder={t('email_placeholder')} required 
                               />
                           </div>
 
-                          <Button type="submit" disabled={loading} className="w-full bg-violet-600 text-white h-12 text-lg hover:bg-violet-700 transition-colors">
+                          <Button type="submit" disabled={loading} className="w-full btn-3d-primary border-0 text-white h-12 text-base font-bold rounded-xl">
                               {loading ? <span className="animate-spin">⏳</span> : t('otp_send_btn')}
                           </Button>
                           <p className="text-[11px] text-slate-400 text-center">{t('otp_hint')}</p>
                           {mode === 'register' && (
                             <p className="text-[11px] text-slate-500 text-center">
-                              {t('privacy_accept')}{' '}<Link to="/privacidad" className="underline text-violet-600">{t('privacy_link')}</Link>
+                              {t('privacy_accept')}{' '}<Link to="/privacidad" className="underline text-orange-600 font-medium">{t('privacy_link')}</Link>
                             </p>
                           )}
                       </form>
@@ -375,27 +391,27 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
               </motion.div>
 
               {/* Footer */}
-              <p className="text-slate-500 text-sm mt-6">Alas Delivery © {new Date().getFullYear()} — {t('all_rights_reserved')}</p>
+              <p className="text-slate-500 text-sm mt-7">Alas Delivery © {new Date().getFullYear()} — {t('all_rights_reserved')}</p>
               <Link to="/privacidad" className="mt-2 text-xs text-slate-400 underline hover:text-slate-200">{t('privacy_link')}</Link>
               {onOwnerAccess && (
-                <button type="button" onClick={() => { setOwnerOpen(true); setOwnerMsg(''); }} className="mt-3 text-[11px] text-slate-700 hover:text-slate-500">admin</button>
+                <button type="button" onClick={() => { setOwnerOpen(true); setOwnerMsg(''); }} className="mt-3 text-[11px] text-slate-600 hover:text-slate-400">admin</button>
               )}
 
               {ownerOpen && (
-                <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={() => setOwnerOpen(false)}>
-                  <form onSubmit={handleOwnerLogin} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-2xl p-6 space-y-4 shadow-2xl">
-                    <h3 className="text-lg font-semibold text-slate-900">Acceso del propietario</h3>
+                <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOwnerOpen(false)}>
+                  <form onSubmit={handleOwnerLogin} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-3xl p-6 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.6)]">
+                    <h3 className="text-lg font-bold text-slate-900">Acceso del propietario</h3>
                     <input
                       type={OWNER_MASK_OK ? 'text' : 'password'}
                       name="owner-access-code" autoFocus autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                       data-lpignore="true" data-1p-ignore="true" data-form-type="other"
                       style={OWNER_MASK_OK ? { WebkitTextSecurity: 'disc' } : undefined}
                       value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)}
-                      placeholder="Contraseña" className="w-full px-4 py-2 border rounded-lg text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none" />
+                      placeholder="Contraseña" className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none" />
                     {ownerMsg && <p className="text-sm text-red-600">{ownerMsg}</p>}
-                    <div className="flex gap-2">
+                    <div className="flex gap-2.5">
                       <Button type="button" variant="outline" className="flex-1 text-slate-700" onClick={() => setOwnerOpen(false)}>Cancelar</Button>
-                      <Button type="submit" disabled={ownerBusy || !ownerPass} className="flex-1 bg-violet-600 text-white hover:bg-violet-700">
+                      <Button type="submit" disabled={ownerBusy || !ownerPass} className="flex-1 btn-3d-primary border-0 text-white">
                         {ownerBusy ? <span className="animate-spin">⏳</span> : 'Entrar'}
                       </Button>
                     </div>
@@ -409,71 +425,71 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   // 4. Role Selection — Only 4 roles
   if (mode === 'role_select' && !roleMode) {
       return (
-        <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-            <div className="flex items-center justify-center gap-3 mb-2">
+        <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
+            <div className="flex items-center justify-center gap-3.5 mb-2">
                 <RestaurantLogo
                     logoUrl={restaurant?.logo_url}
                     name={restaurant?.name}
-                    className="w-14 h-14"
+                    className="w-16 h-16"
                     textClass="text-2xl"
-                    ringClass="border-2 border-white/20"
+                    ringClass="border-2 border-white/25 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.6)]"
                 />
-                <h1 className="text-3xl font-bold text-white">{restaurant?.name}</h1>
+                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">{restaurant?.name}</h1>
             </div>
-            <p className="text-slate-400 mb-8">{t('select_profile')}</p>
+            <p className="text-slate-400 mb-8 text-sm sm:text-base">{t('select_profile')}</p>
             
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 md:gap-6 max-w-5xl w-full">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 md:gap-5 max-w-5xl w-full">
             <RoleCard 
-                icon={<User className="w-8 h-8 text-orange-600" />} 
+                icon={<User className="w-7 h-7 text-orange-600" />} 
                 title={t('admin')} 
                 desc="Administración" 
-                color="bg-orange-100" 
+                color="bg-gradient-to-b from-orange-50 to-orange-100 border border-orange-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fed7aa]" 
                 onClick={() => setRoleMode('owner')} 
             />
             <RoleCard 
-                icon={<Wallet className="w-8 h-8 text-cyan-600" />} 
+                icon={<Wallet className="w-7 h-7 text-cyan-600" />} 
                 title={t('cashier')} 
                 desc="Caja / Mostrador" 
-                color="bg-cyan-100" 
+                color="bg-gradient-to-b from-cyan-50 to-cyan-100 border border-cyan-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#a5f3fc]" 
                 onClick={() => setRoleMode('cashier')} 
             />
             <RoleCard 
-                icon={<Flame className="w-8 h-8 text-red-600" />} 
+                icon={<Flame className="w-7 h-7 text-red-600" />} 
                 title={t('kitchen')} 
                 desc="Cocina" 
-                color="bg-red-100" 
+                color="bg-gradient-to-b from-red-50 to-red-100 border border-red-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fecaca]" 
                 onClick={() => setRoleMode('kitchen')} 
             />
             {restaurant?.delivery_enabled !== false && (
             <RoleCard 
-                icon={<Truck className="w-8 h-8 text-green-600" />} 
+                icon={<Truck className="w-7 h-7 text-green-600" />} 
                 title={t('delivery_role')} 
                 desc="Repartidores" 
-                color="bg-green-100" 
+                color="bg-gradient-to-b from-green-50 to-green-100 border border-green-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#bbf7d0]" 
                 onClick={() => setRoleMode('delivery')} 
             />
             )}
             {restaurant?.salon_enabled !== false && (
             <RoleCard 
-                icon={<UtensilsCrossed className="w-8 h-8 text-amber-600" />} 
+                icon={<UtensilsCrossed className="w-7 h-7 text-amber-600" />} 
                 title="Mozo" 
                 desc="Salón" 
-                color="bg-amber-100" 
+                color="bg-gradient-to-b from-amber-50 to-amber-100 border border-amber-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fde68a]" 
                 onClick={() => setRoleMode('waiter')} 
             />
             )}
             {restaurant?.delivery_enabled !== false && (
             <RoleCard 
-                icon={<Bike className="w-8 h-8 text-emerald-600" />} 
+                icon={<Bike className="w-7 h-7 text-emerald-600" />} 
                 title={t('driver_role')} 
                 desc="Conductor" 
-                color="bg-emerald-100" 
+                color="bg-gradient-to-b from-emerald-50 to-emerald-100 border border-emerald-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#a7f3d0]" 
                 onClick={() => setRoleMode('driver')} 
             />
             )}
             </div>
 
-            <Button variant="outline" onClick={signOut} className="mt-12 text-slate-400 border-slate-600 hover:bg-slate-800 hover:text-white">
+            <Button variant="outline" onClick={signOut} className="mt-10 bg-slate-900/80 text-slate-300 border-slate-700 shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_3px_0_#020617] hover:bg-slate-800 hover:text-white">
                 <LogOut className="w-4 h-4 mr-2" /> {t('logout')}
             </Button>
         </div>
@@ -482,10 +498,15 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
 
   // 5. Role Auth (PIN)
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900">
-    <motion.div initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} className="w-full max-w-md p-8 bg-white rounded-2xl shadow-2xl relative">
-        <Button variant="ghost" className="absolute top-2 left-2" onClick={() => setRoleMode(null)}>{t('back')}</Button>
-        <h2 className="text-2xl font-bold text-center mb-6 text-slate-900 capitalize">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
+    <motion.div
+      initial={{ opacity: 0, scale: 0.96, y: 12 }}
+      animate={{ opacity: 1, scale: 1, y: 0 }}
+      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+      className="w-full max-w-md p-8 bg-white rounded-3xl border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.65)] relative"
+    >
+        <Button variant="ghost" className="absolute top-3 left-3 text-slate-500 hover:text-slate-900" onClick={() => setRoleMode(null)}>{t('back')}</Button>
+        <h2 className="text-2xl font-extrabold text-center mb-6 mt-2 text-slate-900 capitalize">
              {getRoleTitle(roleMode)}
         </h2>
 
@@ -494,7 +515,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                <select
                  value={waiterId}
                  onChange={(e) => setWaiterId(e.target.value)}
-                 className="w-full p-3 border rounded-lg text-slate-900 bg-white"
+                 className="w-full p-3 border border-slate-200 rounded-xl text-slate-900 bg-slate-50/70 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                >
                  <option value="">{waiters.length ? '-- Elegí tu nombre --' : 'No hay mozos disponibles'}</option>
                  {waiters.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
@@ -505,7 +526,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 placeholder={t('pin_security')}
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/[^0-9]/g, ''))}
-                className="w-full p-3 border rounded-lg text-center text-xl tracking-widest text-slate-900 focus:ring-2 focus:ring-violet-500 outline-none"
+                className="w-full p-3.5 border border-slate-200 bg-slate-50/70 rounded-xl text-center font-mono tabular-nums text-2xl tracking-[0.4em] text-slate-900 shadow-[inset_0_2px_4px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
                 autoFocus
                 maxLength={8}
              />
@@ -514,7 +535,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                 type="button" 
                 onClick={handleRoleAuth} 
                 disabled={loading}
-                className="w-full bg-violet-600 text-white h-12 hover:bg-violet-700 transition-colors"
+                className="w-full btn-3d-primary border-0 text-white h-12 text-base font-bold rounded-xl"
              >
                  {t('login_btn')} <ArrowRight className="w-4 h-4 ml-2" />
              </Button>
@@ -526,19 +547,22 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
 };
 
 const RoleCard = ({ icon, title, desc, color, onClick }) => (
-  <motion.div 
-    whileHover={{ scale: 1.05 }} 
+  <motion.button
+    type="button"
+    whileHover={{ y: -4, scale: 1.02 }} 
+    whileTap={{ y: 3, scale: 0.98 }}
+    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
     onClick={onClick} 
-    className="cursor-pointer bg-white p-6 rounded-2xl shadow-xl flex flex-col items-center gap-3 border border-transparent hover:border-slate-200 transition-all"
+    className="cursor-pointer bg-white p-6 rounded-3xl border border-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_0_#cbd5e1,0_18px_36px_-10px_rgba(0,0,0,0.45)] hover:shadow-[inset_0_1px_0_rgba(255,255,255,1),0_8px_0_#cbd5e1,0_24px_44px_-10px_rgba(234,88,12,0.28)] active:shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_2px_0_#cbd5e1,0_8px_16px_-6px_rgba(0,0,0,0.4)] flex flex-col items-center gap-3.5 text-center transition-shadow duration-150"
   >
-    <div className={`w-16 h-16 ${color} rounded-full flex items-center justify-center`}>
+    <div className={`w-16 h-16 ${color} rounded-2xl flex items-center justify-center`}>
       {icon}
     </div>
-    <div className="text-center">
+    <div>
       <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-      <p className="text-slate-500 text-sm">{desc}</p>
+      <p className="text-slate-500 text-xs sm:text-sm mt-0.5">{desc}</p>
     </div>
-  </motion.div>
+  </motion.button>
 );
 
 export default Login;

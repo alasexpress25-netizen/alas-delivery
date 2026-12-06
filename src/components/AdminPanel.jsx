@@ -200,7 +200,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   return (
     <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8 pb-20 md:pb-10">
       <DeviceReminder />
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4 relative">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4 relative">
         <div className="flex justify-between w-full sm:w-auto items-center">
             <div className="flex items-center gap-4">
                 <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-20 sm:h-20" textClass="text-2xl sm:text-3xl" ringClass="border-2 border-slate-100 shadow-md" />
@@ -276,7 +276,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
               href={`${import.meta.env.BASE_URL}privacidad`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-start sm:justify-center gap-2 h-10 px-4 rounded-md border border-input bg-background text-sm font-medium hover:bg-accent hover:text-accent-foreground w-full sm:w-auto"
+              className="inline-flex items-center justify-start sm:justify-center gap-2 h-10 px-4 rounded-xl border border-slate-200/90 bg-white text-slate-700 text-sm font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#e2e8f0] hover:bg-slate-50 hover:text-slate-900 active:translate-y-[1.5px] transition-all w-full sm:w-auto"
             >
               <Shield className="w-4 h-4" /> <span>{t('privacy_link')}</span>
             </a>
@@ -335,8 +335,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="bg-white p-2 rounded-xl shadow-sm mb-6 overflow-x-auto scrollbar-hide">
-          <TabsList className="w-full justify-start h-auto flex-nowrap bg-transparent gap-2 min-w-max p-1">
+        <div className="bg-white/95 border border-white/80 p-2 rounded-2xl surface-satin mb-6 overflow-x-auto scrollbar-hide">
+          <TabsList className="w-full justify-start h-auto flex-nowrap bg-transparent border-0 shadow-none gap-2 min-w-max p-1">
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
@@ -353,10 +353,10 @@ const AdminPanel = ({ onLogout, restaurant }) => {
 
         {/* Notification Panel */}
         {notifications.length > 0 && (
-          <div className="bg-white p-4 rounded-xl shadow-md border-l-4 border-l-orange-500 space-y-3 mb-6">
+          <div className="bg-white p-5 rounded-3xl surface-satin border border-orange-200/80 space-y-3 mb-6">
               <h3 className="font-bold text-slate-800 flex items-center gap-2 text-lg">
                   <Bell className="w-5 h-5 text-orange-500" />
-                  {t('notif_center')} <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full">{notifications.length}</span>
+                  {t('notif_center')} <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length}</span>
               </h3>
               <div className="grid gap-2">
                   {notifications.map(notif => (
@@ -414,10 +414,10 @@ const AdminPanel = ({ onLogout, restaurant }) => {
 };
 
 const TabTrigger = ({ value, icon: Icon, label, badge }) => (
-  <TabsTrigger value={value} className="px-3 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm data-[state=active]:bg-orange-600 data-[state=active]:text-white text-slate-600 rounded-lg flex items-center gap-1.5 sm:gap-2 transition-all">
+  <TabsTrigger value={value} className="px-3.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-semibold data-[state=active]:bg-gradient-to-b data-[state=active]:from-orange-500 data-[state=active]:to-orange-600 data-[state=active]:text-white data-[state=active]:shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_3px_0_#9a3412,0_8px_16px_-6px_rgba(234,88,12,0.45)] text-slate-600 hover:bg-slate-100 rounded-xl flex items-center gap-1.5 sm:gap-2 transition-all duration-150">
     <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
     {label}
-    {badge > 0 && <span className="ml-1 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold">{badge}</span>}
+    {badge > 0 && <span className="ml-1 bg-red-500 text-white text-[10px] px-1.5 py-0.5 rounded-full font-bold tabular-nums">{badge}</span>}
   </TabsTrigger>
 );
 

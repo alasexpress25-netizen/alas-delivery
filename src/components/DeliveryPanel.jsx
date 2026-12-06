@@ -15,11 +15,11 @@ const DeliveryPanel = ({ onLogout, restaurant }) => {
     <div className="max-w-7xl mx-auto space-y-6 pb-20 md:pb-10">
       <StaffPushBar role="delivery" restaurantId={restaurant?.id} />
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white p-4 sm:p-6 rounded-2xl shadow-sm gap-4">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4">
         <div className="flex items-center gap-4">
           <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-16 sm:h-16" textClass="text-2xl" />
           <div>
-            <h1 className="text-xl sm:text-3xl font-bold text-slate-900">{t('qr_role_delivery')}</h1>
+            <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900">{t('qr_role_delivery')}</h1>
             <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
           </div>
           <div className="flex flex-col items-center pl-3 border-l border-slate-200">
@@ -39,7 +39,7 @@ const DeliveryPanel = ({ onLogout, restaurant }) => {
         </div>
 
       {/* Delivery Content */}
-      <div className="bg-white p-4 sm:p-6 rounded-2xl shadow-sm">
+      <div className="bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin">
         <AdminDelivery restaurant={restaurant} isAdmin={false} />
       </div>
     </div>

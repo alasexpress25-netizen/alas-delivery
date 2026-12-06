@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
-import { Save, Percent, CreditCard, DollarSign, Smartphone, ArrowLeftRight, RotateCcw } from 'lucide-react';
+import { Save, Percent, CreditCard, DollarSign, Smartphone, ArrowLeftRight, RotateCcw, Plus, Trash2, Tag } from 'lucide-react';
 import { useSettings } from '@/contexts/SettingsContext';
 
 const AdminDiscounts = ({ restaurant }) => {
@@ -10,6 +10,8 @@ const AdminDiscounts = ({ restaurant }) => {
   const { t } = useSettings();
   const [methods, setMethods] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newPercent, setNewPercent] = useState('0');
 
   useEffect(() => {
     if(restaurant) fetchMethods();
@@ -83,10 +85,11 @@ const AdminDiscounts = ({ restaurant }) => {
     const cleanValue = Math.abs(currentVal);
 
     try {
-        await supabase.from('payment_methods').update({
+        const { error } = await supabase.from('payment_methods').update({
             modifier_value: cleanValue,
             modifier_type: type
         }).eq('id', id);
+        if (error) throw error;
         
         toast({ title: t('save') });
         await fetchMethods(); 
@@ -94,6 +97,72 @@ const AdminDiscounts = ({ restaurant }) => {
         toast({ variant: "destructive", title: t('error'), description: e.message });
     } finally {
         setLoading(false);
+    }
+  };
+
+  const handleAddItem = async (e) => {
+    e.preventDefault();
+    const cleanName = newName.trim();
+    if (!cleanName || !restaurant?.id) return;
+
+    const val = parseFloat(newPercent) || 0;
+    const type = val < 0 ? 'discount' : val > 0 ? 'tax' : 'none';
+    const cleanValue = Math.abs(val);
+
+    setLoading(true);
+    try {
+      const { data: existing } = await supabase
+        .from('payment_methods')
+        .select('id')
+        .eq('restaurant_id', restaurant.id)
+        .ilike('name', cleanName)
+        .maybeSingle();
+
+      if (existing) {
+        const { error } = await supabase
+          .from('payment_methods')
+          .update({ name: cleanName, modifier_type: type, modifier_value: cleanValue, is_active: true })
+          .eq('id', existing.id);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase
+          .from('payment_methods')
+          .insert({
+            restaurant_id: restaurant.id,
+            name: cleanName,
+            modifier_type: type,
+            modifier_value: cleanValue,
+            is_active: true,
+          });
+        if (error) throw error;
+      }
+
+      toast({ title: t('item_added') || 'Ítem agregado', description: cleanName });
+      setNewName('');
+      setNewPercent('0');
+      await fetchMethods();
+    } catch (err) {
+      toast({ variant: "destructive", title: t('error'), description: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDeactivate = async (method) => {
+    if (!window.confirm(`¿Quitar "${method.name}" de la lista de cobro?`)) return;
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from('payment_methods')
+        .update({ is_active: false })
+        .eq('id', method.id);
+      if (error) throw error;
+      toast({ title: t('item_deleted') || 'Ítem quitado', description: method.name });
+      await fetchMethods();
+    } catch (err) {
+      toast({ variant: "destructive", title: t('error'), description: err.message });
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -106,18 +175,66 @@ const AdminDiscounts = ({ restaurant }) => {
       }));
   };
 
+  const getMethodIcon = (name) => {
+    const n = (name || '').toLowerCase();
+    if (n.includes('efectivo') || n.includes('dinheiro') || n.includes('cash')) return <DollarSign className="w-5 h-5 text-emerald-600" />;
+    if (n.includes('tarjeta') || n.includes('cart') || n.includes('card')) return <CreditCard className="w-5 h-5 text-sky-600" />;
+    if (n.includes('transfer')) return <ArrowLeftRight className="w-5 h-5 text-indigo-600" />;
+    if (n.includes('mercado') || n.includes('pix') || n.includes('qr')) return <Smartphone className="w-5 h-5 text-orange-600" />;
+    return <Tag className="w-5 h-5 text-amber-600" />;
+  };
+
   return (
-    <div className="bg-white p-6 rounded-2xl shadow-sm max-w-4xl mx-auto">
-      <div className="mb-6 border-b pb-4">
-        <h2 className="text-xl font-bold flex items-center gap-2 text-slate-900">
-            <Percent className="w-6 h-6 text-blue-600" /> {t('payment_config')}
+    <div className="bg-white border border-white/80 p-6 sm:p-8 rounded-3xl surface-satin max-w-4xl mx-auto space-y-6">
+      <div className="border-b border-slate-100 pb-5">
+        <h2 className="text-xl sm:text-2xl font-extrabold flex items-center gap-2.5 text-slate-900">
+            <span className="w-10 h-10 rounded-xl bg-gradient-to-b from-orange-400 to-orange-600 text-white inline-flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_3px_0_#9a3412]">
+              <Percent className="w-5 h-5" />
+            </span>
+            {t('payment_config')}
         </h2>
-        <p className="text-slate-500 text-sm mt-1">
+        <p className="text-slate-500 text-sm mt-2">
             {t('config_desc')}
         </p>
       </div>
 
-      <div className="space-y-4">
+      {/* Add new payment method / surcharge / discount item */}
+      <form onSubmit={handleAddItem} className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 sm:p-5">
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Agregar medio de pago o recargo / descuento</p>
+        <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
+          <div className="flex-1 space-y-1">
+            <label className="text-xs font-semibold text-slate-600 block">Nombre del ítem</label>
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="Ej: Pix, QR, Recargo delivery, Efectivo USD"
+              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
+              required
+            />
+          </div>
+          <div className="sm:w-36 space-y-1">
+            <label className="text-xs font-semibold text-slate-600 block">Ajuste (%)</label>
+            <div className="flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/15">
+              <span className="text-xs font-bold text-slate-400 mr-1.5">%</span>
+              <input
+                type="number"
+                step="0.5"
+                value={newPercent}
+                onChange={(e) => setNewPercent(e.target.value)}
+                className="w-full text-center font-mono tabular-nums font-bold text-sm text-slate-900 outline-none bg-transparent"
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <Button type="submit" disabled={loading || !newName.trim()} className="btn-3d-primary border-0 text-white h-10 px-5 rounded-xl">
+            <Plus className="w-4 h-4 mr-1.5" /> {t('add') || 'Agregar'}
+          </Button>
+        </div>
+        <p className="text-[11px] text-slate-400 mt-2">Usá valores positivos (ej. +10) para recargo/sobretaxa, negativos (ej. -10) para descuento, o 0 sin ajuste.</p>
+      </form>
+
+      <div className="space-y-3">
         {methods.map(method => {
             let displayVal = 0;
             if (method._tempValue !== undefined) {
@@ -125,42 +242,55 @@ const AdminDiscounts = ({ restaurant }) => {
             } else {
                 displayVal = method.modifier_type === 'discount' ? -method.modifier_value : method.modifier_value;
             }
+            const originalVal = method.modifier_type === 'discount' ? -method.modifier_value : method.modifier_value;
+            const isDirty = displayVal !== originalVal;
             
             return (
-                <div key={method.id} className="flex flex-col sm:flex-row items-center gap-4 p-4 border border-slate-100 rounded-xl bg-slate-50 hover:bg-white transition-colors shadow-sm">
-                    <div className="w-12 h-12 rounded-full bg-white flex items-center justify-center shadow-sm border border-slate-100 shrink-0">
-                        {method.name.includes('Efectivo') && <DollarSign className="w-6 h-6 text-green-600"/>}
-                        {method.name.includes('Tarjeta') && <CreditCard className="w-6 h-6 text-blue-600"/>}
-                        {method.name.includes('Transferencia') && <ArrowLeftRight className="w-6 h-6 text-purple-600"/>}
-                        {method.name.includes('Mercado') && <Smartphone className="w-6 h-6 text-sky-500"/>}
+                <div key={method.id} className="flex flex-col sm:flex-row items-center gap-4 p-4 border border-slate-200/80 rounded-2xl bg-slate-50/70 hover:bg-white transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_-4px_rgba(15,23,42,0.08)]">
+                    <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_0_#e2e8f0] border border-slate-200/80 shrink-0">
+                        {getMethodIcon(method.name)}
                     </div>
                     
-                    <div className="flex-1 text-center sm:text-left">
-                        <h3 className="font-bold text-slate-900">{method.name}</h3>
-                        <p className="text-xs text-slate-400">
-                            {method.modifier_type === 'discount' ? t('discount') : method.modifier_type === 'tax' ? t('surcharge') : t('no_adjustment')}
+                    <div className="flex-1 text-center sm:text-left min-w-0">
+                        <h3 className="font-bold text-slate-900 truncate">{method.name}</h3>
+                        <p className={`text-xs font-medium mt-0.5 ${method.modifier_type === 'discount' ? 'text-emerald-600' : method.modifier_type === 'tax' ? 'text-rose-600' : 'text-slate-400'}`}>
+                            {method.modifier_type === 'discount' ? `${t('discount')} (-${method.modifier_value}%)` : method.modifier_type === 'tax' ? `${t('surcharge')} (+${method.modifier_value}%)` : t('no_adjustment')}
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2 bg-white p-1 rounded-lg border border-slate-200">
-                        <span className="text-xs font-bold text-slate-400 pl-2">%</span>
+                    <div className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]">
+                        <span className="text-xs font-bold text-slate-400">%</span>
                         <input 
                             type="number"
+                            step="0.5"
                             value={displayVal}
                             onChange={(e) => updateLocalValue(method.id, parseFloat(e.target.value) || 0)}
-                            className={`w-24 px-2 py-1.5 rounded-md text-center font-bold outline-none ${displayVal < 0 ? 'text-green-600' : displayVal > 0 ? 'text-red-600' : 'text-slate-900'}`}
+                            className={`w-20 px-1 py-1 rounded-md text-center font-mono tabular-nums font-bold outline-none ${displayVal < 0 ? 'text-emerald-600' : displayVal > 0 ? 'text-rose-600' : 'text-slate-900'}`}
                             placeholder="0"
                         />
                     </div>
 
-                    <Button 
-                        onClick={() => saveChanges(method.id, displayVal)} 
-                        disabled={loading}
-                        size="sm"
-                        className={`min-w-[100px] ${displayVal !== (method.modifier_type === 'discount' ? -method.modifier_value : method.modifier_value) ? 'bg-blue-600 animate-pulse text-white' : 'bg-slate-800 text-white'}`}
-                    >
-                        <Save className="w-4 h-4 mr-2" /> {t('save')}
-                    </Button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button 
+                          onClick={() => saveChanges(method.id, displayVal)} 
+                          disabled={loading}
+                          size="sm"
+                          className={`min-w-[104px] ${isDirty ? 'btn-3d-primary border-0 text-white' : 'btn-3d-dark border-0 text-white'}`}
+                      >
+                          <Save className="w-4 h-4 mr-1.5" /> {t('save')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={loading || methods.length <= 1}
+                        onClick={() => handleDeactivate(method)}
+                        className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        title="Quitar"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                 </div>
             )
         })}

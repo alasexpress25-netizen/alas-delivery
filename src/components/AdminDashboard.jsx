@@ -163,46 +163,46 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Card: Estado del Servicio */}
-        <div className="bg-slate-900 text-white rounded-2xl shadow-sm p-6 relative overflow-hidden">
-            <div className="absolute top-0 right-0 p-32 bg-white/5 rounded-full -mr-16 -mt-16 blur-3xl"></div>
+        <div className="bg-gradient-to-br from-slate-900 to-slate-950 text-white rounded-3xl border border-slate-800/90 surface-satin-dark p-6 relative overflow-hidden">
+            <div className="absolute top-0 right-0 p-32 bg-orange-500/10 rounded-full -mr-16 -mt-16 blur-3xl"></div>
             <h3 className="text-lg font-bold mb-4 flex items-center gap-2 relative z-10">
-                <TrendingUp className="w-5 h-5 text-green-400" /> {t('service_status')}
+                <TrendingUp className="w-5 h-5 text-emerald-400" /> {t('service_status')}
             </h3>
             <div className="relative z-10">
                 <p className="text-slate-400 text-sm mb-1">{t('active_alerts')}</p>
-                <p className="text-5xl font-bold">{notifications.length}</p>
+                <p className="text-5xl font-extrabold tabular-nums">{notifications.length}</p>
             </div>
         </div>
 
         {/* Card: Estado Delivery */}
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 relative overflow-hidden">
+        <div className="bg-white rounded-3xl surface-satin border border-slate-200/80 p-6 relative overflow-hidden">
             <h3 className="text-lg font-bold mb-4 flex items-center gap-2 text-slate-900">
-                <Truck className="w-5 h-5 text-purple-500" /> {t('delivery_status')}
+                <Truck className="w-5 h-5 text-orange-500" /> {t('delivery_status')}
             </h3>
-            <div className="space-y-2">
+            <div className="space-y-2.5">
                 <div className="flex justify-between items-center">
                     <p className="text-slate-600 text-sm">{t('delivery_pending')}</p>
-                    <p className="text-xl font-bold text-yellow-600">{deliveryCounts.pending}</p>
+                    <p className="text-xl font-extrabold text-amber-600 tabular-nums">{deliveryCounts.pending}</p>
                 </div>
                 <div className="flex justify-between items-center">
                     <p className="text-slate-600 text-sm">{t('delivery_preparing')}</p>
-                    <p className="text-xl font-bold text-orange-600">{deliveryCounts.preparing}</p>
+                    <p className="text-xl font-extrabold text-orange-600 tabular-nums">{deliveryCounts.preparing}</p>
                 </div>
                 <div className="flex justify-between items-center">
                     <p className="text-slate-600 text-sm">{t('delivery_on_way')}</p>
-                    <p className="text-xl font-bold text-purple-600">{deliveryCounts.on_way}</p>
+                    <p className="text-xl font-extrabold text-sky-600 tabular-nums">{deliveryCounts.on_way}</p>
                 </div>
             </div>
         </div>
       </div>
 
       {/* Restaurant Settings Full Width Section */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+      <div className="bg-white rounded-3xl surface-satin border border-slate-200/80 overflow-hidden">
         {/* Settings Header */}
-        <div className="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/50">
+        <div className="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50/70">
             <div className="flex items-center gap-4">
-                <div className="p-2.5 bg-blue-100 rounded-xl">
-                    <ShieldCheck className="w-6 h-6 text-blue-600" />
+                <div className="p-2.5 bg-gradient-to-b from-sky-50 to-sky-100 border border-sky-200/80 rounded-xl shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#bae6fd]">
+                    <ShieldCheck className="w-6 h-6 text-sky-600" />
                 </div>
                 <div>
                     <h3 className="text-lg font-bold text-slate-900">Configuración General del Negocio</h3>
@@ -213,7 +213,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                 <Button
                     onClick={() => setIsEditMode(true)}
                     variant="outline"
-                    className="bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-sm"
+                    className="text-slate-700"
                 >
                     <Pencil className="w-4 h-4 mr-2" /> Editar Configuración
                 </Button>
@@ -229,7 +229,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                     <Button
                         onClick={handleSaveSettings}
                         disabled={isSaving}
-                        className="bg-slate-900 hover:bg-slate-800 text-white min-w-[120px]"
+                        className="btn-3d-dark border-0 text-white min-w-[120px]"
                     >
                         {isSaving ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
                         Guardar

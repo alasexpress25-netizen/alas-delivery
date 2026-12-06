@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Bell, Receipt, Plus, Minus, Search, Loader2, UtensilsCrossed, ShoppingCart, WifiOff, CheckCircle2 } from 'lucide-react';
+import { Bell, Receipt, Plus, Minus, Search, Loader2, UtensilsCrossed, ShoppingCart, WifiOff, CheckCircle2, ChevronUp, ChevronDown, X, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -45,6 +45,8 @@ const ClientView = ({ restaurantRef, table }) => {
   const [offline, setOffline] = useState(false);
   const [tab, setTab] = useState('menu');
   const [cart, setCart] = useState([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [activeCategory, setActiveCategory] = useState('ALL');
   const [query, setQuery] = useState('');
   const [sending, setSending] = useState(false);
   const [busyCall, setBusyCall] = useState(null);
@@ -115,7 +117,7 @@ const ClientView = ({ restaurantRef, table }) => {
     setSending(false);
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: ct('sent_ok') });
-    setCart([]); setTab('table'); loadOrders();
+    setCart([]); setCartOpen(false); setTab('table'); loadOrders();
   };
 
   const callStaff = async (type) => {
@@ -132,25 +134,36 @@ const ClientView = ({ restaurantRef, table }) => {
   const goStaff = () => { window.location.href = `${window.location.origin}${import.meta.env.BASE_URL}?role=waiter&r=${encodeURIComponent(restaurantRef)}`; };
 
   const orderState = (o) => {
-    if (o.status === 'delivered') return [ct('s_delivered'), 'text-slate-400'];
-    if (o.kitchen_status === 'ready') return [ct('s_ready'), 'text-green-400'];
-    if (o.kitchen_status === 'cooking') return [ct('s_cooking'), 'text-amber-400'];
-    return [ct('s_pending'), 'text-sky-400'];
+    if (o.status === 'delivered') return [ct('s_delivered'), 'text-slate-400', 4];
+    if (o.kitchen_status === 'ready') return [ct('s_ready'), 'text-emerald-400', 3];
+    if (o.kitchen_status === 'cooking') return [ct('s_cooking'), 'text-amber-400', 2];
+    return [ct('s_pending'), 'text-sky-400', 1];
   };
+
+  const categories = useMemo(() => {
+    const set = new Set();
+    (info?.items || []).forEach((m) => set.add(m.subcategory || m.category || '—'));
+    return [...set];
+  }, [info]);
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (info?.items || []).filter((m) => !q || m.name.toLowerCase().includes(q))
+    return (info?.items || [])
+      .filter((m) => {
+        const cat = m.subcategory || m.category || '—';
+        if (activeCategory !== 'ALL' && cat !== activeCategory) return false;
+        return !q || m.name.toLowerCase().includes(q) || (m.description || '').toLowerCase().includes(q);
+      })
       .reduce((acc, m) => { const k = m.subcategory || m.category || '—'; (acc[k] = acc[k] || []).push(m); return acc; }, {});
-  }, [info, query]);
+  }, [info, query, activeCategory]);
 
-  if (loading) return <div className="min-h-screen bg-slate-900 flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-500" /></div>;
+  if (loading) return <div className="min-h-screen bg-app-canvas flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-500" /></div>;
 
   if (errCode || !info) {
     return (
-      <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
+      <div className="min-h-screen bg-app-canvas text-white flex flex-col items-center justify-center gap-4 p-6 text-center">
         <p className="text-lg">{errCode === 'network' ? ct('offline') : errText(errCode)}</p>
-        <Button onClick={loadMenu} className="bg-orange-600 hover:bg-orange-700 text-white">{ct('retry')}</Button>
+        <Button onClick={loadMenu} className="btn-3d-primary border-0 text-white">{ct('retry')}</Button>
         <button onClick={goStaff} className="text-xs text-slate-500 underline">{ct('staff')}</button>
       </div>
     );
@@ -161,24 +174,49 @@ const ClientView = ({ restaurantRef, table }) => {
   const bill = orders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white pb-40">
-      <div className="sticky top-0 z-20 bg-slate-900/95 backdrop-blur border-b border-slate-700 px-4 py-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {info.restaurant.logo_url && <img src={info.restaurant.logo_url} alt="" className="w-9 h-9 rounded-full object-cover" />}
-          <div className="min-w-0">
-            <p className="font-bold truncate">{info.restaurant.name}</p>
-            <p className="text-xs text-slate-400">{ct('table')} {info.table}</p>
+    <div className="min-h-screen bg-app-canvas text-white pb-44">
+      {/* Sticky Glass Header */}
+      <div className="sticky top-0 z-20 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/90 px-4 py-3 shadow-[0_12px_28px_-10px_rgba(0,0,0,0.65)]">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {info.restaurant.logo_url ? (
+              <img src={info.restaurant.logo_url} alt={info.restaurant.name} referrerPolicy="no-referrer" className="w-10 h-10 rounded-full object-cover border-2 border-white/20 shadow-md shrink-0" />
+            ) : (
+              <span className="w-10 h-10 rounded-full bg-gradient-to-b from-orange-400 to-orange-600 text-white font-extrabold flex items-center justify-center shrink-0 shadow-[0_3px_0_#9a3412]">
+                {(info.restaurant.name || 'A').charAt(0).toUpperCase()}
+              </span>
+            )}
+            <div className="min-w-0">
+              <p className="font-extrabold text-sm sm:text-base truncate">{info.restaurant.name}</p>
+              <p className="text-xs text-orange-400 font-semibold">{ct('table')} {info.table}</p>
+            </div>
           </div>
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" disabled={!!busyCall} onClick={() => callStaff('call_waiter')} className="border-slate-600 text-slate-100"><Bell className="w-4 h-4 mr-1" />{ct('call_waiter')}</Button>
-          <Button size="sm" variant="outline" disabled={!!busyCall} onClick={() => callStaff('request_bill')} className="border-slate-600 text-slate-100"><Receipt className="w-4 h-4 mr-1" />{ct('ask_bill')}</Button>
+          <div className="flex gap-2 shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busyCall}
+              onClick={() => callStaff('call_waiter')}
+              className="bg-slate-900 border-slate-700 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_3px_0_#020617] hover:bg-slate-800 hover:text-white active:translate-y-[1.5px]"
+            >
+              <Bell className="w-3.5 h-3.5 mr-1 text-orange-400" />{ct('call_waiter')}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!!busyCall}
+              onClick={() => callStaff('request_bill')}
+              className="bg-slate-900 border-slate-700 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_3px_0_#020617] hover:bg-slate-800 hover:text-white active:translate-y-[1.5px]"
+            >
+              <Receipt className="w-3.5 h-3.5 mr-1 text-emerald-400" />{ct('ask_bill')}
+            </Button>
+          </div>
         </div>
       </div>
 
-      {offline && <div className="bg-red-900/60 text-red-200 text-xs px-4 py-2 flex items-center gap-2"><WifiOff className="w-4 h-4" />{ct('offline')}</div>}
+      {offline && <div className="bg-rose-950/80 border-b border-rose-800 text-rose-200 text-xs px-4 py-2 flex items-center gap-2"><WifiOff className="w-4 h-4" />{ct('offline')}</div>}
       {readyBanner && (
-        <button onClick={() => { setReadyBanner(false); setTab('table'); }} className="w-full bg-green-600 text-white font-semibold px-4 py-3 flex items-center justify-center gap-2">
+        <button onClick={() => { setReadyBanner(false); setTab('table'); }} className="w-full bg-gradient-to-b from-emerald-500 to-emerald-600 text-white font-bold px-4 py-3 flex items-center justify-center gap-2 shadow-lg">
           <CheckCircle2 className="w-5 h-5" />{ct('ready_alert')}
         </button>
       )}
@@ -186,87 +224,207 @@ const ClientView = ({ restaurantRef, table }) => {
       <div className="p-4 space-y-4 max-w-2xl mx-auto">
         {tab === 'menu' ? (
           <>
-            <p className="text-sm text-slate-300">{ct('scan_and_order')}</p>
-            <Input value={client.name} onChange={(e) => setName(e.target.value)} placeholder={ct('your_name')} maxLength={30} className="bg-slate-800 border-slate-700 text-white" />
-            <div className="relative">
-              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-500" />
-              <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={ct('search')} className="pl-9 bg-slate-800 border-slate-700 text-white" />
+            {/* Welcome + Name + Search */}
+            <div className="bg-slate-900/80 border border-slate-800/90 rounded-2xl p-3.5 space-y-2.5 surface-satin-dark">
+              <p className="text-xs text-slate-400">{ct('scan_and_order')}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="relative">
+                  <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <Input
+                    value={client.name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={ct('your_name')}
+                    maxLength={30}
+                    className="pl-9 bg-slate-950/80 border-slate-800 text-white placeholder:text-slate-500 focus-visible:bg-slate-950 focus-visible:border-orange-500"
+                  />
+                </div>
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={ct('search')}
+                    className="pl-9 pr-8 bg-slate-950/80 border-slate-800 text-white placeholder:text-slate-500 focus-visible:bg-slate-950 focus-visible:border-orange-500"
+                  />
+                  {query && (
+                    <button type="button" onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300">
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
-            {info.items.length === 0 ? <p className="text-slate-500 text-sm">{ct('no_menu')}</p> : Object.entries(groups).map(([g, list]) => (
-              <div key={g} className="space-y-2">
-                <h4 className="text-xs uppercase tracking-wider text-slate-500">{g}</h4>
-                {list.map((m) => {
-                  const inCart = cart.find((x) => x.id === m.id);
-                  return (
-                    <div key={m.id} className="bg-slate-800 rounded-xl p-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        {m.image_url && <img src={m.image_url} alt="" loading="lazy" className="w-14 h-14 rounded-lg object-cover shrink-0" />}
-                        <div className="min-w-0">
-                          <p className="font-medium">{m.name}</p>
-                          {m.description && <p className="text-xs text-slate-400 line-clamp-2">{m.description}</p>}
-                          <p className="text-sm text-orange-400">{money(m.price)}</p>
+
+            {/* Category Selector Tabs */}
+            {categories.length > 1 && (
+              <div className="flex items-center gap-2 overflow-x-auto scrollbar-hide py-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveCategory('ALL')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeCategory === 'ALL' ? 'bg-gradient-to-b from-orange-500 to-orange-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_3px_0_#9a3412]' : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'}`}
+                >
+                  Todos
+                </button>
+                {categories.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setActiveCategory(cat)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeCategory === cat ? 'bg-gradient-to-b from-orange-500 to-orange-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_3px_0_#9a3412]' : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'}`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Menu Items */}
+            {info.items.length === 0 ? <p className="text-slate-500 text-sm text-center py-8">{ct('no_menu')}</p> : Object.entries(groups).map(([g, list]) => (
+              <div key={g} className="space-y-2.5 pt-1">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 px-1">{g}</h4>
+                <div className="space-y-2.5">
+                  {list.map((m) => {
+                    const inCart = cart.find((x) => x.id === m.id);
+                    return (
+                      <div
+                        key={m.id}
+                        className={`bg-slate-900/90 border rounded-2xl p-3.5 flex items-center justify-between gap-3 transition-all surface-satin-dark ${inCart ? 'border-orange-500/60' : 'border-slate-800/90'}`}
+                      >
+                        <div className="flex items-center gap-3.5 min-w-0">
+                          {m.image_url ? (
+                            <img src={m.image_url} alt={m.name} referrerPolicy="no-referrer" loading="lazy" className="w-20 h-20 rounded-xl object-cover shrink-0 border border-slate-700/70" />
+                          ) : (
+                            <div className="w-20 h-20 rounded-xl bg-slate-800/90 border border-slate-700/60 flex items-center justify-center shrink-0 text-slate-500">
+                              <UtensilsCrossed className="w-6 h-6" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-bold text-white leading-snug">{m.name}</p>
+                            {m.description && <p className="text-xs text-slate-400 line-clamp-2 mt-0.5">{m.description}</p>}
+                            <p className="text-sm font-mono tabular-nums font-extrabold text-orange-400 mt-1.5">{money(m.price)}</p>
+                          </div>
                         </div>
+                        {inCart ? (
+                          <div className="flex items-center gap-2 shrink-0 bg-slate-950/80 p-1 rounded-xl border border-slate-800">
+                            <button
+                              onClick={() => changeQty(m.id, -1)}
+                              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center shadow-[0_2px_0_#020617] active:translate-y-[1.5px] transition-all"
+                            >
+                              <Minus className="w-4 h-4" />
+                            </button>
+                            <span className="w-5 text-center font-mono tabular-nums font-bold text-sm">{inCart.qty}</span>
+                            <button
+                              onClick={() => changeQty(m.id, 1)}
+                              className="w-8 h-8 rounded-lg bg-gradient-to-b from-orange-500 to-orange-600 flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_2px_0_#9a3412] active:translate-y-[1.5px] transition-all"
+                            >
+                              <Plus className="w-4 h-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <Button size="sm" onClick={() => addItem(m)} className="btn-3d-primary border-0 text-white rounded-xl shrink-0">
+                            <Plus className="w-4 h-4 mr-1" />{ct('add')}
+                          </Button>
+                        )}
                       </div>
-                      {inCart ? (
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button onClick={() => changeQty(m.id, -1)} className="w-8 h-8 rounded-full bg-slate-700 flex items-center justify-center"><Minus className="w-4 h-4" /></button>
-                          <span className="w-5 text-center font-semibold">{inCart.qty}</span>
-                          <button onClick={() => changeQty(m.id, 1)} className="w-8 h-8 rounded-full bg-orange-600 flex items-center justify-center"><Plus className="w-4 h-4" /></button>
-                        </div>
-                      ) : (
-                        <Button size="sm" onClick={() => addItem(m)} className="bg-orange-600 hover:bg-orange-700 text-white shrink-0"><Plus className="w-4 h-4 mr-1" />{ct('add')}</Button>
-                      )}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             ))}
           </>
         ) : (
           <>
-            <h3 className="font-semibold text-slate-300">{ct('my_orders')}</h3>
-            {orders.length === 0 ? <p className="text-slate-500 text-sm">{ct('no_orders')}</p> : (
+            <h3 className="font-extrabold text-lg text-white">{ct('my_orders')}</h3>
+            {orders.length === 0 ? (
+              <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-8 text-center text-slate-500 text-sm">
+                {ct('no_orders')}
+              </div>
+            ) : (
               <div className="space-y-3">
                 {orders.map((o) => {
-                  const [label, color] = orderState(o);
+                  const [label, color, step] = orderState(o);
                   return (
-                    <div key={o.id} className="bg-slate-800 rounded-xl p-3 space-y-2">
-                      <p className={`text-xs font-semibold ${color}`}>{label}</p>
-                      <ul className="text-sm space-y-0.5">
-                        {o.items.map((i, k) => <li key={k} className="flex justify-between"><span>{i.qty}× {i.name}</span><span className="text-slate-400">{money(Number(i.price) * Number(i.qty))}</span></li>)}
+                    <div key={o.id} className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3 surface-satin-dark">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={`text-xs font-bold ${color}`}>{label}</p>
+                        <div className="flex items-center gap-1.5">
+                          {[1, 2, 3].map((s) => (
+                            <span
+                              key={s}
+                              className={`h-1.5 w-6 rounded-full transition-colors ${step >= s ? (step >= 3 ? 'bg-emerald-500' : 'bg-orange-500') : 'bg-slate-800'}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                      <ul className="text-sm space-y-1">
+                        {o.items.map((i, k) => (
+                          <li key={k} className="flex justify-between">
+                            <span className="text-slate-200"><span className="font-mono tabular-nums text-orange-400 mr-1.5">{i.qty}×</span>{i.name}</span>
+                            <span className="font-mono tabular-nums text-slate-400">{money(Number(i.price) * Number(i.qty))}</span>
+                          </li>
+                        ))}
                       </ul>
                     </div>
                   );
                 })}
-                <div className="flex justify-between font-bold text-lg px-1"><span>{ct('my_total')}</span><span>{money(bill)}</span></div>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3.5 flex justify-between items-center font-extrabold text-lg">
+                  <span>{ct('my_total')}</span>
+                  <span className="font-mono tabular-nums text-orange-400">{money(bill)}</span>
+                </div>
               </div>
             )}
             <ClientPay restaurantRef={restaurantRef} table={table} clientToken={client.token} ct={ct} money={money} errText={errText} active={tab === 'table'} />
             {'Notification' in window && Notification.permission === 'default' && (
-              <Button variant="outline" onClick={askNotify} className="w-full border-slate-600 text-slate-200">{ct('notify_me')}</Button>
+              <Button variant="outline" onClick={askNotify} className="w-full bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800">{ct('notify_me')}</Button>
             )}
           </>
         )}
-        <div className="text-center pt-6"><button onClick={goStaff} className="text-xs text-slate-600 underline">{ct('staff')}</button></div>
+        <div className="text-center pt-6"><button onClick={goStaff} className="text-xs text-slate-500 underline hover:text-slate-300">{ct('staff')}</button></div>
       </div>
 
+      {/* Expandable 3D Floating Cart Drawer */}
       {tab === 'menu' && cart.length > 0 && (
-        <div className="fixed bottom-14 inset-x-0 bg-slate-800 border-t border-slate-700 p-3 space-y-2 max-h-[45vh] overflow-y-auto">
-          <ul className="text-sm space-y-1">
-            {cart.map((x) => <li key={x.id} className="flex justify-between"><span>{x.qty}× {x.name}</span><span className="text-slate-400">{money(x.price * x.qty)}</span></li>)}
-          </ul>
-          <Button onClick={sendOrder} disabled={sending} className="w-full h-12 text-base bg-orange-600 hover:bg-orange-700 text-white">
-            {sending ? ct('sending') : `${ct('send')} · ${money(cartTotal)}`}
-          </Button>
+        <div className="fixed bottom-[64px] inset-x-0 z-20 px-3 pb-2 pointer-events-none">
+          <div className="max-w-2xl mx-auto bg-slate-900/95 backdrop-blur-md border border-slate-700/90 rounded-2xl p-3 space-y-2.5 shadow-[0_-8px_32px_rgba(0,0,0,0.6)] pointer-events-auto">
+            {cartOpen && (
+              <ul className="text-sm space-y-2 max-h-[30vh] overflow-y-auto border-b border-slate-800 pb-2.5">
+                {cart.map((x) => (
+                  <li key={x.id} className="flex items-center justify-between gap-2">
+                    <span className="truncate text-slate-200">{x.name}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button onClick={() => changeQty(x.id, -1)} className="w-6 h-6 rounded-md bg-slate-800 flex items-center justify-center"><Minus className="w-3 h-3" /></button>
+                      <span className="font-mono tabular-nums text-xs w-4 text-center">{x.qty}</span>
+                      <button onClick={() => changeQty(x.id, 1)} className="w-6 h-6 rounded-md bg-orange-600 flex items-center justify-center"><Plus className="w-3 h-3" /></button>
+                      <span className="font-mono tabular-nums text-slate-300 text-xs w-16 text-right">{money(x.price * x.qty)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCartOpen((o) => !o)}
+                className="h-12 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 flex items-center gap-1.5 text-xs font-bold shrink-0"
+              >
+                <span className="bg-orange-600 text-white px-2 py-0.5 rounded-full tabular-nums">{cartCount}</span>
+                {cartOpen ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+              </button>
+              <Button onClick={sendOrder} disabled={sending} className="flex-1 h-12 text-base font-bold rounded-xl btn-3d-primary border-0 text-white tabular-nums">
+                {sending ? ct('sending') : `${ct('send')} · ${money(cartTotal)}`}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 
-      <nav className="fixed bottom-0 inset-x-0 bg-slate-800 border-t border-slate-700 grid grid-cols-2">
-        <button onClick={() => setTab('menu')} className={`py-3 flex flex-col items-center gap-0.5 text-xs relative ${tab === 'menu' ? 'text-orange-400' : 'text-slate-400'}`}>
+      {/* Bottom Navigation Dock */}
+      <nav className="fixed bottom-0 inset-x-0 z-20 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-2">
+        <button onClick={() => setTab('menu')} className={`py-3 flex flex-col items-center gap-0.5 text-xs font-semibold relative transition-colors ${tab === 'menu' ? 'text-orange-400' : 'text-slate-400 hover:text-slate-200'}`}>
           <UtensilsCrossed className="w-5 h-5" />{ct('menu')}
-          {cartCount > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-orange-600 text-white text-[10px] px-1.5 rounded-full font-bold">{cartCount}</span>}
+          {cartCount > 0 && <span className="absolute top-1.5 left-1/2 ml-2 bg-orange-600 text-white text-[10px] px-1.5 rounded-full font-bold tabular-nums">{cartCount}</span>}
         </button>
-        <button onClick={() => { setTab('table'); setReadyBanner(false); }} className={`py-3 flex flex-col items-center gap-0.5 text-xs ${tab === 'table' ? 'text-orange-400' : 'text-slate-400'}`}>
+        <button onClick={() => { setTab('table'); setReadyBanner(false); }} className={`py-3 flex flex-col items-center gap-0.5 text-xs font-semibold transition-colors ${tab === 'table' ? 'text-orange-400' : 'text-slate-400 hover:text-slate-200'}`}>
           <ShoppingCart className="w-5 h-5" />{ct('my_table')}
         </button>
       </nav>

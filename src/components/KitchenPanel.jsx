@@ -327,19 +327,19 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 pb-20">
+    <div className="min-h-screen bg-app-canvas text-slate-100 pb-20">
       <StaffPushBar role="kitchen" restaurantId={restaurant?.id} />
       {/* Header */}
-      <div className="bg-slate-800 p-4 shadow-lg border-b border-slate-700 flex justify-between items-center sticky top-0 z-10">
+      <div className="bg-slate-900/85 backdrop-blur-md p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6)] border-b border-slate-800/90 flex justify-between items-center sticky top-0 z-10">
         <div className="flex items-center gap-3">
-          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" ringClass="border-2 border-slate-600" />
+          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" ringClass="border-2 border-slate-700 shadow-lg" />
           <div>
-            <h1 className="text-xl font-bold flex items-center gap-2 text-white">
-              {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500 animate-pulse" />
+            <h1 className="text-xl font-extrabold flex items-center gap-2 text-white">
+              {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500" />
             </h1>
             <p className="text-xs text-slate-400">{restaurant?.name || 'Loading...'}</p>
           </div>
-          <div className="flex flex-col items-center pl-3 border-l border-slate-700">
+          <div className="flex flex-col items-center pl-3 border-l border-slate-700/80">
             <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-600" />
             <span className="text-[8px] font-bold text-orange-400 uppercase tracking-widest mt-0.5">Alas Delivery</span>
           </div>
@@ -349,29 +349,29 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           <Button
             variant="ghost"
             onClick={toggleVoice}
-            className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}
+            className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
             title={voiceEnabled ? t('voice_enabled') : t('voice_disabled')}
           >
             {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
           </Button>
-          <Button variant="ghost" onClick={handleLogout} className="text-slate-400 hover:text-white hover:bg-slate-700">
+          <Button variant="ghost" onClick={handleLogout} className="text-slate-400 hover:text-white hover:bg-slate-800">
             <LogOut className="w-5 h-5" />
           </Button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex p-4 gap-4 justify-center">
+      <div className="flex p-4 gap-3 justify-center">
         <button
           onClick={() => setView('todo')}
-          className={`px-6 py-2 rounded-full font-bold transition-all flex items-center gap-2 ${view === 'todo' ? 'bg-orange-600 text-white shadow-lg shadow-orange-900/50 scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+          className={`px-6 py-2.5 rounded-2xl font-bold transition-all duration-150 flex items-center gap-2 tabular-nums ${view === 'todo' ? 'bg-gradient-to-b from-orange-500 to-orange-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_#9a3412,0_12px_24px_-6px_rgba(234,88,12,0.5)] -translate-y-[1px]' : 'bg-slate-800/90 text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_3px_0_#020617] hover:bg-slate-800 hover:text-slate-200 active:translate-y-[2px]'}`}
         >
           <ChefHat className="w-5 h-5" />
           {t('todo_orders')} ({todoOrders.length})
         </button>
         <button
           onClick={() => setView('done')}
-          className={`px-6 py-2 rounded-full font-bold transition-all flex items-center gap-2 ${view === 'done' ? 'bg-green-600 text-white shadow-lg shadow-green-900/50 scale-105' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
+          className={`px-6 py-2.5 rounded-2xl font-bold transition-all duration-150 flex items-center gap-2 tabular-nums ${view === 'done' ? 'bg-gradient-to-b from-emerald-500 to-emerald-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_#065f46,0_12px_24px_-6px_rgba(16,185,129,0.45)] -translate-y-[1px]' : 'bg-slate-800/90 text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_3px_0_#020617] hover:bg-slate-800 hover:text-slate-200 active:translate-y-[2px]'}`}
         >
           <CheckCircle2 className="w-5 h-5" />
           {t('done_orders')} ({doneOrders.length})

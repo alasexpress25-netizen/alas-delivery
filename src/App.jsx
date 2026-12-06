@@ -22,7 +22,7 @@ const WaiterPanel = lazy(() => import('@/components/WaiterPanel'));
 const ClientView = lazy(() => import('@/components/ClientView'));
 
 const LoadingFallback = () => (
-  <div className="h-screen flex items-center justify-center bg-slate-900 text-white">
+  <div className="h-screen flex items-center justify-center bg-app-canvas text-white">
     <div className="flex flex-col items-center gap-4">
       <Loader2 className="w-10 h-10 animate-spin text-orange-500"/>
       <p className="text-sm text-slate-400 animate-pulse">Cargando...</p>
@@ -87,7 +87,7 @@ const AppContent = () => {
   // Panel del propietario (token firmado de corta duración; cada llamada la valida el servidor)
   if (ownerToken) {
     return (
-      <div className="min-h-screen bg-slate-900 font-sans">
+      <div className="min-h-screen bg-app-canvas font-sans">
         <div className="container mx-auto px-2 sm:px-4 py-6">
           <Suspense fallback={<LoadingFallback />}>
             <AdminOwner onLogout={() => setOwnerTokenState(null)} />
@@ -111,7 +111,7 @@ const AppContent = () => {
   }
 
   const content = (
-      <div className="min-h-screen bg-slate-900 text-slate-900 font-sans">
+      <div className="min-h-screen bg-app-canvas text-slate-900 font-sans">
         <div className="container mx-auto px-2 sm:px-4 py-6">
           <Suspense fallback={<LoadingFallback />}>
             {!activeRole ? (

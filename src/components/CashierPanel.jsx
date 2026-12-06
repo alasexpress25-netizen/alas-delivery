@@ -183,13 +183,13 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     <div className="min-h-screen bg-slate-50">
       <StaffPushBar role="cashier" restaurantId={restaurant?.id} />
       {/* Header */}
-      <div className="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-10">
+      <div className="bg-white/90 backdrop-blur-md shadow-[0_6px_24px_-8px_rgba(15,23,42,0.1)] border-b border-slate-200/80 sticky top-0 z-10">
         <div className="container mx-auto px-4 py-4">
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-3">
               <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" />
               <div>
-                <h1 className="text-xl font-bold text-slate-900">{restaurant?.name}</h1>
+                <h1 className="text-xl font-extrabold text-slate-900">{restaurant?.name}</h1>
                 <p className="text-sm text-slate-500">{t('cashier')} — Mostrador</p>
               </div>
               <div className="flex flex-col items-center pl-3 border-l border-slate-200">
