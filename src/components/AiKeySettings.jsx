@@ -3,13 +3,19 @@ import { Check, KeyRound, Trash2, ExternalLink } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 
-// Hoy solo el Bot Voz usa IA, por eso se muestra una única clave (Groq).
-// La base también acepta 'groq_chat' y 'gemini', pero ninguna función las usa todavía.
+// El Bot Voz usa IA: prueba primero Groq y, si falla (límite de uso, caída), sigue con Gemini.
+// Alcanza con una sola clave; con las dos el bot es más estable.
+// La base también acepta 'groq_chat', pero ninguna función la usa todavía.
 const PROVIDERS = [
   {
-    key: 'groq_voice', label: 'Clave de Groq', hint: 'Activa el Bot Voz: tus clientes hablan y el bot arma el pedido.',
+    key: 'groq_voice', label: 'Clave de Groq (principal)', hint: 'La primera que usa el Bot Voz.',
     url: 'https://console.groq.com/keys', site: 'console.groq.com',
     steps: ['Entrá a console.groq.com y creá una cuenta o iniciá sesión.', 'En el menú elegí "API Keys".', 'Tocá "Create API Key", poné un nombre (por ejemplo, el de tu local) y creala.', 'Copiá la clave que aparece (empieza con "gsk_"): solo se muestra una vez.', 'Pegala acá y tocá Guardar.'],
+  },
+  {
+    key: 'gemini', label: 'Clave de Gemini (respaldo)', hint: 'Entra en acción solo si Groq falla. También funciona sola, sin la de Groq.',
+    url: 'https://aistudio.google.com/apikey', site: 'aistudio.google.com',
+    steps: ['Entrá a aistudio.google.com con tu cuenta de Google.', 'Elegí "Get API key" (obtener clave de API).', 'Tocá "Create API key" y elegí un proyecto o creá uno nuevo.', 'Copiá la clave que aparece y pegala acá.'],
   },
 ];
 
@@ -74,14 +80,17 @@ const AiKeySettings = ({ restaurantId }) => {
       <div className="text-sm text-slate-700 bg-blue-50 border border-blue-100 rounded-lg p-3 space-y-1">
         <p className="font-semibold">¿Para qué sirve la clave?</p>
         <p>
-          La inteligencia artificial del Bot Voz es de un proveedor externo (Groq). La clave (API key) es como una contraseña que conecta tu negocio con ese servicio: la creás en el sitio de Groq, la pegás acá y listo.
+          La inteligencia artificial del Bot Voz es de un proveedor externo (Groq o Google Gemini). La clave (API key) es como una contraseña que conecta tu negocio con ese servicio: la creás en el sitio del proveedor, la pegás acá y listo.
         </p>
         <p>
-          El consumo se factura en tu cuenta de Groq, según el plan que tengas con ellos. Sin clave, el Bot Chat, el menú y los saludos funcionan igual; lo que no funciona es la conversación por voz.
+          <span className="font-semibold">Alcanza con una sola.</span> Si cargás las dos, el bot usa Groq y, si Groq falla o se queda sin cupo, sigue automáticamente con Gemini, así tus clientes no se quedan sin atención.
+        </p>
+        <p>
+          El consumo se factura en tu cuenta del proveedor, según el plan que tengas con ellos. Sin ninguna clave, el Bot Chat, el menú y los saludos funcionan igual; lo que no funciona es la conversación por voz.
         </p>
       </div>
       <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
-        Guardamos tu clave cifrada y no se vuelve a mostrar completa. No la compartas con nadie: si creés que se filtró, borrala en el sitio de Groq y creá otra.
+        Guardamos tu clave cifrada y no se vuelve a mostrar completa. No la compartas con nadie: si creés que se filtró, borrala en el sitio del proveedor y creá otra.
       </p>
       {PROVIDERS.map(({ key, label, hint, url, site, steps }) => (
         <div key={key} className="space-y-1.5">
