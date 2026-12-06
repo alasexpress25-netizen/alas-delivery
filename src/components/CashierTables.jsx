@@ -7,6 +7,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useCashierT } from '@/lib/cashierI18n';
 
+import WaitTimer from '@/components/ui/WaitTimer';
 // Una mesa puede tener varios pedidos de pago a la vez (uno por cliente). Compatible con el formato viejo (pay_request).
 const requestsOf = (t) => (Array.isArray(t?.pay_requests) ? t.pay_requests : t?.pay_request ? [t.pay_request] : []);
 
@@ -221,6 +222,12 @@ const CashierTables = ({ restaurant }) => {
                   {t.bill_requested && <BellRing className="w-5 h-5 text-amber-500" />}
                 </div>
                 {t.waiter_name && <p className="text-xs text-slate-500">{t.waiter_name}</p>}
+                {(() => {
+                  // Espera: el pedido de pago más viejo o, si no hay, el pedido de cuenta (la caja ya lo tiene que atender)
+                  const reqs = requestsOf(t);
+                  const since = reqs.length ? reqs.reduce((m, r) => (r.created_at < m ? r.created_at : m), reqs[0].created_at) : t.bill_requested_at;
+                  return since ? <div className="mt-1"><WaitTimer since={since} tone="light" /></div> : null;
+                })()}
                 {requestsOf(t).length ? <p className="text-xs font-bold text-sky-700 mt-1">{st('pay_requested')} · {requestsOf(t).length > 1 ? `${requestsOf(t).length} ${st('clients')}` : requestsOf(t)[0].method_name}</p>
                   : t.bill_requested && <p className="text-xs font-medium text-amber-600 mt-1">{st('bill_asked')}</p>}
                 <p className="text-xl font-bold text-green-600 mt-2"><Receipt className="w-4 h-4 inline mr-1 -mt-1" />{money(total)}</p>

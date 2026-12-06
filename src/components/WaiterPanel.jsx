@@ -10,6 +10,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useWaiterT } from '@/lib/waiterI18n';
 import PushAlertsBanner from '@/components/PushAlertsBanner';
+import WaitTimer from '@/components/ui/WaitTimer';
 import { logoutPush } from '@/lib/onesignal';
 import InventoryManager from '@/components/InventoryManager';
 import { useInvT } from '@/lib/inventoryI18n';
@@ -424,7 +425,12 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
                         </span>
                       )}
                       <div className="flex items-center justify-between"><span className="text-xl font-bold">{tb.table_number}</span><span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${chip}`}>{label}</span></div>
-                      {tAlerts.length > 0 && <p className={`text-xs font-semibold ${urgent ? 'text-red-300' : 'text-green-300'}`}>{wt(ALERT_KEY[tAlerts[0].type])}</p>}
+                      {tAlerts.length > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <p className={`text-xs font-semibold ${urgent ? 'text-red-300' : 'text-green-300'}`}>{wt(ALERT_KEY[tAlerts[0].type])}</p>
+                          <WaitTimer since={tAlerts.reduce((m, a) => (a.created_at < m ? a.created_at : m), tAlerts[0].created_at)} />
+                        </div>
+                      )}
                       {open.length > 0 && <p className="text-xs text-slate-400 flex items-center gap-1"><Receipt className="w-3 h-3" />{open.length} · ${open.reduce((s, o) => s + Number(o.total_amount || 0), 0).toLocaleString()}</p>}
                       {showAll && owner && owner !== waiterId && <p className="text-[11px] text-slate-500 truncate">{waiterName(owner)}</p>}
                     </button>

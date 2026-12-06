@@ -28,6 +28,7 @@ import AdminQR from './AdminQR';
 import FiscalIdDialog from './FiscalIdDialog';
 import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
+import PushAlertsBanner from '@/components/PushAlertsBanner';
 import InventoryManager from './InventoryManager';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useInvT } from '@/lib/inventoryI18n';
@@ -83,6 +84,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         .select('*')
         .eq('restaurant_id', restaurant.id)
         .eq('status', 'sent')
+        .neq('type', 'stock_movement') // los movimientos de stock se avisan en la caja; el dueño ve el stock mínimo
         .order('created_at', { ascending: false });
       if (error) throw error;
       if (data) setNotifications(data);
@@ -201,6 +203,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   return (
     <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8 pb-20 md:pb-10">
       <DeviceReminder />
+      <PushAlertsBanner variant="light" externalId={restaurant?.id ? `owner_${restaurant.id}` : null} tags={{ role: 'owner', restaurant_id: restaurant?.id || '' }} restaurantId={restaurant?.id} />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4 relative">
         <div className="flex justify-between w-full sm:w-auto items-center">
             <div className="flex items-center gap-4">

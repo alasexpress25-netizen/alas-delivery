@@ -1,11 +1,11 @@
 -- Contadores de pendientes (caja) y aviso push al cliente cuando su pedido está listo.
 -- Es aditivo: no cambia ni borra datos. Se puede ejecutar más de una vez.
 
--- 1) Nuevo tipo de aviso: movimiento de stock (lo muestra la solapa Inventario de la caja)
+-- 1) Nuevos tipos de aviso: movimiento de stock y stock mínimo (los muestra la solapa Inventario de la caja)
 alter table public.notifications drop constraint if exists notifications_type_check;
 alter table public.notifications add constraint notifications_type_check check (type = any (array[
   'order','call','payment','alert','new_order','notif_order_ready','call_waiter','request_bill',
-  'order_delivered','promotional','helper_took','payment_request','stock_movement'
+  'order_delivered','promotional','helper_took','payment_request','stock_movement','stock_low'
 ]));
 
 -- 2) Cada movimiento de stock (entrada o retiro) genera un aviso para el cajero.
@@ -54,3 +54,6 @@ drop trigger if exists trg_push_client_ready on public.orders;
 create trigger trg_push_client_ready
   after update of kitchen_status on public.orders
   for each row execute function public.notify_push_client_ready();
+
+revoke execute on function public.notify_stock_movement() from public, anon, authenticated;
+revoke execute on function public.notify_push_client_ready() from public, anon, authenticated;

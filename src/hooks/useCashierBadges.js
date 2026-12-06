@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 
+const STOCK_TYPES = ['stock_movement', 'stock_low']; // movimiento de stock + producto que llegó al mínimo
+
 // Contadores de la caja (estilo WhatsApp) para las solapas:
 //  - tables: mesas que necesitan al cajero ahora (piden pagar o pidieron la cuenta).
-//  - stock:  movimientos de stock nuevos que todavía no vio (se borran al abrir la solapa Inventario).
+//  - stock:  movimientos de stock y productos en mínimo que todavía no vio (se borran al abrir la solapa Inventario).
 // Los calcula el panel (no cada solapa) porque una solapa cerrada no está montada y no podría avisar.
 export function useCashierBadges({ restaurantId, salonOn, inventoryOn, activeTab }) {
   const [tables, setTables] = useState(0);
@@ -30,12 +32,12 @@ export function useCashierBadges({ restaurantId, salonOn, inventoryOn, activeTab
     // Con la solapa Inventario abierta se consideran vistos al instante
     if (tabRef.current === 'inventory') {
       await supabase.from('notifications').update({ status: 'read' })
-        .eq('restaurant_id', restaurantId).eq('type', 'stock_movement').eq('status', 'sent');
+        .eq('restaurant_id', restaurantId).in('type', STOCK_TYPES).eq('status', 'sent');
       setStock(0);
       return;
     }
     const { count, error } = await supabase.from('notifications').select('id', { count: 'exact', head: true })
-      .eq('restaurant_id', restaurantId).eq('type', 'stock_movement').eq('status', 'sent');
+      .eq('restaurant_id', restaurantId).in('type', STOCK_TYPES).eq('status', 'sent');
     if (!error) setStock(count || 0);
   }, [restaurantId, inventoryOn]);
 
