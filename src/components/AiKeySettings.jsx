@@ -3,22 +3,13 @@ import { Check, KeyRound, Trash2, ExternalLink } from 'lucide-react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 
-// Proveedores que acepta set_restaurant_ai_key en la base.
+// Hoy solo el Bot Voz usa IA, por eso se muestra una única clave (Groq).
+// La base también acepta 'groq_chat' y 'gemini', pero ninguna función las usa todavía.
 const PROVIDERS = [
   {
-    key: 'groq_voice', label: 'Groq · Voz', hint: 'Mozo virtual por voz (la usa la app hoy).',
+    key: 'groq_voice', label: 'Clave de Groq', hint: 'Activa el Bot Voz: tus clientes hablan y el bot arma el pedido.',
     url: 'https://console.groq.com/keys', site: 'console.groq.com',
     steps: ['Entrá a console.groq.com y creá una cuenta o iniciá sesión.', 'En el menú elegí "API Keys".', 'Tocá "Create API Key", poné un nombre (por ejemplo, el de tu local) y creala.', 'Copiá la clave que aparece (empieza con "gsk_"): solo se muestra una vez.', 'Pegala acá y tocá Guardar.'],
-  },
-  {
-    key: 'groq_chat', label: 'Groq · Chat', hint: 'Asistente de chat. Se guarda, pero todavía ninguna función la usa.',
-    url: 'https://console.groq.com/keys', site: 'console.groq.com',
-    steps: ['Es la misma cuenta de Groq que la de Voz: podés pegar la misma clave en los dos campos, o crear una aparte para separar el uso.', 'Se crea en console.groq.com → "API Keys" → "Create API Key".'],
-  },
-  {
-    key: 'gemini', label: 'Gemini', hint: 'Google Gemini. Se guarda, pero todavía ninguna función la usa.',
-    url: 'https://aistudio.google.com/apikey', site: 'aistudio.google.com',
-    steps: ['Entrá a aistudio.google.com con tu cuenta de Google.', 'Elegí "Get API key" (obtener clave de API).', 'Tocá "Create API key" y elegí un proyecto o creá uno nuevo.', 'Copiá la clave que aparece y pegala acá.'],
   },
 ];
 
@@ -69,13 +60,28 @@ const AiKeySettings = ({ restaurantId }) => {
 
   return (
     <div className="space-y-3">
-      <h3 className="text-lg font-bold text-slate-800">Asistente de IA</h3>
-      <label className="text-xs font-semibold text-slate-500 uppercase">Claves de IA (opcional)</label>
-      <p className="text-xs text-slate-500">
-        Cada local usa su propia clave, y el uso se factura en tu cuenta del proveedor (según el plan que tengas con ellos). Se guarda cifrada y no se vuelve a mostrar completa. Sin clave, el menú y los saludos funcionan igual.
+      <h3 className="text-lg font-bold text-slate-800">Bots de pedidos</h3>
+      <p className="text-sm text-slate-600">
+        Tu negocio incluye dos bots que atienden a tus clientes y los guían hasta armar su pedido, a cualquier hora:
       </p>
+      <ul className="text-sm text-slate-600 space-y-1 list-disc pl-5">
+        <li><span className="font-semibold">Bot Chat:</span> el cliente chatea con botones y opciones, y el bot lo guía hasta armar el pedido en la tienda. <span className="font-semibold">No necesita clave.</span></li>
+        <li><span className="font-semibold">Bot Voz:</span> el cliente habla con un asistente con inteligencia artificial que toma su pedido. <span className="font-semibold">Necesita una clave de IA.</span></li>
+      </ul>
+      <p className="text-sm text-slate-600">
+        Los links para compartir los dos bots (por WhatsApp, redes, etc.) están en la pestaña <span className="font-semibold">Delivery</span>.
+      </p>
+      <div className="text-sm text-slate-700 bg-blue-50 border border-blue-100 rounded-lg p-3 space-y-1">
+        <p className="font-semibold">¿Para qué sirve la clave?</p>
+        <p>
+          La inteligencia artificial del Bot Voz es de un proveedor externo (Groq). La clave (API key) es como una contraseña que conecta tu negocio con ese servicio: la creás en el sitio de Groq, la pegás acá y listo.
+        </p>
+        <p>
+          El consumo se factura en tu cuenta de Groq, según el plan que tengas con ellos. Sin clave, el Bot Chat, el menú y los saludos funcionan igual; lo que no funciona es la conversación por voz.
+        </p>
+      </div>
       <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2">
-        No compartas tus claves con nadie. Si creés que se filtró una, borrala en el sitio del proveedor y creá otra.
+        Guardamos tu clave cifrada y no se vuelve a mostrar completa. No la compartas con nadie: si creés que se filtró, borrala en el sitio de Groq y creá otra.
       </p>
       {PROVIDERS.map(({ key, label, hint, url, site, steps }) => (
         <div key={key} className="space-y-1.5">

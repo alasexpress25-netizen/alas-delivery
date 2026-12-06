@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote } from 'lucide-react';
+import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote, MessageCircle, Mic } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
@@ -36,6 +36,8 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const [isFetchingOrders, setIsFetchingOrders] = useState(false);
   const [tiendaLinkCopied, setTiendaLinkCopied] = useState(false);
   const [tiendaLink, setTiendaLink] = useState('');
+  const [botLinks, setBotLinks] = useState({ chat: '', voice: '' });
+  const [botCopied, setBotCopied] = useState(null);
   const lastFetchRef = useRef(Date.now());
 
   // Check if share is supported
@@ -45,6 +47,13 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   useEffect(() => {
     if (restaurant && restaurant.slug) {
       setTiendaLink(`${window.location.origin}/tienda.html?slug=${encodeURIComponent(restaurant.slug)}`);
+    }
+    if (restaurant && (restaurant.slug || restaurant.id)) {
+      const ref = encodeURIComponent(restaurant.slug || restaurant.id);
+      setBotLinks({
+        chat: `${window.location.origin}/chat.html?salon=${ref}`,
+        voice: `${window.location.origin}/voice-chat.html?salon=${ref}`,
+      });
     }
   }, [restaurant]);
 
@@ -88,6 +97,58 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
       }
     }
     handleCopyTiendaLink();
+  };
+
+  // Bots (chat / voz): abrir, copiar y compartir su link
+  const copyText = async (text) => {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textArea = document.createElement('textarea');
+      textArea.value = text;
+      textArea.style.position = 'fixed';
+      textArea.style.left = '-999999px';
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textArea);
+    }
+  };
+
+  const handleCopyBotLink = async (kind) => {
+    const link = botLinks[kind];
+    if (!link) return;
+    try {
+      await copyText(link);
+      setBotCopied(kind);
+      toast({ title: 'Link copiado', description: kind === 'chat' ? 'Link del Bot Chat copiado al portapapeles' : 'Link del Bot Voz copiado al portapapeles' });
+      setTimeout(() => setBotCopied(null), 2000);
+    } catch (error) {
+      toast({ variant: 'destructive', title: t('error'), description: t('error') });
+    }
+  };
+
+  const handleOpenBotLink = (kind) => {
+    const link = botLinks[kind];
+    if (link) window.open(link, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleShareBotLink = async (kind) => {
+    const link = botLinks[kind];
+    if (!link) return;
+    if ('share' in navigator) {
+      try {
+        await navigator.share({
+          title: kind === 'chat' ? '💬 Pedí por chat' : '🎙️ Pedí por voz',
+          text: kind === 'chat' ? 'Hacé tu pedido chateando con nuestro asistente' : 'Hacé tu pedido hablando con nuestro asistente',
+          url: link,
+        });
+        return;
+      } catch (error) {
+        if (error.name === 'AbortError') return;
+      }
+    }
+    handleCopyBotLink(kind);
   };
 
   // Function to open Google Maps with delivery address
@@ -601,6 +662,77 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
             </div>
           )}
 
+          {/* Bots de pedidos (chat y voz) - Only visible for admins */}
+          {isAdmin && botLinks.chat && (
+            <div className="mt-2 space-y-2">
+              <div className="flex flex-wrap items-center gap-2 bg-indigo-50 p-3 rounded-lg border border-indigo-100">
+                <Button
+                  size="sm"
+                  onClick={() => handleOpenBotLink('chat')}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white h-8 px-3 text-xs font-semibold"
+                >
+                  <MessageCircle className="w-4 h-4 mr-1" /> Abrir Bot Chat
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleCopyBotLink('chat')}
+                  className="h-8 px-2 hover:bg-indigo-100"
+                  title="Copiar link bot chat"
+                >
+                  {botCopied === 'chat' ? (
+                    <><Check className="w-4 h-4 text-green-600 mr-1" /><span className="text-xs text-green-600">¡Copiado!</span></>
+                  ) : (
+                    <><Copy className="w-4 h-4 text-indigo-600 mr-1" /><span className="text-xs text-indigo-600">Copiar link</span></>
+                  )}
+                </Button>
+                {isShareSupported && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleShareBotLink('chat')}
+                    className="h-8 px-2 hover:bg-indigo-100"
+                    title="Compartir link bot chat"
+                  >
+                    <Share2 className="w-4 h-4 text-indigo-600 mr-1" /><span className="text-xs text-indigo-600">Compartir</span>
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 bg-indigo-50 p-3 rounded-lg border border-indigo-100">
+                <Button
+                  size="sm"
+                  onClick={() => handleOpenBotLink('voice')}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white h-8 px-3 text-xs font-semibold"
+                >
+                  <Mic className="w-4 h-4 mr-1" /> Abrir Bot Voz
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => handleCopyBotLink('voice')}
+                  className="h-8 px-2 hover:bg-indigo-100"
+                  title="Copiar link bot voz"
+                >
+                  {botCopied === 'voice' ? (
+                    <><Check className="w-4 h-4 text-green-600 mr-1" /><span className="text-xs text-green-600">¡Copiado!</span></>
+                  ) : (
+                    <><Copy className="w-4 h-4 text-indigo-600 mr-1" /><span className="text-xs text-indigo-600">Copiar link</span></>
+                  )}
+                </Button>
+                {isShareSupported && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => handleShareBotLink('voice')}
+                    className="h-8 px-2 hover:bg-indigo-100"
+                    title="Compartir link bot voz"
+                  >
+                    <Share2 className="w-4 h-4 text-indigo-600 mr-1" /><span className="text-xs text-indigo-600">Compartir</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
 
         </div>
 

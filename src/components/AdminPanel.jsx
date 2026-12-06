@@ -336,8 +336,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="bg-white/95 border border-white/80 p-2 rounded-2xl surface-satin mb-6 overflow-x-auto scrollbar-hide">
-          <TabsList className="w-full justify-start h-auto flex-nowrap bg-transparent border-0 shadow-none gap-2 min-w-max p-1">
+        <div className="bg-white/95 border border-white/80 p-2 rounded-2xl surface-satin mb-6 overflow-x-auto md:overflow-visible tabs-scroll">
+          <TabsList className="w-full justify-start h-auto flex-nowrap md:flex-wrap bg-transparent border-0 shadow-none gap-2 min-w-max md:min-w-0 p-1">
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
