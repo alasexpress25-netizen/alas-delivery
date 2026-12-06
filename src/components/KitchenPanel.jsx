@@ -6,11 +6,21 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
-import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Bell, Volume2, VolumeX } from 'lucide-react';
+import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Bell, Volume2, VolumeX, XCircle } from 'lucide-react';
 import { useKitchenVoice } from '@/hooks/useKitchenVoice';
 import { useToast } from '@/components/ui/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
+
+// Solo órdenes con al menos un item de categoría "cocina" o assigned_to "Cocina"
+const isKitchenOrder = (order) =>
+  Array.isArray(order.items) && order.items.some(item => {
+    const assignedTo = item.assigned_to || item.category || '';
+    return assignedTo.toLowerCase() === 'cocina' || assignedTo.toLowerCase() === 'kitchen';
+  });
+
+// Un pedido cancelado (por el cliente, el local o la caja) deja de prepararse
+const isCancelledOrder = (o) => o.status === 'cancelled' || o.kitchen_status === 'cancelled';
 
 const KitchenPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
@@ -20,6 +30,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   const [view, setView] = useState('todo'); // todo, done
   const { voiceEnabled, toggleVoice, announceNewOrder, dictateOrder, stopSpeaking } = useKitchenVoice();
   const lastFetchRef = useRef(Date.now());
+  // Para avisar a cocina cuando un pedido se cancela (la primera carga no avisa)
+  const knownCancelledRef = useRef(new Set());
+  const cancelInitRef = useRef(false);
 
   useEffect(() => {
     setScope('kitchen');
@@ -35,7 +48,6 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
         .select('*')
         .eq('restaurant_id', restaurant.id) // STRICT MULTI-TENANT FILTER
         .gte('created_at', businessDayStart)
-        .neq('status', 'cancelled')
         .order('created_at', { ascending: true }); // Oldest first for kitchen
 
       if (error) throw error;
@@ -85,12 +97,28 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
         });
         
         setOrders(deduplicatedOrders);
+
+        // Aviso de pedido cancelado: sonido + mensaje para que cocina frene lo que está haciendo
+        const cancelledNow = deduplicatedOrders.filter(o => isCancelledOrder(o) && isKitchenOrder(o));
+        if (cancelInitRef.current) {
+          const fresh = cancelledNow.filter(o => !knownCancelledRef.current.has(o.id));
+          if (fresh.length > 0) {
+            try { new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3').play().catch(() => {}); } catch (e) {}
+            fresh.forEach(o => toast({
+              title: `❌ Pedido cancelado #${o.table_number}`,
+              description: o.group_name ? `${o.group_name} — no lo prepares` : 'No lo prepares',
+              className: 'bg-red-600 text-white border-none',
+            }));
+          }
+        }
+        cancelledNow.forEach(o => knownCancelledRef.current.add(o.id));
+        cancelInitRef.current = true;
       }
       lastFetchRef.current = Date.now();
     } catch (e) {
       console.error("Error fetching kitchen orders:", e);
     }
-  }, [restaurant, getBusinessDayStart]);
+  }, [restaurant, getBusinessDayStart, toast]);
 
   const playNotificationSound = () => {
     try {
@@ -202,7 +230,8 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     const { error } = await supabase
       .from('orders')
       .update({ kitchen_status: newStatus })
-      .eq('id', orderId);
+      .eq('id', orderId)
+      .neq('status', 'cancelled');
 
     if (!error) {
       if (newStatus === 'ready') {
@@ -224,7 +253,8 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
             const { error: deliveryError } = await supabase
               .from('delivery_orders')
               .update({ status: 'ready_for_packing' })
-              .eq('id', order.delivery_id);
+              .eq('id', order.delivery_id)
+              .neq('status', 'cancelled');
             
             if (deliveryError) {
               console.error('Error al actualizar estado del delivery:', deliveryError);
@@ -266,7 +296,8 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
       await supabase
         .from('orders')
         .update({ kitchen_status: 'cooking' })
-        .eq('id', orderId);
+        .eq('id', orderId)
+        .neq('status', 'cancelled');
 
       if (deliveryId) {
         const now = new Date();
@@ -275,7 +306,8 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
         const { error: dErr } = await supabase
           .from('delivery_orders')
           .update({ status: 'preparing', preparing_started_at: startedAt, estimated_ready_at: readyAt })
-          .eq('id', deliveryId);
+          .eq('id', deliveryId)
+          .neq('status', 'cancelled');
         if (!dErr) {
           await supabase
             .from('orders')
@@ -311,20 +343,15 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   }
 
   // Solo órdenes con al menos un item de categoría "cocina" o assigned_to "Cocina"
-  const onlyKitchenOrders = (orderArr) =>
-    orderArr.filter(order =>
-      order.items.some(item => {
-        const assignedTo = item.assigned_to || item.category || '';
-        return assignedTo.toLowerCase() === 'cocina' || assignedTo.toLowerCase() === 'kitchen';
-      })
-    );
+  const onlyKitchenOrders = (orderArr) => orderArr.filter(isKitchenOrder);
 
   const todoOrders = onlyKitchenOrders(
-    orders.filter(o => o.kitchen_status === 'pending' || o.kitchen_status === 'cooking')
+    orders.filter(o => !isCancelledOrder(o) && (o.kitchen_status === 'pending' || o.kitchen_status === 'cooking'))
   );
   const doneOrders = onlyKitchenOrders(
-    orders.filter(o => o.kitchen_status === 'ready' || o.kitchen_status === 'delivered')
+    orders.filter(o => !isCancelledOrder(o) && (o.kitchen_status === 'ready' || o.kitchen_status === 'delivered'))
   );
+  const cancelledOrders = onlyKitchenOrders(orders.filter(isCancelledOrder));
 
   return (
     <div className="min-h-screen bg-app-canvas text-slate-100 pb-20">
@@ -376,6 +403,13 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           <CheckCircle2 className="w-5 h-5" />
           {t('done_orders')} ({doneOrders.length})
         </button>
+        <button
+          onClick={() => setView('cancelled')}
+          className={`px-6 py-2.5 rounded-2xl font-bold transition-all duration-150 flex items-center gap-2 tabular-nums ${view === 'cancelled' ? 'bg-gradient-to-b from-red-500 to-red-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_#7f1d1d,0_12px_24px_-6px_rgba(239,68,68,0.5)] -translate-y-[1px]' : 'bg-slate-800/90 text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_3px_0_#020617] hover:bg-slate-800 hover:text-slate-200 active:translate-y-[2px]'}`}
+        >
+          <XCircle className="w-5 h-5" />
+          Cancelados ({cancelledOrders.length})
+        </button>
       </div>
 
       {/* Grid */}
@@ -390,6 +424,14 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
             ) : (
               todoOrders.map(order => (
                 <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
+              ))
+            )
+          ) : view === 'cancelled' ? (
+            cancelledOrders.length === 0 ? (
+              <div className="col-span-full text-center py-20 text-slate-600">No hay pedidos cancelados</div>
+            ) : (
+              cancelledOrders.slice().reverse().map(order => (
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} readonly cancelled restaurant={restaurant} />
               ))
             )
           ) : (
@@ -407,7 +449,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   );
 };
 
-const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, restaurant, dictateOrder, voiceEnabled }) => {
+const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cancelled, restaurant, dictateOrder, voiceEnabled }) => {
   const elapsedMinutes = Math.floor((new Date() - new Date(order.created_at)) / 60000);
   const isLate = elapsedMinutes > 15;
   const isDelivery = order.source === 'delivery' && order.delivery_id;
@@ -427,8 +469,13 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, resta
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.9 }}
-      className={`relative p-5 rounded-xl border-l-4 shadow-xl ${readonly ? 'bg-slate-800 border-green-500 opacity-60' : 'bg-slate-800 border-orange-500'}`}
+      className={`relative p-5 rounded-xl border-l-4 shadow-xl ${cancelled ? 'bg-red-950/40 border-red-500' : readonly ? 'bg-slate-800 border-green-500 opacity-60' : 'bg-slate-800 border-orange-500'}`}
     >
+      {cancelled && (
+        <div className="mb-3 -mt-1 bg-red-600 text-white text-sm font-extrabold uppercase tracking-wide text-center py-1.5 rounded-lg flex items-center justify-center gap-2">
+          <XCircle className="w-4 h-4" /> Pedido cancelado — no preparar
+        </div>
+      )}
       <div className="flex justify-between items-start mb-4">
         <div>
           <h3 className="text-2xl font-bold text-white flex items-center gap-2">
@@ -503,7 +550,7 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, resta
         </div>
       )}
 
-      {readonly && order.kitchen_status === 'delivered' && (
+      {readonly && !cancelled && order.kitchen_status === 'delivered' && (
         <div className="absolute top-2 right-2 bg-slate-700 text-xs px-2 py-1 rounded text-slate-300">
           {t('delivered')}
         </div>

@@ -101,6 +101,17 @@
         .speaking-indicator { display: none; justify-content: center; align-items: center; gap: 6px; margin-bottom: 12px; font-size: 12px; color: #6366f1; font-weight: 600; }
         .speaking-indicator.visible { display: flex; }
 
+        /* Cancelar pedido */
+        .cancel-section { border-top: 1px solid #f1f5f9; margin-top: 16px; padding-top: 16px; text-align: center; }
+        .cancel-btn { width: 100%; background: white; border: 2px solid #fecaca; color: #dc2626; border-radius: 12px; padding: 12px 16px; font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+        .cancel-btn:hover { background: #fef2f2; border-color: #f87171; }
+        .cancel-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .cancel-hint { font-size: 11px; color: #94a3b8; margin-top: 8px; }
+        .cancelled-banner { background: linear-gradient(135deg, #fee2e2, #fecaca); border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 8px; }
+        .cancelled-emoji { font-size: 48px; margin-bottom: 8px; }
+        .cancelled-text { font-size: 18px; font-weight: 800; color: #991b1b; }
+        .cancelled-sub { font-size: 13px; color: #b91c1c; margin-top: 4px; }
+
         @keyframes spin { to { transform: rotate(360deg); } }
         @keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgba(99,102,241,0.4); } 50% { box-shadow: 0 0 0 10px rgba(99,102,241,0); } }
         @keyframes pulse-text { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
@@ -264,6 +275,9 @@
             { key: 'delivered', emoji: '✅', label: 'Retirado', sub: '¡Gracias!' },
         ];
 
+        // El cliente solo puede cancelar mientras el pedido no salió de cocina (el servidor lo vuelve a validar)
+        const CANCELLABLE = ['pending', 'confirmed', 'preparing'];
+
         let currentOrder = null;
         let countdownInterval = null;
         let pollInterval = null;
@@ -311,7 +325,8 @@
                     const isTakeaway = currentOrder.order_mode?.includes('takeaway');
                     const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
                     const step = flow.find(s => s.key === currentOrder.status);
-                    if (step) speak(`${step.label}. ${step.sub}`);
+                    if (currentOrder.status === 'cancelled') speak('Pedido cancelado');
+                    else if (step) speak(`${step.label}. ${step.sub}`);
                 }
             } catch (err) {
                 showError(err.message);
@@ -324,8 +339,19 @@
             const isTakeaway = order.order_mode?.includes('takeaway');
             const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
             const currentIdx = flow.findIndex(s => s.key === order.status);
+            const isCancelled = order.status === 'cancelled';
 
-            let html = '<div class="status-steps">';
+            let html = '';
+            if (isCancelled) {
+                // Pedido cancelado: se oculta el avance y se corta el contador
+                if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+                html += `<div class="cancelled-banner">
+                    <div class="cancelled-emoji">❌</div>
+                    <div class="cancelled-text">Pedido cancelado</div>
+                    <div class="cancelled-sub">Este pedido ya no se está preparando.</div>
+                </div>`;
+            }
+            html += isCancelled ? '<div class="status-steps" style="display:none">' : '<div class="status-steps">';
             flow.forEach((step, idx) => {
                 const isCompleted = idx < currentIdx;
                 const isActive = idx === currentIdx;
@@ -386,11 +412,37 @@
                 html += `<div class="item-total"><span>Total</span><span>${fmtPrice(order.total_amount || 0)}</span></div></div>`;
             }
 
+            // Botón para cancelar (solo antes de que salga de cocina)
+            if (CANCELLABLE.includes(order.status)) {
+                html += `<div class="cancel-section">
+                    <button class="cancel-btn" id="cancelOrderBtn" onclick="cancelOrder()">✋ Cancelar pedido</button>
+                    <div class="cancel-hint">Podés cancelarlo hasta que salga de la cocina.</div>
+                </div>`;
+            }
+
             content.innerHTML = html;
 
             if (order.status === 'preparing' && order.estimated_ready_at) {
                 startCountdown(order.estimated_ready_at, order.preparing_started_at);
             }
+        }
+
+        // ==================== CANCELAR PEDIDO ====================
+        async function cancelOrder() {
+            if (!orderId) return;
+            if (!window.confirm('¿Seguro que querés cancelar tu pedido?\n\nLa cocina dejará de prepararlo.')) return;
+            const btn = document.getElementById('cancelOrderBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Cancelando...'; }
+            try {
+                const resp = await fetch(`${FN}/tienda/order/${orderId}/cancel`, { method: 'POST' });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || !data.success) {
+                    alert(data.error || 'No se pudo cancelar el pedido. Probá de nuevo.');
+                }
+            } catch (e) {
+                alert('No se pudo cancelar el pedido. Revisá tu conexión y probá de nuevo.');
+            }
+            await loadOrder(); // muestra el estado real (cancelado, o el que tenga si ya no se podía)
         }
 
         // ==================== COUNTDOWN ====================

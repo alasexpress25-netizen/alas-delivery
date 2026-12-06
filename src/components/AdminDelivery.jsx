@@ -555,6 +555,13 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
     if (!window.confirm(t('confirm_cancel_order'))) return;
     if (!window.confirm(t('confirm_delete'))) return;
     await updateOrderStatus(orderId, 'cancelled');
+    // La cocina deja de prepararlo: se cancela también la copia que ve cocina (la base de datos lo hace sola
+    // con el trigger de cancelación; esto es el respaldo si la migración todavía no está aplicada).
+    await supabase
+      .from('orders')
+      .update({ status: 'cancelled', kitchen_status: 'cancelled', preparing_started_at: null, estimated_ready_at: null })
+      .eq('delivery_id', orderId)
+      .neq('status', 'cancelled');
   };
 
   const getStatusColor = (status) => {

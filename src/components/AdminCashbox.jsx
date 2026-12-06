@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { Calendar as CalendarIcon, DollarSign, Search, ChevronDown, ChevronRight } from 'lucide-react';
+import { Calendar as CalendarIcon, ChevronDown, ChevronRight } from 'lucide-react';
+import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useSalonT } from '@/lib/salonI18n';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
@@ -16,14 +17,32 @@ const channelOf = (p) => {
 const CHANNELS = ['salon', 'delivery', 'counter'];
 const CH_COLOR = { salon: 'bg-amber-500', delivery: 'bg-sky-600', counter: 'bg-violet-600' };
 
+// Estado del cobro: 'paid' cuenta en la caja; los otros tres quedan registrados pero NO suman al total.
+const STATUSES = ['paid', 'cancelled', 'not_delivered', 'rejected', 'not_paid', 'courtesy'];
+// Estos tres cancelan también el pedido; 'not_paid' y 'courtesy' no (el pedido sí se consumió).
+const CANCELS_ORDER = ['cancelled', 'not_delivered', 'rejected'];
+const STATUS_BADGE = {
+  cancelled: 'bg-red-100 text-red-700',
+  not_delivered: 'bg-orange-100 text-orange-700',
+  rejected: 'bg-rose-100 text-rose-700',
+  not_paid: 'bg-amber-100 text-amber-800',
+  courtesy: 'bg-violet-100 text-violet-700',
+};
+const statusOf = (p) => p.status || 'paid';
+const isPaid = (p) => statusOf(p) === 'paid';
+const sumPaid = (list) => list.filter(isPaid).reduce((a, p) => a + Number(p.final_amount || 0), 0);
+
 const AdminCashbox = ({ restaurant }) => {
   const st = useSalonT();
+  const { toast } = useToast();
   const [channel, setChannel] = useState('all');
   const { t, formatTime, getCurrentDateLocal, getDateRangeForDay } = useSettings();
   const [payments, setPayments] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => getCurrentDateLocal());
   const [totals, setTotals] = useState({ total: 0, count: 0 });
   const [expandedPayment, setExpandedPayment] = useState(null);
+  const [draft, setDraft] = useState({ status: 'paid', reason: '' });
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if(restaurant) fetchHistory();
@@ -57,23 +76,48 @@ const AdminCashbox = ({ restaurant }) => {
 
     if (data) {
       setPayments(data);
-      const sum = data.reduce((acc, curr) => acc + Number(curr.final_amount || 0), 0);
-      setTotals({ total: sum, count: data.length });
+      setTotals({ total: sumPaid(data), count: data.filter(isPaid).length });
     }
   };
 
   const byChannel = CHANNELS.map((c) => {
-    const list = payments.filter((p) => channelOf(p) === c);
-    return { key: c, count: list.length, total: list.reduce((a, p) => a + Number(p.final_amount || 0), 0) };
+    const list = payments.filter((p) => channelOf(p) === c && isPaid(p));
+    return { key: c, count: list.length, total: sumPaid(list) };
   });
   const visible = channel === 'all' ? payments : payments.filter((p) => channelOf(p) === channel);
-  const byMethod = Object.values(visible.reduce((acc, p) => {
+  const notCollected = payments.filter((p) => !isPaid(p));
+  const notCollectedTotal = notCollected.reduce((a, p) => a + Number(p.final_amount || 0), 0);
+  const byMethod = Object.values(visible.filter(isPaid).reduce((acc, p) => {
     const name = p.payment_methods?.name || 'Unknown';
     acc[name] = acc[name] || { name, count: 0, total: 0 };
     acc[name].count += 1; acc[name].total += Number(p.final_amount || 0);
     return acc;
   }, {})).sort((a, b) => b.total - a.total);
-  const shownTotal = visible.reduce((a, p) => a + Number(p.final_amount || 0), 0);
+  const shownTotal = sumPaid(visible);
+
+  const toggleRow = (pay) => {
+    if (expandedPayment === pay.id) { setExpandedPayment(null); return; }
+    setExpandedPayment(pay.id);
+    setDraft({ status: statusOf(pay), reason: pay.status_reason || '' });
+  };
+
+  const saveStatus = async (pay) => {
+    if (draft.status === statusOf(pay) && (draft.reason || '') === (pay.status_reason || '')) return;
+    if (CANCELS_ORDER.includes(draft.status) && channelOf(pay) === 'delivery' && !window.confirm(st('pay_status_confirm_order'))) return;
+    setSaving(true);
+    try {
+      const { error } = await supabase.rpc('cashier_set_payment_status', {
+        p_payment_id: pay.id, p_status: draft.status, p_reason: draft.reason || null,
+      });
+      if (error) throw error;
+      toast({ title: st('pay_status_saved') });
+      await fetchHistory();
+    } catch (e) {
+      toast({ variant: 'destructive', title: st('pay_status_error'), description: e?.message });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -103,6 +147,13 @@ const AdminCashbox = ({ restaurant }) => {
                  <p className="text-xl sm:text-2xl md:text-3xl font-bold truncate">{totals.count}</p>
              </div>
         </div>
+
+        {notCollected.length > 0 && (
+          <div className="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-4 py-3 flex justify-between items-center text-sm">
+            <span className="font-semibold">{st('not_collected')} ({notCollected.length})</span>
+            <span className="font-bold">${notCollectedTotal.toFixed(2)} · {st('no_collected_total')}</span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {byChannel.map((c) => (
@@ -148,14 +199,12 @@ const AdminCashbox = ({ restaurant }) => {
                         <div key={pay.id}>
                           <div 
                             className="p-4 grid grid-cols-12 gap-2 text-sm hover:bg-slate-50 items-center cursor-pointer transition-colors"
-                            onClick={() => setExpandedPayment(expandedPayment === pay.id ? null : pay.id)}
+                            onClick={() => toggleRow(pay)}
                           >
                             <div className="col-span-2 text-slate-500 flex items-center gap-1">
-                                {pay.items && pay.items.length > 0 && (
-                                  expandedPayment === pay.id 
-                                    ? <ChevronDown className="w-4 h-4 text-blue-500" />
-                                    : <ChevronRight className="w-4 h-4 text-slate-400" />
-                                )}
+                                {expandedPayment === pay.id
+                                  ? <ChevronDown className="w-4 h-4 text-blue-500" />
+                                  : <ChevronRight className="w-4 h-4 text-slate-400" />}
                                 {formatTime(pay.created_at)}
                             </div>
                             <div className="col-span-2 font-bold text-slate-900">{channelOf(pay) === 'salon' ? `${t('table_number')} ${pay.table_number}` : st(`ch_${channelOf(pay)}`)}</div>
@@ -164,15 +213,21 @@ const AdminCashbox = ({ restaurant }) => {
                                 <span className="bg-slate-100 px-2 py-1 rounded text-xs font-medium text-slate-600">
                                     {pay.payment_methods?.name || 'Unknown'}
                                 </span>
+                                {!isPaid(pay) && (
+                                  <span className={`ml-1 px-2 py-1 rounded text-xs font-bold ${STATUS_BADGE[statusOf(pay)]}`}>
+                                    {st(`pay_status_${statusOf(pay)}`)}
+                                  </span>
+                                )}
                             </div>
-                            <div className="col-span-2 text-right font-bold text-green-600">
+                            <div className={`col-span-2 text-right font-bold ${isPaid(pay) ? 'text-green-600' : 'text-slate-400 line-through'}`}>
                                 ${Number(pay.final_amount || 0).toFixed(2)}
                             </div>
                           </div>
                           
                           {/* Expandable Items Detail */}
-                          {expandedPayment === pay.id && pay.items && pay.items.length > 0 && (
+                          {expandedPayment === pay.id && (
                             <div className="bg-slate-50 px-4 py-3 border-t border-slate-200">
+                              {pay.items && pay.items.length > 0 && (<>
                               <h4 className="font-bold text-slate-700 mb-2 text-sm">{t('sold_items')}</h4>
                               <div className="space-y-1">
                                 {pay.items.map((item, idx) => {
@@ -195,6 +250,55 @@ const AdminCashbox = ({ restaurant }) => {
                               <div className="mt-2 pt-2 border-t border-slate-300 flex justify-between text-sm font-bold">
                                 <span className="text-slate-700">{t('subtotal')}</span>
                                 <span className="text-slate-900">${Number(pay.amount || 0).toFixed(2)}</span>
+                              </div>
+                              </>)}
+
+                              {/* Estado del cobro: el cajero decide si este pago cuenta o no */}
+                              <div className={`${pay.items && pay.items.length > 0 ? 'mt-4 pt-4 border-t border-slate-200' : ''}`}>
+                                <h4 className="font-bold text-slate-700 mb-2 text-sm">{st('pay_status_title')}</h4>
+                                <div className="flex flex-wrap gap-2 mb-3">
+                                  {STATUSES.map((s) => (
+                                    <button
+                                      key={s}
+                                      type="button"
+                                      onClick={() => setDraft((d) => ({ ...d, status: s }))}
+                                      className={`px-3 py-1.5 rounded-lg text-sm font-semibold border transition-colors ${
+                                        draft.status === s
+                                          ? (s === 'paid' ? 'bg-green-600 text-white border-green-600' : 'bg-red-600 text-white border-red-600')
+                                          : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
+                                      }`}
+                                    >
+                                      {st(`pay_status_${s}`)}
+                                    </button>
+                                  ))}
+                                </div>
+                                {draft.status !== 'paid' && (
+                                  <input
+                                    type="text"
+                                    value={draft.reason}
+                                    maxLength={200}
+                                    onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))}
+                                    placeholder={st('pay_status_reason')}
+                                    className="w-full px-3 py-2 border rounded-lg bg-white text-slate-900 text-sm mb-3"
+                                  />
+                                )}
+                                <div className="flex flex-wrap items-center gap-3">
+                                  <Button
+                                    size="sm"
+                                    disabled={saving || (draft.status === statusOf(pay) && (draft.reason || '') === (pay.status_reason || ''))}
+                                    onClick={() => saveStatus(pay)}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white"
+                                  >
+                                    {st('pay_status_save')}
+                                  </Button>
+                                  <span className="text-xs text-slate-500">{st('pay_status_hint')}</span>
+                                </div>
+                                {!isPaid(pay) && (pay.status_reason || pay.status_changed_by_name) && (
+                                  <p className="mt-2 text-xs text-slate-500">
+                                    {pay.status_reason ? `${pay.status_reason}` : ''}{pay.status_reason && pay.status_changed_by_name ? ' · ' : ''}
+                                    {pay.status_changed_by_name ? `${st('changed_by')}: ${pay.status_changed_by_name}` : ''}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           )}

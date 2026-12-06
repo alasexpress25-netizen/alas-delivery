@@ -263,6 +263,31 @@
 
         .action-btn.secondary:hover { background: rgba(255, 255, 255, 0.1); }
 
+        .action-btn.danger {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+            color: #f87171;
+        }
+
+        .action-btn.danger:hover { background: rgba(239, 68, 68, 0.18); }
+        .action-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .cancel-hint {
+            text-align: center;
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-top: -4px;
+        }
+
+        .cancelled-card {
+            text-align: center;
+            padding: 32px 16px;
+        }
+
+        .cancelled-card .emoji { font-size: 3.2rem; margin-bottom: 12px; }
+        .cancelled-card .title { font-size: 1.4rem; font-weight: 700; color: #f87171; }
+        .cancelled-card .sub { font-size: 1rem; color: var(--text-secondary); margin-top: 6px; }
+
         /* ==================== ERROR ==================== */
         .error-card {
             text-align: center;
@@ -374,6 +399,10 @@
 
         <!-- Actions -->
         <div class="action-buttons">
+            <button class="action-btn danger" id="cancelBtn" onclick="cancelOrder()" style="display:none;">
+                ✋ <span id="cancelLabel">Cancelar pedido</span>
+            </button>
+            <div class="cancel-hint" id="cancelHint" style="display:none;">Podés cancelarlo hasta que salga de la cocina</div>
             <button class="action-btn secondary" id="repeatBtn" onclick="repeatLastAnnouncement()" aria-label="Repetir último anuncio">
                 🔊 <span id="repeatLabel">Repetir anuncio</span>
             </button>
@@ -421,9 +450,15 @@
                 speakingLabel: 'Anunciando...',
                 errorNotFound: 'No se encontró el pedido',
                 errorLoad: 'Error al cargar el pedido',
+                cancelLabel: 'Cancelar pedido',
+                cancelHint: 'Podés cancelarlo hasta que salga de la cocina',
+                cancelConfirm: '¿Seguro que querés cancelar tu pedido? La cocina dejará de prepararlo.',
+                cancelWorking: 'Cancelando...',
+                cancelError: 'No se pudo cancelar el pedido. Probá de nuevo.',
                 welcomeAnnounce: 'Bienvenido al seguimiento de tu pedido número {order}. Estado actual: {status}',
                 statusChange: 'Tu pedido ahora está: {status}. {detail}',
                 statusLabels: {
+                    cancelled: { label: 'Pedido cancelado', sub: 'Este pedido ya no se está preparando', announce: 'cancelado' },
                     pending: { label: 'Pendiente', sub: 'Esperando confirmación', announce: 'pendiente, esperando confirmación del restaurante' },
                     confirmed: { label: 'Confirmado', sub: 'Pedido aceptado', announce: 'confirmado, el restaurante aceptó tu pedido' },
                     preparing: { label: 'En cocina', sub: 'Preparando tu pedido', announce: 'en preparación, están cocinando tu pedido' },
@@ -442,9 +477,15 @@
                 speakingLabel: 'Announcing...',
                 errorNotFound: 'Order not found',
                 errorLoad: 'Error loading order',
+                cancelLabel: 'Cancel order',
+                cancelHint: 'You can cancel until it leaves the kitchen',
+                cancelConfirm: 'Are you sure you want to cancel your order? The kitchen will stop preparing it.',
+                cancelWorking: 'Cancelling...',
+                cancelError: 'The order could not be cancelled. Please try again.',
                 welcomeAnnounce: 'Welcome to order tracking, order number {order}. Current status: {status}',
                 statusChange: 'Your order is now: {status}. {detail}',
                 statusLabels: {
+                    cancelled: { label: 'Order cancelled', sub: 'This order is no longer being prepared', announce: 'cancelled' },
                     pending: { label: 'Pending', sub: 'Waiting for confirmation', announce: 'pending, waiting for restaurant confirmation' },
                     confirmed: { label: 'Confirmed', sub: 'Order accepted', announce: 'confirmed, the restaurant accepted your order' },
                     preparing: { label: 'In kitchen', sub: 'Preparing your order', announce: 'being prepared, they are cooking your order' },
@@ -463,9 +504,15 @@
                 speakingLabel: 'Anunciando...',
                 errorNotFound: 'Pedido não encontrado',
                 errorLoad: 'Erro ao carregar o pedido',
+                cancelLabel: 'Cancelar pedido',
+                cancelHint: 'Você pode cancelar até ele sair da cozinha',
+                cancelConfirm: 'Tem certeza que quer cancelar seu pedido? A cozinha vai parar de prepará-lo.',
+                cancelWorking: 'Cancelando...',
+                cancelError: 'Não foi possível cancelar o pedido. Tente novamente.',
                 welcomeAnnounce: 'Bem-vindo ao rastreamento do seu pedido número {order}. Status atual: {status}',
                 statusChange: 'Seu pedido agora está: {status}. {detail}',
                 statusLabels: {
+                    cancelled: { label: 'Pedido cancelado', sub: 'Este pedido não está mais sendo preparado', announce: 'cancelado' },
                     pending: { label: 'Pendente', sub: 'Aguardando confirmação', announce: 'pendente, aguardando confirmação do restaurante' },
                     confirmed: { label: 'Confirmado', sub: 'Pedido aceito', announce: 'confirmado, o restaurante aceitou seu pedido' },
                     preparing: { label: 'Na cozinha', sub: 'Preparando seu pedido', announce: 'em preparação, estão cozinhando seu pedido' },
@@ -490,6 +537,8 @@
         // ==================== STATUS FLOW ====================
         const DELIVERY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery', 'delivered'];
         const TAKEAWAY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_pickup', 'delivered'];
+        // El cliente solo puede cancelar mientras el pedido no salió de cocina (el servidor lo vuelve a validar)
+        const CANCELLABLE = ['pending', 'confirmed', 'preparing'];
 
         const STATUS_EMOJIS = {
             pending: '⏳',
@@ -510,6 +559,8 @@
             document.getElementById('backLabel').textContent = t('backLabel');
             document.getElementById('footerInfo').textContent = t('footerInfo');
             document.getElementById('speakingLabel').textContent = t('speakingLabel');
+            document.getElementById('cancelLabel').textContent = t('cancelLabel');
+            document.getElementById('cancelHint').textContent = t('cancelHint');
             document.documentElement.lang = currentLanguage;
 
             // Build back link
@@ -559,8 +610,14 @@
                     effectiveStatus = 'ready_for_pickup';
                 }
 
-                // Render steps
-                renderSteps(flow, effectiveStatus);
+                // Render steps (o la tarjeta de pedido cancelado)
+                if (effectiveStatus === 'cancelled') renderCancelled();
+                else renderSteps(flow, effectiveStatus);
+
+                // Botón cancelar: solo antes de que el pedido salga de cocina
+                const canCancel = CANCELLABLE.includes(effectiveStatus);
+                document.getElementById('cancelBtn').style.display = canCancel ? 'flex' : 'none';
+                document.getElementById('cancelHint').style.display = canCancel ? 'block' : 'none';
 
                 // Announce status change
                 if (isFirst) {
@@ -581,8 +638,8 @@
                     lastStatus = effectiveStatus;
                 }
 
-                // If delivered, stop polling
-                if (effectiveStatus === 'delivered') {
+                // If delivered or cancelled, stop polling
+                if (effectiveStatus === 'delivered' || effectiveStatus === 'cancelled') {
                     clearInterval(pollInterval);
                 }
 
@@ -630,6 +687,38 @@
 
             html += '</div>';
             container.innerHTML = html;
+        }
+
+        function renderCancelled() {
+            const info = getStatusInfo('cancelled');
+            document.getElementById('stepsContainer').innerHTML = `
+                <div class="cancelled-card" role="status">
+                    <div class="emoji">❌</div>
+                    <div class="title">${info.label}</div>
+                    <div class="sub">${info.sub}</div>
+                </div>
+            `;
+        }
+
+        // ==================== CANCELAR PEDIDO ====================
+        async function cancelOrder() {
+            if (!orderId) return;
+            if (!window.confirm(t('cancelConfirm'))) return;
+            const btn = document.getElementById('cancelBtn');
+            const label = document.getElementById('cancelLabel');
+            btn.disabled = true;
+            label.textContent = t('cancelWorking');
+            try {
+                const resp = await fetch(`${FN}/tienda/order/${orderId}/cancel`, { method: 'POST' });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || !data.success) alert(data.error || t('cancelError'));
+            } catch (e) {
+                alert(t('cancelError'));
+            }
+            btn.disabled = false;
+            label.textContent = t('cancelLabel');
+            // Muestra el estado real (cancelado, o el que tenga si ya no se podía cancelar)
+            await loadOrder(false);
         }
 
         // ==================== TTS ANNOUNCEMENTS ====================
