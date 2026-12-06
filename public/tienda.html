@@ -223,6 +223,7 @@
       flex-shrink: 0;
     }
     .currency-select:hover { background: var(--surface-muted); }
+    .lang-select { max-width: 72px; }
 
     .bag-btn {
       height: 40px;
@@ -1413,7 +1414,7 @@
   <!-- Inactivity Timer Bar (bot session) -->
   <div id="inactivityTimer" class="inactivity-timer-bar">
     <div class="timer-content">
-      <span class="timer-text">Tiene <strong id="timerDisplay">15:00</strong> para crear su pedido</span>
+      <span class="timer-text"><span id="i18n-timer-pre">Tiene</span> <strong id="timerDisplay">15:00</strong> <span id="i18n-timer-post">para crear su pedido</span></span>
       <button id="addTimeBtn" class="add-time-btn" onclick="addMoreTime()">+ Tiempo</button>
     </div>
     <div class="timer-progress-bar">
@@ -1427,7 +1428,7 @@
   <div id="app">
     <div class="state-box">
       <div class="spinner"></div>
-      <p class="state-desc" style="margin-top:14px;">Cargando menú...</p>
+      <p class="state-desc" id="i18n-loading" style="margin-top:14px;">Cargando menú...</p>
     </div>
   </div>
 
@@ -1435,8 +1436,8 @@
   <div class="drawer-backdrop" id="drawer-backdrop" onclick="closeCartDrawer()"></div>
   <aside class="cart-drawer" id="cart-drawer" aria-label="Carrito de compras">
     <div class="drawer-header">
-      <h2 class="drawer-title">Tu pedido <span id="drawer-count-label" class="tabular-nums" style="color:var(--ink-muted);font-weight:500;font-size:15px;"></span></h2>
-      <button class="icon-btn" onclick="closeCartDrawer()" aria-label="Cerrar carrito">
+      <h2 class="drawer-title"><span id="i18n-drawer-title">Tu pedido</span> <span id="drawer-count-label" class="tabular-nums" style="color:var(--ink-muted);font-weight:500;font-size:15px;"></span></h2>
+      <button class="icon-btn" id="i18n-close-cart" onclick="closeCartDrawer()" aria-label="Cerrar carrito">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
     </div>
@@ -1532,6 +1533,489 @@
       return words.slice(0, 2).map(w => w[0].toUpperCase()).join('');
     }
 
+
+    // ─── i18n ───
+    const I18N = {
+  "es": {
+    "loading": "Cargando menú...",
+    "timerPre": "Tiene",
+    "timerPost": "para crear su pedido",
+    "addTime": "+ Tiempo",
+    "backChat": "Volver al chat",
+    "cartAria": "Carrito de compras",
+    "yourOrder": "Tu pedido",
+    "closeCart": "Cerrar carrito",
+    "close": "Cerrar",
+    "pickStore": "Seleccioná un local",
+    "pickStoreDesc": "Abrí esta tienda desde el enlace del comercio (por ejemplo <code>/tienda/tu-local</code>).",
+    "ordersUnavailable": "Pedidos no disponibles",
+    "ordersUnavailableDesc": "Este local no está recibiendo pedidos online por el momento.",
+    "notFound": "Comercio no encontrado",
+    "notFoundDesc": "Verificá el enlace e intentá nuevamente.",
+    "titleSuffix": "Tienda Online",
+    "ogSuffix": "Pedí Online",
+    "menu": "Menú",
+    "addedToCart": "{name} agregado al carrito",
+    "product": "producto",
+    "products": "productos",
+    "removeOne": "Quitar uno",
+    "addOne": "Agregar uno",
+    "addToCart": "Agregar al carrito",
+    "add": "Agregar",
+    "cartSpeak": "Carrito. {n} productos. Total: {total} {cur}",
+    "cartEmpty": "Tu carrito está vacío",
+    "cartEmptyDesc": "Agregá productos del menú para comenzar tu pedido.",
+    "exploreMenu": "Explorar menú",
+    "each": "c/u",
+    "reduceQty": "Reducir cantidad",
+    "increaseQty": "Aumentar cantidad",
+    "confirmBack": "Confirmar y volver al chat",
+    "goPay": "Continuar al pago",
+    "subtotal": "Subtotal",
+    "shipping": "Envío",
+    "pickup": "Retiro en local",
+    "free": "Gratis",
+    "tbd": "A coordinar",
+    "total": "Total",
+    "clearCart": "Vaciar carrito",
+    "defaultDesc": "Elaborado al momento con ingredientes seleccionados.",
+    "less": "Menos",
+    "more": "Más",
+    "audioOff": "Desactivar audio",
+    "audioOn": "Activar audio",
+    "audio": "Audio",
+    "audioEnabledSpeak": "Audio activado",
+    "currency": "Moneda",
+    "language": "Idioma",
+    "viewCart": "Ver carrito",
+    "mainCats": "Categorías principales",
+    "openNow": "Abierto ahora",
+    "closed": "Cerrado",
+    "deliveryAndPickup": "Delivery y retiro en local",
+    "heroSub": "Explorá la carta completa, elegí tus favoritos y seguí el estado de tu pedido en tiempo real.",
+    "deliveryMode": "Modalidad de entrega",
+    "delivery": "Delivery",
+    "search": "Buscar productos...",
+    "clearSearch": "Limpiar búsqueda",
+    "prevCats": "Categorías anteriores",
+    "nextCats": "Siguientes categorías",
+    "all": "Todos",
+    "poweredBy": "Impulsado por",
+    "viewOrder": "Ver pedido",
+    "option": "opción",
+    "options": "opciones",
+    "noMatch": "Sin coincidencias",
+    "noMatchDesc": "No encontramos productos que coincidan con tu búsqueda.",
+    "seeAll": "Ver todo el menú",
+    "checkoutSpeak": "Completá tus datos para finalizar el pedido",
+    "finish": "Finalizar pedido",
+    "backToMenu": "Volver al menú",
+    "mode": "Modalidad",
+    "deliveryContact": "Entrega y datos de contacto",
+    "yourName": "Tu nombre *",
+    "fullName": "Nombre completo",
+    "phone": "WhatsApp / Teléfono *",
+    "phonePh": "11 2345 6789",
+    "address": "Dirección de entrega *",
+    "addressPh": "Calle, número, piso o depto",
+    "pickupNote": "Te avisamos cuando tu pedido esté listo para retirar.",
+    "notes": "Notas o aclaraciones",
+    "notesPh": "Ej: Sin cebolla, timbre 3B...",
+    "payMethod": "Método de pago",
+    "cash": "Efectivo",
+    "transfer": "Transferencia",
+    "alias": "Alias para transferir",
+    "copyAlias": "Copiar alias",
+    "copied": "Copiado",
+    "summary": "Resumen del pedido",
+    "productsN": "Productos ({n})",
+    "totalPay": "Total a pagar",
+    "confirmOrder": "Confirmar pedido",
+    "sentToChat": "Productos enviados al chat",
+    "sentToChatDesc": "Volvé al chat para confirmar tu pedido.",
+    "errName": "Ingresá tu nombre",
+    "errPhone": "Ingresá un teléfono válido",
+    "errAddress": "Ingresá tu dirección",
+    "processing": "Procesando pedido...",
+    "errOrder": "Error procesando el pedido. Intentá de nuevo.",
+    "confirmedSpeak": "Pedido confirmado. Número de pedido {num}. {extra}",
+    "showOnPickup": "Mostrá esta pantalla al retirar.",
+    "beingPrepared": "Tu pedido está siendo preparado.",
+    "orderConfirmed": "Pedido confirmado",
+    "showVoucher": "Mostrá este comprobante en el mostrador al retirar.",
+    "preparedSoon": "Tu pedido está siendo preparado y pronto saldrá en camino.",
+    "eta": "Tiempo estimado ~{n} min",
+    "orderNumber": "Número de pedido",
+    "received": "Pedido recibido",
+    "inPrep": "En preparación",
+    "readyPickup": "Listo para retirar",
+    "onTheWay": "En camino",
+    "pickedUp": "Retirado",
+    "delivered": "Entregado",
+    "trackLive": "Seguimiento en tiempo real",
+    "anotherOrder": "Hacer otro pedido",
+    "closeClear": "Cerrar y limpiar sesión",
+    "thanks": "Gracias por tu compra",
+    "thanksDesc": "Ya podés cerrar esta pestaña o volver al catálogo cuando quieras.",
+    "backToStore": "Volver a la tienda",
+    "toastPrep": "Tu pedido está siendo preparado",
+    "toastReadyPickup": "Tu pedido está listo para retirar",
+    "toastOnWay": "Tu pedido está en camino",
+    "toastDelivered": "Pedido entregado",
+    "pushTitle": "Recibir avisos del pedido",
+    "pushDesc": "Te notificamos cuando esté listo",
+    "activate": "Activar",
+    "pushOn": "Notificaciones activadas",
+    "guestName": "Cliente Tienda",
+    "timeoutTitle": "Tiempo agotado",
+    "timeoutDesc": "La sesión expiró por inactividad. Volvé al chat para iniciar un nuevo pedido.",
+    "cur_ARS": "pesos",
+    "cur_USD": "dólares",
+    "cur_BRL": "reales",
+    "cur_EUR": "euros",
+    "cur_MXN": "pesos mexicanos",
+    "cur_COP": "pesos colombianos",
+    "cur_CLP": "pesos chilenos",
+    "cur_PEN": "soles",
+    "cur_UYU": "pesos uruguayos",
+    "cur_VES": "bolívares",
+    "cur_PYG": "guaraníes",
+    "cur_GBP": "libras"
+  },
+  "pt": {
+    "loading": "Carregando cardápio...",
+    "timerPre": "Você tem",
+    "timerPost": "para fazer seu pedido",
+    "addTime": "+ Tempo",
+    "backChat": "Voltar ao chat",
+    "cartAria": "Carrinho de compras",
+    "yourOrder": "Seu pedido",
+    "closeCart": "Fechar carrinho",
+    "close": "Fechar",
+    "pickStore": "Selecione uma loja",
+    "pickStoreDesc": "Abra esta loja pelo link do estabelecimento (por exemplo <code>/tienda/sua-loja</code>).",
+    "ordersUnavailable": "Pedidos indisponíveis",
+    "ordersUnavailableDesc": "Esta loja não está recebendo pedidos online no momento.",
+    "notFound": "Estabelecimento não encontrado",
+    "notFoundDesc": "Verifique o link e tente novamente.",
+    "titleSuffix": "Loja Online",
+    "ogSuffix": "Peça Online",
+    "menu": "Cardápio",
+    "addedToCart": "{name} adicionado ao carrinho",
+    "product": "produto",
+    "products": "produtos",
+    "removeOne": "Remover um",
+    "addOne": "Adicionar um",
+    "addToCart": "Adicionar ao carrinho",
+    "add": "Adicionar",
+    "cartSpeak": "Carrinho. {n} produtos. Total: {total} {cur}",
+    "cartEmpty": "Seu carrinho está vazio",
+    "cartEmptyDesc": "Adicione produtos do cardápio para começar seu pedido.",
+    "exploreMenu": "Ver cardápio",
+    "each": "cada",
+    "reduceQty": "Diminuir quantidade",
+    "increaseQty": "Aumentar quantidade",
+    "confirmBack": "Confirmar e voltar ao chat",
+    "goPay": "Continuar para o pagamento",
+    "subtotal": "Subtotal",
+    "shipping": "Entrega",
+    "pickup": "Retirada no local",
+    "free": "Grátis",
+    "tbd": "A combinar",
+    "total": "Total",
+    "clearCart": "Esvaziar carrinho",
+    "defaultDesc": "Preparado na hora com ingredientes selecionados.",
+    "less": "Menos",
+    "more": "Mais",
+    "audioOff": "Desativar áudio",
+    "audioOn": "Ativar áudio",
+    "audio": "Áudio",
+    "audioEnabledSpeak": "Áudio ativado",
+    "currency": "Moeda",
+    "language": "Idioma",
+    "viewCart": "Ver carrinho",
+    "mainCats": "Categorias principais",
+    "openNow": "Aberto agora",
+    "closed": "Fechado",
+    "deliveryAndPickup": "Entrega e retirada no local",
+    "heroSub": "Explore o cardápio completo, escolha seus favoritos e acompanhe o status do seu pedido em tempo real.",
+    "deliveryMode": "Modalidade de entrega",
+    "delivery": "Entrega",
+    "search": "Buscar produtos...",
+    "clearSearch": "Limpar busca",
+    "prevCats": "Categorias anteriores",
+    "nextCats": "Próximas categorias",
+    "all": "Todos",
+    "poweredBy": "Desenvolvido por",
+    "viewOrder": "Ver pedido",
+    "option": "opção",
+    "options": "opções",
+    "noMatch": "Nenhum resultado",
+    "noMatchDesc": "Não encontramos produtos que correspondam à sua busca.",
+    "seeAll": "Ver todo o cardápio",
+    "checkoutSpeak": "Preencha seus dados para finalizar o pedido",
+    "finish": "Finalizar pedido",
+    "backToMenu": "Voltar ao cardápio",
+    "mode": "Modalidade",
+    "deliveryContact": "Entrega e dados de contato",
+    "yourName": "Seu nome *",
+    "fullName": "Nome completo",
+    "phone": "WhatsApp / Telefone *",
+    "phonePh": "11 2345 6789",
+    "address": "Endereço de entrega *",
+    "addressPh": "Rua, número, apto ou complemento",
+    "pickupNote": "Avisamos quando seu pedido estiver pronto para retirada.",
+    "notes": "Observações",
+    "notesPh": "Ex: Sem cebola, interfone 3B...",
+    "payMethod": "Forma de pagamento",
+    "cash": "Dinheiro",
+    "transfer": "Transferência",
+    "alias": "Chave para transferência",
+    "copyAlias": "Copiar chave",
+    "copied": "Copiado",
+    "summary": "Resumo do pedido",
+    "productsN": "Produtos ({n})",
+    "totalPay": "Total a pagar",
+    "confirmOrder": "Confirmar pedido",
+    "sentToChat": "Produtos enviados ao chat",
+    "sentToChatDesc": "Volte ao chat para confirmar seu pedido.",
+    "errName": "Informe seu nome",
+    "errPhone": "Informe um telefone válido",
+    "errAddress": "Informe seu endereço",
+    "processing": "Processando pedido...",
+    "errOrder": "Erro ao processar o pedido. Tente novamente.",
+    "confirmedSpeak": "Pedido confirmado. Número do pedido {num}. {extra}",
+    "showOnPickup": "Mostre esta tela na retirada.",
+    "beingPrepared": "Seu pedido está sendo preparado.",
+    "orderConfirmed": "Pedido confirmado",
+    "showVoucher": "Mostre este comprovante no balcão ao retirar.",
+    "preparedSoon": "Seu pedido está sendo preparado e logo sairá para entrega.",
+    "eta": "Tempo estimado ~{n} min",
+    "orderNumber": "Número do pedido",
+    "received": "Pedido recebido",
+    "inPrep": "Em preparação",
+    "readyPickup": "Pronto para retirada",
+    "onTheWay": "A caminho",
+    "pickedUp": "Retirado",
+    "delivered": "Entregue",
+    "trackLive": "Acompanhar em tempo real",
+    "anotherOrder": "Fazer outro pedido",
+    "closeClear": "Encerrar e limpar sessão",
+    "thanks": "Obrigado pela sua compra",
+    "thanksDesc": "Você já pode fechar esta aba ou voltar ao catálogo quando quiser.",
+    "backToStore": "Voltar à loja",
+    "toastPrep": "Seu pedido está sendo preparado",
+    "toastReadyPickup": "Seu pedido está pronto para retirada",
+    "toastOnWay": "Seu pedido está a caminho",
+    "toastDelivered": "Pedido entregue",
+    "pushTitle": "Receber avisos do pedido",
+    "pushDesc": "Avisamos quando estiver pronto",
+    "activate": "Ativar",
+    "pushOn": "Notificações ativadas",
+    "guestName": "Cliente da Loja",
+    "timeoutTitle": "Tempo esgotado",
+    "timeoutDesc": "A sessão expirou por inatividade. Volte ao chat para iniciar um novo pedido.",
+    "cur_ARS": "pesos",
+    "cur_USD": "dólares",
+    "cur_BRL": "reais",
+    "cur_EUR": "euros",
+    "cur_MXN": "pesos mexicanos",
+    "cur_COP": "pesos colombianos",
+    "cur_CLP": "pesos chilenos",
+    "cur_PEN": "soles",
+    "cur_UYU": "pesos uruguaios",
+    "cur_VES": "bolívares",
+    "cur_PYG": "guaranis",
+    "cur_GBP": "libras"
+  },
+  "en": {
+    "loading": "Loading menu...",
+    "timerPre": "You have",
+    "timerPost": "to place your order",
+    "addTime": "+ Time",
+    "backChat": "Back to chat",
+    "cartAria": "Shopping cart",
+    "yourOrder": "Your order",
+    "closeCart": "Close cart",
+    "close": "Close",
+    "pickStore": "Select a store",
+    "pickStoreDesc": "Open this store from the business link (for example <code>/tienda/your-store</code>).",
+    "ordersUnavailable": "Orders unavailable",
+    "ordersUnavailableDesc": "This store is not accepting online orders right now.",
+    "notFound": "Store not found",
+    "notFoundDesc": "Check the link and try again.",
+    "titleSuffix": "Online Store",
+    "ogSuffix": "Order Online",
+    "menu": "Menu",
+    "addedToCart": "{name} added to cart",
+    "product": "item",
+    "products": "items",
+    "removeOne": "Remove one",
+    "addOne": "Add one",
+    "addToCart": "Add to cart",
+    "add": "Add",
+    "cartSpeak": "Cart. {n} items. Total: {total} {cur}",
+    "cartEmpty": "Your cart is empty",
+    "cartEmptyDesc": "Add items from the menu to start your order.",
+    "exploreMenu": "Browse menu",
+    "each": "each",
+    "reduceQty": "Decrease quantity",
+    "increaseQty": "Increase quantity",
+    "confirmBack": "Confirm and return to chat",
+    "goPay": "Continue to payment",
+    "subtotal": "Subtotal",
+    "shipping": "Delivery",
+    "pickup": "Store pickup",
+    "free": "Free",
+    "tbd": "To be arranged",
+    "total": "Total",
+    "clearCart": "Empty cart",
+    "defaultDesc": "Freshly made with selected ingredients.",
+    "less": "Less",
+    "more": "More",
+    "audioOff": "Turn audio off",
+    "audioOn": "Turn audio on",
+    "audio": "Audio",
+    "audioEnabledSpeak": "Audio on",
+    "currency": "Currency",
+    "language": "Language",
+    "viewCart": "View cart",
+    "mainCats": "Main categories",
+    "openNow": "Open now",
+    "closed": "Closed",
+    "deliveryAndPickup": "Delivery and store pickup",
+    "heroSub": "Browse the full menu, pick your favorites and follow your order status in real time.",
+    "deliveryMode": "Delivery method",
+    "delivery": "Delivery",
+    "search": "Search products...",
+    "clearSearch": "Clear search",
+    "prevCats": "Previous categories",
+    "nextCats": "Next categories",
+    "all": "All",
+    "poweredBy": "Powered by",
+    "viewOrder": "View order",
+    "option": "option",
+    "options": "options",
+    "noMatch": "No matches",
+    "noMatchDesc": "We couldn't find products matching your search.",
+    "seeAll": "See full menu",
+    "checkoutSpeak": "Fill in your details to complete the order",
+    "finish": "Checkout",
+    "backToMenu": "Back to menu",
+    "mode": "Method",
+    "deliveryContact": "Delivery and contact details",
+    "yourName": "Your name *",
+    "fullName": "Full name",
+    "phone": "WhatsApp / Phone *",
+    "phonePh": "11 2345 6789",
+    "address": "Delivery address *",
+    "addressPh": "Street, number, apt",
+    "pickupNote": "We'll let you know when your order is ready for pickup.",
+    "notes": "Notes",
+    "notesPh": "E.g. No onions, buzzer 3B...",
+    "payMethod": "Payment method",
+    "cash": "Cash",
+    "transfer": "Bank transfer",
+    "alias": "Alias for transfer",
+    "copyAlias": "Copy alias",
+    "copied": "Copied",
+    "summary": "Order summary",
+    "productsN": "Items ({n})",
+    "totalPay": "Total to pay",
+    "confirmOrder": "Confirm order",
+    "sentToChat": "Items sent to chat",
+    "sentToChatDesc": "Go back to the chat to confirm your order.",
+    "errName": "Enter your name",
+    "errPhone": "Enter a valid phone number",
+    "errAddress": "Enter your address",
+    "processing": "Processing order...",
+    "errOrder": "Error processing the order. Please try again.",
+    "confirmedSpeak": "Order confirmed. Order number {num}. {extra}",
+    "showOnPickup": "Show this screen at pickup.",
+    "beingPrepared": "Your order is being prepared.",
+    "orderConfirmed": "Order confirmed",
+    "showVoucher": "Show this receipt at the counter when you pick up.",
+    "preparedSoon": "Your order is being prepared and will be on its way soon.",
+    "eta": "Estimated time ~{n} min",
+    "orderNumber": "Order number",
+    "received": "Order received",
+    "inPrep": "Preparing",
+    "readyPickup": "Ready for pickup",
+    "onTheWay": "On the way",
+    "pickedUp": "Picked up",
+    "delivered": "Delivered",
+    "trackLive": "Live tracking",
+    "anotherOrder": "Place another order",
+    "closeClear": "Close and clear session",
+    "thanks": "Thanks for your purchase",
+    "thanksDesc": "You can close this tab or go back to the catalog anytime.",
+    "backToStore": "Back to store",
+    "toastPrep": "Your order is being prepared",
+    "toastReadyPickup": "Your order is ready for pickup",
+    "toastOnWay": "Your order is on the way",
+    "toastDelivered": "Order delivered",
+    "pushTitle": "Get order updates",
+    "pushDesc": "We'll notify you when it's ready",
+    "activate": "Enable",
+    "pushOn": "Notifications enabled",
+    "guestName": "Store Customer",
+    "timeoutTitle": "Time is up",
+    "timeoutDesc": "The session expired due to inactivity. Go back to the chat to start a new order.",
+    "cur_ARS": "pesos",
+    "cur_USD": "dollars",
+    "cur_BRL": "reais",
+    "cur_EUR": "euros",
+    "cur_MXN": "Mexican pesos",
+    "cur_COP": "Colombian pesos",
+    "cur_CLP": "Chilean pesos",
+    "cur_PEN": "soles",
+    "cur_UYU": "Uruguayan pesos",
+    "cur_VES": "bolivares",
+    "cur_PYG": "guaranis",
+    "cur_GBP": "pounds"
+  }
+};
+    const LANGS = [
+      { code: 'es', label: 'ES', name: 'Español', locale: 'es-AR', speech: 'es-AR' },
+      { code: 'pt', label: 'PT', name: 'Português', locale: 'pt-BR', speech: 'pt-BR' },
+      { code: 'en', label: 'EN', name: 'English', locale: 'en-US', speech: 'en-US' },
+    ];
+    function detectLang() {
+      let saved = null;
+      try { saved = localStorage.getItem('tienda_lang'); } catch (e) {}
+      if (saved && I18N[saved]) return saved;
+      const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'es').slice(0, 2).toLowerCase();
+      return I18N[nav] ? nav : 'es';
+    }
+    let currentLang = detectLang();
+    function langInfo() { return LANGS.find(l => l.code === currentLang) || LANGS[0]; }
+    function t(key, vars) {
+      let str = (I18N[currentLang] && I18N[currentLang][key]) ?? I18N.es[key] ?? key;
+      if (vars) for (const k in vars) str = str.split('{' + k + '}').join(vars[k]);
+      return str;
+    }
+    function applyStaticI18n() {
+      document.documentElement.lang = currentLang;
+      const set = (id, v, attr) => { const el = document.getElementById(id); if (el) { if (attr) el.setAttribute(attr, v); else el.textContent = v; } };
+      set('i18n-timer-pre', t('timerPre')); set('i18n-timer-post', t('timerPost'));
+      set('addTimeBtn', t('addTime')); set('backToChatBtn', t('backChat'));
+      set('i18n-loading', t('loading')); set('i18n-drawer-title', t('yourOrder'));
+      set('cart-drawer', t('cartAria'), 'aria-label'); set('i18n-close-cart', t('closeCart'), 'aria-label');
+    }
+    function changeTiendaLang(code) {
+      if (!I18N[code]) return;
+      currentLang = code;
+      try { localStorage.setItem('tienda_lang', code); } catch (e) {}
+      applyStaticI18n();
+      if (!state.restaurant) return;
+      const keep = {};
+      ['f-name','f-phone','f-address','f-notes'].forEach(id => { const el = document.getElementById(id); if (el) keep[id] = el.value; });
+      document.title = `${state.restaurant.name} — ${t('titleSuffix')}`;
+      renderCatalog();
+      Object.keys(keep).forEach(id => { const el = document.getElementById(id); if (el) el.value = keep[id]; });
+      if (state.drawerOpen) renderDrawer();
+    }
+
     // ─── Audio TTS ───
     let tiendaAudioEnabled = localStorage.getItem('tienda_audio') === '1';
 
@@ -1542,10 +2026,10 @@
       if (btn) {
         btn.classList.toggle('active', tiendaAudioEnabled);
         btn.innerHTML = tiendaAudioEnabled ? ICONS.volumeOn : ICONS.volumeOff;
-        btn.title = tiendaAudioEnabled ? 'Desactivar audio' : 'Activar audio';
+        btn.title = tiendaAudioEnabled ? t('audioOff') : t('audioOn');
       }
       if (tiendaAudioEnabled) {
-        speakTienda('Audio activado');
+        speakTienda(t('audioEnabledSpeak'));
       } else {
         window.speechSynthesis && window.speechSynthesis.cancel();
       }
@@ -1560,13 +2044,14 @@
       if (!clean) return;
       clean = applyCurrencyForSpeech(clean);
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = 'es-AR';
+      u.lang = langInfo().speech;
       u.rate = 0.9;
       u.pitch = 0.98;
       u.volume = 1;
       const voices = window.speechSynthesis.getVoices();
-      const googleV = voices.find(v => v.lang.startsWith('es') && v.name.includes('Google'));
-      const anyV = voices.find(v => v.lang.startsWith('es'));
+      const vp = currentLang;
+      const googleV = voices.find(v => v.lang.toLowerCase().startsWith(vp) && v.name.includes('Google'));
+      const anyV = voices.find(v => v.lang.toLowerCase().startsWith(vp));
       if (googleV) u.voice = googleV;
       else if (anyV) u.voice = anyV;
       window.speechSynthesis.speak(u);
@@ -1604,14 +2089,13 @@
     ];
     let selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
     let selectedCurrencySymbol = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).symbol;
-    let selectedCurrencySpoken = (CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0]).spoken;
+    function curSpoken() { return t('cur_' + selectedCurrencyCode); }
 
     function changeTiendaCurrency(code) {
       const currency = CURRENCIES.find(c => c.code === code);
       if (!currency) return;
       selectedCurrencyCode = currency.code;
       selectedCurrencySymbol = currency.symbol;
-      selectedCurrencySpoken = currency.spoken;
       localStorage.setItem('currency_preference', code);
       if (state.restaurant) renderCatalog();
     }
@@ -1619,28 +2103,29 @@
     function applyCurrencyForSpeech(text) {
       if (!text) return text;
       return text
-        .replace(/US\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/R\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/\$U\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/Bs\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/S\/\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/₲\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/£\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/€\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-        .replace(/\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken);
+        .replace(/US\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/R\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/\$U\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/Bs\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/S\/\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/₲\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/£\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/€\s?([\d.,]+)/g, '$1 ' + curSpoken())
+        .replace(/\$\s?([\d.,]+)/g, '$1 ' + curSpoken());
     }
 
     // ─── Init ───
     async function init() {
+      applyStaticI18n();
       if (!SLUG) {
         document.getElementById('app').innerHTML = `
           <div class="state-box">
             <div style="color:var(--ink-muted)">${ICONS.store}</div>
-            <div class="state-title">Seleccioná un local</div>
-            <div class="state-desc">Abrí esta tienda desde el enlace del comercio (por ejemplo <code>/tienda/tu-local</code>).</div>
+            <div class="state-title">${t('pickStore')}</div>
+            <div class="state-desc">${t('pickStoreDesc')}</div>
           </div>`;
         return;
       }
@@ -1668,9 +2153,9 @@
           applyBrandTheme(state.restaurant.primaryColor);
         }
 
-        document.title = `${state.restaurant.name} — Tienda Online`;
+        document.title = `${state.restaurant.name} — ${t('titleSuffix')}`;
         const ogTitle = document.querySelector('meta[property="og:title"]');
-        if (ogTitle) ogTitle.content = `${state.restaurant.name} — Pedí Online`;
+        if (ogTitle) ogTitle.content = `${state.restaurant.name} — ${t('ogSuffix')}`;
 
         loadCartFromStorage();
         renderCatalog();
@@ -1678,15 +2163,15 @@
         document.getElementById('app').innerHTML = `
           <div class="state-box">
             <div style="color:var(--ink-muted)">${ICONS.dish}</div>
-            <div class="state-title">${err && err.code === 'subscription_inactive' ? 'Pedidos no disponibles' : 'Comercio no encontrado'}</div>
-            <div class="state-desc">${err && err.code === 'subscription_inactive' ? 'Este local no está recibiendo pedidos online por el momento.' : 'Verificá el enlace e intentá nuevamente.'}</div>
+            <div class="state-title">${err && err.code === 'subscription_inactive' ? t('ordersUnavailable') : t('notFound')}</div>
+            <div class="state-desc">${err && err.code === 'subscription_inactive' ? t('ordersUnavailableDesc') : t('notFoundDesc')}</div>
           </div>`;
       }
     }
 
     // ─── Helpers ───
     function fmt(n) {
-      return (selectedCurrencySymbol || '$') + Number(n || 0).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+      return (selectedCurrencySymbol || '$') + Number(n || 0).toLocaleString(langInfo().locale, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
     }
     function getCartTotal() { return state.cart.reduce((s, i) => s + i.price * i.qty, 0); }
     function getCartCount() { return state.cart.reduce((s, i) => s + i.qty, 0); }
@@ -1698,7 +2183,7 @@
     function handleImgError(imgEl, categoryName) {
       const parent = imgEl.parentElement;
       if (!parent) return;
-      parent.innerHTML = `<div class="product-placeholder">${ICONS.dish}<span>${escapeHtml(categoryName || 'Menú')}</span></div>`;
+      parent.innerHTML = `<div class="product-placeholder">${ICONS.dish}<span>${escapeHtml(categoryName || t('menu'))}</span></div>`;
     }
 
     // ─── Cart Operations ───
@@ -1725,7 +2210,7 @@
       }
       saveCartToStorage();
       syncCartUI(item.id);
-      speakTienda(`${item.name} agregado al carrito`);
+      speakTienda(t('addedToCart', { name: item.name }));
       if (fromBot && timerInterval) {
         timerSeconds = timerTotalSeconds;
         document.getElementById('inactivityTimer')?.classList.remove('timer-urgent');
@@ -1782,7 +2267,7 @@
       if (mobileBar) {
         if (count > 0 && state.currentScreen === 'catalog') {
           mobileBar.classList.remove('hidden');
-          mobileBar.querySelector('.mb-count').textContent = `${count} ${count === 1 ? 'producto' : 'productos'}`;
+          mobileBar.querySelector('.mb-count').textContent = `${count} ${count === 1 ? t('product') : t('products')}`;
           mobileBar.querySelector('.mb-total').textContent = fmt(total);
         } else {
           mobileBar.classList.add('hidden');
@@ -1816,14 +2301,14 @@
       if (qty > 0) {
         slot.innerHTML = `
           <div class="card-stepper" onclick="event.stopPropagation()">
-            <button class="card-step-btn" onclick="removeFromCart('${safeId}')" aria-label="Quitar uno">${qty === 1 ? ICONS.trash : ICONS.minus}</button>
+            <button class="card-step-btn" onclick="removeFromCart('${safeId}')" aria-label="${t('removeOne')}">${qty === 1 ? ICONS.trash : ICONS.minus}</button>
             <span class="card-step-qty tabular-nums">${qty}</span>
-            <button class="card-step-btn" onclick="increaseQty('${safeId}')" aria-label="Agregar uno">${ICONS.plus}</button>
+            <button class="card-step-btn" onclick="increaseQty('${safeId}')" aria-label="${t('addOne')}">${ICONS.plus}</button>
           </div>`;
       } else {
         slot.innerHTML = `
-          <button class="add-btn" onclick="event.stopPropagation(); addToCartById('${safeId}')" aria-label="Agregar al carrito">
-            ${ICONS.plus}<span class="add-btn-label">Agregar</span>
+          <button class="add-btn" onclick="event.stopPropagation(); addToCartById('${safeId}')" aria-label="${t('addToCart')}">
+            ${ICONS.plus}<span class="add-btn-label">${t('add')}</span>
           </button>`;
       }
     }
@@ -1836,7 +2321,7 @@
       document.getElementById('cart-drawer').classList.add('open');
       document.body.style.overflow = 'hidden';
       if (state.cart.length > 0) {
-        speakTienda(`Carrito. ${getCartCount()} productos. Total: ${getCartTotal()} ${selectedCurrencySpoken}`);
+        speakTienda(t('cartSpeak', { n: getCartCount(), total: getCartTotal(), cur: curSpoken() }));
       }
     }
 
@@ -1860,9 +2345,9 @@
         body.innerHTML = `
           <div class="state-box" style="min-height:45vh;">
             <div style="color:var(--ink-muted)">${ICONS.bag}</div>
-            <div class="state-title">Tu carrito está vacío</div>
-            <div class="state-desc">Agregá productos del menú para comenzar tu pedido.</div>
-            <button class="btn-primary" style="max-width:210px;margin-top:20px;" onclick="closeCartDrawer()">Explorar menú</button>
+            <div class="state-title">${t('cartEmpty')}</div>
+            <div class="state-desc">${t('cartEmptyDesc')}</div>
+            <button class="btn-primary" style="max-width:210px;margin-top:20px;" onclick="closeCartDrawer()">${t('exploreMenu')}</button>
           </div>`;
         footer.innerHTML = '';
         return;
@@ -1880,26 +2365,26 @@
             </div>
             <div class="cart-line-info">
               <div class="cart-line-name">${escapeHtml(item.name)}</div>
-              <div class="cart-line-unit tabular-nums">${fmt(item.price)} c/u</div>
+              <div class="cart-line-unit tabular-nums">${fmt(item.price)} ${t('each')}</div>
               <div class="cart-line-controls">
-                <button class="qty-btn ${item.qty === 1 ? 'danger' : ''}" onclick="removeFromCart('${safeId}')" aria-label="Reducir cantidad">${item.qty === 1 ? ICONS.trash : ICONS.minus}</button>
+                <button class="qty-btn ${item.qty === 1 ? 'danger' : ''}" onclick="removeFromCart('${safeId}')" aria-label="${t('reduceQty')}">${item.qty === 1 ? ICONS.trash : ICONS.minus}</button>
                 <span class="qty-num tabular-nums">${item.qty}</span>
-                <button class="qty-btn" onclick="increaseQty('${safeId}')" aria-label="Aumentar cantidad">${ICONS.plus}</button>
+                <button class="qty-btn" onclick="increaseQty('${safeId}')" aria-label="${t('increaseQty')}">${ICONS.plus}</button>
               </div>
             </div>
             <div class="cart-line-total tabular-nums">${fmt(item.price * item.qty)}</div>
           </div>`;
       }).join('');
 
-      const primaryCtaLabel = fromBot ? 'Confirmar y volver al chat' : 'Continuar al pago';
+      const primaryCtaLabel = fromBot ? t('confirmBack') : t('goPay');
       const primaryCtaHandler = fromBot ? 'sendCartToBot()' : 'goToCheckout()';
 
       footer.innerHTML = `
-        <div class="summary-row"><span>Subtotal</span><span class="tabular-nums">${fmt(total)}</span></div>
-        <div class="summary-row"><span>${state.mode === 'delivery' ? 'Envío' : 'Retiro en local'}</span><span>${state.mode === 'takeaway' ? 'Gratis' : 'A coordinar'}</span></div>
-        <div class="summary-total"><span>Total</span><span class="tabular-nums">${fmt(total)}</span></div>
+        <div class="summary-row"><span>${t('subtotal')}</span><span class="tabular-nums">${fmt(total)}</span></div>
+        <div class="summary-row"><span>${state.mode === 'delivery' ? t('shipping') : t('pickup')}</span><span>${state.mode === 'takeaway' ? t('free') : t('tbd')}</span></div>
+        <div class="summary-total"><span>${t('total')}</span><span class="tabular-nums">${fmt(total)}</span></div>
         <button class="btn-primary" style="margin-top:16px;" onclick="${primaryCtaHandler}">${primaryCtaLabel}</button>
-        <button class="btn-ghost-danger" onclick="clearCart()">Vaciar carrito</button>
+        <button class="btn-ghost-danger" onclick="clearCart()">${t('clearCart')}</button>
       `;
     }
 
@@ -1917,14 +2402,14 @@
 
       const modal = document.getElementById('pdp-modal-content');
       const safeName = escapeHtml(item.name);
-      const safeCat = escapeHtml(item.category || 'Menú');
-      const safeDesc = escapeHtml(item.description || 'Elaborado al momento con ingredientes seleccionados.');
+      const safeCat = escapeHtml(item.category || t('menu'));
+      const safeDesc = escapeHtml(item.description || t('defaultDesc'));
       const mediaHtml = item.image_url
         ? `<img src="${escapeHtml(item.image_url)}" alt="${safeName}" referrerpolicy="no-referrer" onerror="handleImgError(this, '${safeCat}')">`
         : `<div class="product-placeholder">${ICONS.dish}<span>${safeCat}</span></div>`;
 
       modal.innerHTML = `
-        <button class="pdp-close" onclick="closeProductModal()" aria-label="Cerrar">${ICONS.close}</button>
+        <button class="pdp-close" onclick="closeProductModal()" aria-label="${t('close')}">${ICONS.close}</button>
         <div class="pdp-media">${mediaHtml}</div>
         <div class="pdp-content">
           <div class="product-kicker">${safeCat}</div>
@@ -1933,12 +2418,12 @@
           <p class="pdp-desc">${safeDesc}</p>
           <div class="pdp-actions">
             <div class="pdp-stepper">
-              <button onclick="adjustModalQty(-1)" aria-label="Menos">${ICONS.minus}</button>
+              <button onclick="adjustModalQty(-1)" aria-label="${t('less')}">${ICONS.minus}</button>
               <span id="pdp-qty" class="tabular-nums">1</span>
-              <button onclick="adjustModalQty(1)" aria-label="Más">${ICONS.plus}</button>
+              <button onclick="adjustModalQty(1)" aria-label="${t('more')}">${ICONS.plus}</button>
             </div>
             <button class="btn-primary" id="pdp-add-btn" onclick="confirmModalAdd()">
-              Agregar · <span class="tabular-nums">${fmt(item.price)}</span>
+              ${t('add')} · <span class="tabular-nums">${fmt(item.price)}</span>
             </button>
           </div>
         </div>
@@ -1954,7 +2439,7 @@
       const qtyEl = document.getElementById('pdp-qty');
       const btnEl = document.getElementById('pdp-add-btn');
       if (qtyEl) qtyEl.textContent = state.modalQty;
-      if (btnEl) btnEl.innerHTML = `Agregar · <span class="tabular-nums">${fmt(item.price * state.modalQty)}</span>`;
+      if (btnEl) btnEl.innerHTML = `${t('add')} · <span class="tabular-nums">${fmt(item.price * state.modalQty)}</span>`;
     }
 
     function confirmModalAdd() {
@@ -1989,20 +2474,23 @@
               <span class="brand-name">${escapeHtml(r.name)}</span>
             </a>
 
-            <nav class="topbar-nav" aria-label="Categorías principales">
+            <nav class="topbar-nav" aria-label="${t('mainCats')}">
               ${navCats.map(c => `
                 <button class="topbar-nav-link" onclick="jumpToCategory('${escapeHtml(c)}')">${escapeHtml(c)}</button>
               `).join('')}
             </nav>
 
             <div class="topbar-actions">
-              <button id="tiendaAudioBtn" class="icon-btn ${tiendaAudioEnabled ? 'active' : ''}" onclick="toggleTiendaAudio()" title="${tiendaAudioEnabled ? 'Desactivar audio' : 'Activar audio'}" aria-label="Audio">
+              <button id="tiendaAudioBtn" class="icon-btn ${tiendaAudioEnabled ? 'active' : ''}" onclick="toggleTiendaAudio()" title="${tiendaAudioEnabled ? t('audioOff') : t('audioOn')}" aria-label="${t('audio')}">
                 ${tiendaAudioEnabled ? ICONS.volumeOn : ICONS.volumeOff}
               </button>
-              <select id="tiendaCurrencySelect" class="currency-select" onchange="changeTiendaCurrency(this.value)" aria-label="Moneda">
+              <select id="tiendaLangSelect" class="currency-select lang-select" onchange="changeTiendaLang(this.value)" aria-label="${t('language')}" title="${t('language')}">
+                ${LANGS.map(l => `<option value="${l.code}" ${l.code === currentLang ? 'selected' : ''}>${l.label}</option>`).join('')}
+              </select>
+              <select id="tiendaCurrencySelect" class="currency-select" onchange="changeTiendaCurrency(this.value)" aria-label="${t('currency')}" title="${t('currency')}">
                 ${CURRENCIES.map(c => `<option value="${c.code}" ${c.code === selectedCurrencyCode ? 'selected' : ''}>${c.label}</option>`).join('')}
               </select>
-              <button class="bag-btn" onclick="openCartDrawer()" aria-label="Ver carrito">
+              <button class="bag-btn" onclick="openCartDrawer()" aria-label="${t('viewCart')}">
                 ${ICONS.bag}
                 <span class="bag-count tabular-nums" id="header-bag-count">0</span>
                 <span class="bag-total-desktop tabular-nums" id="header-bag-total">${fmt(0)}</span>
@@ -2018,29 +2506,29 @@
               <div class="store-hero-grid">
                 <div>
                   <div class="store-meta">
-                    <span class="store-meta-status ${state.isOpen ? 'is-open' : 'is-closed'}">${state.isOpen ? 'Abierto ahora' : 'Cerrado'}</span>
+                    <span class="store-meta-status ${state.isOpen ? 'is-open' : 'is-closed'}">${state.isOpen ? t('openNow') : t('closed')}</span>
                     ${r.address ? `<span aria-hidden="true">·</span><span>${escapeHtml(r.address)}</span>` : ''}
                     <span aria-hidden="true">·</span>
-                    <span>Delivery y retiro en local</span>
+                    <span>${t('deliveryAndPickup')}</span>
                   </div>
                   <h1 class="store-title">${r.logo_url ? `<img class="store-logo" src="${escapeHtml(r.logo_url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${escapeHtml(r.name)}</span></h1>
-                  <p class="store-subtitle">Explorá la carta completa, elegí tus favoritos y seguí el estado de tu pedido en tiempo real.</p>
+                  <p class="store-subtitle">${t('heroSub')}</p>
                 </div>
 
                 <div class="store-controls">
-                  <div class="segmented" role="group" aria-label="Modalidad de entrega">
+                  <div class="segmented" role="group" aria-label="${t('deliveryMode')}">
                     <button class="seg-btn ${state.mode === 'delivery' ? 'active' : ''}" data-mode="delivery" onclick="setMode('delivery')">
-                      ${ICONS.truck}<span>Delivery</span>
+                      ${ICONS.truck}<span>${t('delivery')}</span>
                     </button>
                     <button class="seg-btn ${state.mode === 'takeaway' ? 'active' : ''}" data-mode="takeaway" onclick="setMode('takeaway')">
-                      ${ICONS.store}<span>Retiro en local</span>
+                      ${ICONS.store}<span>${t('pickup')}</span>
                     </button>
                   </div>
 
                   <div class="search-box">
                     <span class="search-box-icon">${ICONS.search}</span>
-                    <input class="search-input" id="search-input" placeholder="Buscar productos..." value="${escapeHtml(state.searchQuery)}" oninput="handleSearch(this.value)">
-                    <button class="search-clear ${state.searchQuery ? 'visible' : ''}" id="search-clear" onclick="clearSearch()" aria-label="Limpiar búsqueda">${ICONS.close}</button>
+                    <input class="search-input" id="search-input" placeholder="${t('search')}" value="${escapeHtml(state.searchQuery)}" oninput="handleSearch(this.value)">
+                    <button class="search-clear ${state.searchQuery ? 'visible' : ''}" id="search-clear" onclick="clearSearch()" aria-label="${t('clearSearch')}">${ICONS.close}</button>
                   </div>
                 </div>
               </div>
@@ -2050,9 +2538,9 @@
           <!-- Sticky Category Strip -->
           <div class="cat-bar">
             <div class="cat-bar-inner">
-              <button class="cat-arrow cat-arrow-left" onclick="scrollCatNav(-220)" aria-label="Categorías anteriores">${ICONS.arrowLeft}</button>
+              <button class="cat-arrow cat-arrow-left" onclick="scrollCatNav(-220)" aria-label="${t('prevCats')}">${ICONS.arrowLeft}</button>
               <div class="cat-scroll" id="cat-nav">
-                <button class="cat-tab ${state.activeCategory === 'all' ? 'active' : ''}" data-cat="all" onclick="filterByCategory('all')">Todos</button>
+                <button class="cat-tab ${state.activeCategory === 'all' ? 'active' : ''}" data-cat="all" onclick="filterByCategory('all')">${t('all')}</button>
                 ${cats.map(c => `
                   <button class="cat-tab ${state.activeCategory === c ? 'active' : ''}" data-cat="${escapeHtml(c)}" onclick="filterByCategory('${escapeHtml(c)}')">
                     <span>${escapeHtml(c)}</span>
@@ -2060,7 +2548,7 @@
                   </button>
                 `).join('')}
               </div>
-              <button class="cat-arrow cat-arrow-right" onclick="scrollCatNav(220)" aria-label="Siguientes categorías">${ICONS.arrowRight}</button>
+              <button class="cat-arrow cat-arrow-right" onclick="scrollCatNav(220)" aria-label="${t('nextCats')}">${ICONS.arrowRight}</button>
             </div>
           </div>
 
@@ -2078,7 +2566,7 @@
                 <div><strong>${escapeHtml(r.name)}</strong>${r.address ? ` · ${escapeHtml(r.address)}` : ''}</div>
                 <div class="footer-brand">
                   <img src="/assets/aistudio/alas-delivery_28b340f9.jpg" alt="Alas Delivery">
-                  <span>Impulsado por <strong>Alas Delivery</strong> · Delivery &amp; Retiro</span>
+                  <span>${t('poweredBy')} <strong>Alas Delivery</strong></span>
                 </div>
               </div>
             </div>
@@ -2097,9 +2585,9 @@
 
         <!-- Mobile Sticky Bag Bar -->
         <button class="mobile-bag-bar hidden" id="mobile-bag-bar" onclick="openCartDrawer()">
-          <span class="mb-count tabular-nums">0 productos</span>
+          <span class="mb-count tabular-nums">0 ${t('products')}</span>
           <span style="display:flex;align-items:center;gap:8px;">
-            <span>Ver pedido</span>
+            <span>${t('viewOrder')}</span>
             <span class="mb-total tabular-nums">${fmt(0)}</span>
           </span>
         </button>
@@ -2131,7 +2619,7 @@
           <section class="cat-section" id="cat-${safeCat.replace(/\s+/g, '-')}">
             <div class="cat-section-head">
               <h2 class="cat-section-title">${safeCat}</h2>
-              <span class="cat-section-meta tabular-nums">${filtered.length} ${filtered.length === 1 ? 'opción' : 'opciones'}</span>
+              <span class="cat-section-meta tabular-nums">${filtered.length} ${filtered.length === 1 ? t('option') : t('options')}</span>
             </div>
             <div class="product-grid">
               ${filtered.map(item => renderProductCard(item, catName)).join('')}
@@ -2143,9 +2631,9 @@
         html = `
           <div class="state-box" style="min-height:36vh;">
             <div style="color:var(--ink-muted)">${ICONS.search}</div>
-            <div class="state-title">Sin coincidencias</div>
-            <div class="state-desc">No encontramos productos que coincidan con tu búsqueda.</div>
-            <button class="btn-secondary" style="max-width:200px;margin-top:16px;" onclick="clearSearch()">Ver todo el menú</button>
+            <div class="state-title">${t('noMatch')}</div>
+            <div class="state-desc">${t('noMatchDesc')}</div>
+            <button class="btn-secondary" style="max-width:200px;margin-top:16px;" onclick="clearSearch()">${t('seeAll')}</button>
           </div>`;
       }
       return html;
@@ -2164,12 +2652,12 @@
 
       const actionHtml = qty > 0
         ? `<div class="card-stepper" onclick="event.stopPropagation()">
-             <button class="card-step-btn" onclick="removeFromCart('${safeId}')" aria-label="Quitar uno">${qty === 1 ? ICONS.trash : ICONS.minus}</button>
+             <button class="card-step-btn" onclick="removeFromCart('${safeId}')" aria-label="${t('removeOne')}">${qty === 1 ? ICONS.trash : ICONS.minus}</button>
              <span class="card-step-qty tabular-nums">${qty}</span>
-             <button class="card-step-btn" onclick="increaseQty('${safeId}')" aria-label="Agregar uno">${ICONS.plus}</button>
+             <button class="card-step-btn" onclick="increaseQty('${safeId}')" aria-label="${t('addOne')}">${ICONS.plus}</button>
            </div>`
-        : `<button class="add-btn" onclick="event.stopPropagation(); addToCartById('${safeId}')" aria-label="Agregar ${safeName}">
-             ${ICONS.plus}<span class="add-btn-label">Agregar</span>
+        : `<button class="add-btn" onclick="event.stopPropagation(); addToCartById('${safeId}')" aria-label="${t('add')} ${safeName}">
+             ${ICONS.plus}<span class="add-btn-label">${t('add')}</span>
            </button>`;
 
       return `
@@ -2252,7 +2740,7 @@
       updateBagCounters();
       if (screen === 'checkout') {
         renderCheckout();
-        speakTienda('Completá tus datos para finalizar el pedido');
+        speakTienda(t('checkoutSpeak'));
       }
       if (screen === 'confirmation') {
         renderConfirmation();
@@ -2272,72 +2760,72 @@
 
       el.innerHTML = `
         <div class="page-back-row">
-          <button class="icon-btn" onclick="showScreen('catalog')" aria-label="Volver al menú">${ICONS.arrowLeft}</button>
-          <h1 class="page-title">Finalizar pedido</h1>
+          <button class="icon-btn" onclick="showScreen('catalog')" aria-label="${t('backToMenu')}">${ICONS.arrowLeft}</button>
+          <h1 class="page-title">${t('finish')}</h1>
         </div>
 
         <div class="checkout-grid">
           <div class="panel">
-            <h2 class="panel-title">Entrega y datos de contacto</h2>
+            <h2 class="panel-title">${t('deliveryContact')}</h2>
 
-            <div class="segmented" style="margin-bottom:18px;" role="group" aria-label="Modalidad">
+            <div class="segmented" style="margin-bottom:18px;" role="group" aria-label="${t('mode')}">
               <button class="seg-btn ${state.mode === 'delivery' ? 'active' : ''}" data-checkout-mode="delivery" onclick="setCheckoutMode('delivery')">
-                ${ICONS.truck}<span>Delivery</span>
+                ${ICONS.truck}<span>${t('delivery')}</span>
               </button>
               <button class="seg-btn ${state.mode === 'takeaway' ? 'active' : ''}" data-checkout-mode="takeaway" onclick="setCheckoutMode('takeaway')">
-                ${ICONS.store}<span>Retiro en local</span>
+                ${ICONS.store}<span>${t('pickup')}</span>
               </button>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="f-name">Tu nombre *</label>
-              <input class="form-input" id="f-name" placeholder="Nombre completo" autocomplete="name">
+              <label class="form-label" for="f-name">${t('yourName')}</label>
+              <input class="form-input" id="f-name" placeholder="${t('fullName')}" autocomplete="name">
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="f-phone">WhatsApp / Teléfono *</label>
-              <input class="form-input" id="f-phone" placeholder="11 2345 6789" type="tel" autocomplete="tel">
+              <label class="form-label" for="f-phone">${t('phone')}</label>
+              <input class="form-input" id="f-phone" placeholder="${t('phonePh')}" type="tel" autocomplete="tel">
             </div>
 
             <div class="form-group" id="address-group" style="${state.mode === 'takeaway' ? 'display:none' : ''}">
-              <label class="form-label" for="f-address">Dirección de entrega *</label>
-              <input class="form-input" id="f-address" placeholder="Calle, número, piso o depto" autocomplete="street-address">
+              <label class="form-label" for="f-address">${t('address')}</label>
+              <input class="form-input" id="f-address" placeholder="${t('addressPh')}" autocomplete="street-address">
             </div>
 
             <div id="pickup-info-box" class="pickup-card" style="${state.mode === 'takeaway' && state.restaurant.address ? '' : 'display:none'}">
-              <div class="pickup-card-title">Retiro en local</div>
+              <div class="pickup-card-title">${t('pickup')}</div>
               <div class="pickup-card-addr">${escapeHtml(state.restaurant.address || '')}</div>
-              <div class="pickup-card-note">Te avisamos cuando tu pedido esté listo para retirar.</div>
+              <div class="pickup-card-note">${t('pickupNote')}</div>
             </div>
 
             <div class="form-group">
-              <label class="form-label" for="f-notes">Notas o aclaraciones</label>
-              <input class="form-input" id="f-notes" placeholder="Ej: Sin cebolla, timbre 3B...">
+              <label class="form-label" for="f-notes">${t('notes')}</label>
+              <input class="form-input" id="f-notes" placeholder="${t('notesPh')}">
             </div>
 
             <div class="form-group" style="margin-bottom:0;">
-              <label class="form-label">Método de pago</label>
+              <label class="form-label">${t('payMethod')}</label>
               <div class="payment-grid">
                 <button class="payment-card ${selectedPayment === 'cash' ? 'active' : ''}" data-pay="cash" onclick="selectPayment('cash')">
-                  ${ICONS.cash}<span>Efectivo</span>
+                  ${ICONS.cash}<span>${t('cash')}</span>
                 </button>
                 <button class="payment-card ${selectedPayment === 'transfer' ? 'active' : ''}" data-pay="transfer" onclick="selectPayment('transfer')">
-                  ${ICONS.bank}<span>Transferencia</span>
+                  ${ICONS.bank}<span>${t('transfer')}</span>
                 </button>
               </div>
               ${state.restaurant.transfer_alias ? `
                 <div class="alias-card">
                   <div>
-                    <div class="alias-label">Alias para transferir</div>
+                    <div class="alias-label">${t('alias')}</div>
                     <div class="alias-value" id="transfer-alias-text">${escapeHtml(state.restaurant.transfer_alias)}</div>
                   </div>
-                  <button type="button" class="copy-alias-btn" id="copy-alias-btn" onclick="copyAlias()">Copiar alias</button>
+                  <button type="button" class="copy-alias-btn" id="copy-alias-btn" onclick="copyAlias()">${t('copyAlias')}</button>
                 </div>` : ''}
             </div>
           </div>
 
           <aside class="panel">
-            <h2 class="panel-title">Resumen del pedido</h2>
+            <h2 class="panel-title">${t('summary')}</h2>
             <div style="margin-bottom:14px;">
               ${state.cart.map(item => `
                 <div class="ticket-item">
@@ -2345,12 +2833,12 @@
                   <span class="tabular-nums">${fmt(item.qty * item.price)}</span>
                 </div>`).join('')}
             </div>
-            <div class="summary-row"><span>Productos (${count})</span><span class="tabular-nums">${fmt(total)}</span></div>
-            <div class="summary-row"><span>${state.mode === 'delivery' ? 'Envío' : 'Retiro en local'}</span><span>${state.mode === 'takeaway' ? 'Gratis' : 'A coordinar'}</span></div>
-            <div class="summary-total"><span>Total a pagar</span><span class="tabular-nums">${fmt(total)}</span></div>
+            <div class="summary-row"><span>${t('productsN', { n: count })}</span><span class="tabular-nums">${fmt(total)}</span></div>
+            <div class="summary-row"><span>${state.mode === 'delivery' ? t('shipping') : t('pickup')}</span><span>${state.mode === 'takeaway' ? t('free') : t('tbd')}</span></div>
+            <div class="summary-total"><span>${t('totalPay')}</span><span class="tabular-nums">${fmt(total)}</span></div>
 
             <button class="btn-primary" id="btn-confirm" style="margin-top:20px;" onclick="submitOrder()">
-              Confirmar pedido · <span class="tabular-nums">${fmt(total)}</span>
+              ${t('confirmOrder')} · <span class="tabular-nums">${fmt(total)}</span>
             </button>
             <div id="checkout-error"></div>
           </aside>
@@ -2364,8 +2852,8 @@
       navigator.clipboard?.writeText(alias).then(() => {
         const btn = document.getElementById('copy-alias-btn');
         if (btn) {
-          btn.textContent = 'Copiado';
-          setTimeout(() => { btn.textContent = 'Copiar alias'; }, 2000);
+          btn.textContent = t('copied');
+          setTimeout(() => { btn.textContent = t('copyAlias'); }, 2000);
         }
       }).catch(() => {});
     }
@@ -2406,8 +2894,8 @@
         app.innerHTML = `
           <div class="state-box">
             <div class="confirm-badge-icon">${ICONS.check}</div>
-            <div class="state-title">Productos enviados al chat</div>
-            <div class="state-desc">Volvé al chat para confirmar tu pedido.</div>
+            <div class="state-title">${t('sentToChat')}</div>
+            <div class="state-desc">${t('sentToChatDesc')}</div>
           </div>`;
       }
       setTimeout(() => { try { window.close(); } catch (e) {} }, 2000);
@@ -2423,9 +2911,9 @@
 
       errEl.innerHTML = '';
       const errors = [];
-      if (!name) errors.push('Ingresá tu nombre');
-      if (!phone || phone.replace(/\D/g, '').length < 8) errors.push('Ingresá un teléfono válido');
-      if (state.mode === 'delivery' && !address) errors.push('Ingresá tu dirección');
+      if (!name) errors.push(t('errName'));
+      if (!phone || phone.replace(/\D/g, '').length < 8) errors.push(t('errPhone'));
+      if (state.mode === 'delivery' && !address) errors.push(t('errAddress'));
 
       if (errors.length) {
         errEl.innerHTML = errors.map(e => `<div class="form-error">${escapeHtml(e)}</div>`).join('');
@@ -2433,7 +2921,7 @@
       }
 
       btn.disabled = true;
-      btn.textContent = 'Procesando pedido...';
+      btn.textContent = t('processing');
 
       try {
         const resp = await fetch(`${FN}/tienda/store/${encodeURIComponent(SLUG)}/order`, {
@@ -2471,13 +2959,13 @@
         try { localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`); } catch (e) {}
 
         showScreen('confirmation');
-        speakTienda(`Pedido confirmado. Número de pedido ${data.orderNumber || ''}. ${state.mode === 'takeaway' ? 'Mostrá esta pantalla al retirar.' : 'Tu pedido está siendo preparado.'}`);
+        speakTienda(t('confirmedSpeak', { num: data.orderNumber || '', extra: state.mode === 'takeaway' ? t('showOnPickup') : t('beingPrepared') }));
 
         requestPushPermission(data.orderId);
       } catch (err) {
-        errEl.innerHTML = `<div class="form-error">${escapeHtml(err.message || 'Error procesando el pedido. Intentá de nuevo.')}</div>`;
+        errEl.innerHTML = `<div class="form-error">${escapeHtml(err.message || t('errOrder'))}</div>`;
         btn.disabled = false;
-        btn.innerHTML = `Confirmar pedido · <span class="tabular-nums">${fmt(getCartTotal())}</span>`;
+        btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getCartTotal())}</span>`;
       }
     }
 
@@ -2486,61 +2974,61 @@
       const el = document.getElementById('confirm-content');
       if (!el) return;
 
-      const modeLabel = state.mode === 'takeaway' ? 'Retiro en local' : 'Delivery';
+      const modeLabel = state.mode === 'takeaway' ? t('pickup') : t('delivery');
       const modeText = state.mode === 'takeaway'
-        ? 'Mostrá este comprobante en el mostrador al retirar.'
-        : 'Tu pedido está siendo preparado y pronto saldrá en camino.';
+        ? t('showVoucher')
+        : t('preparedSoon');
       const orderItems = state.lastOrderItems || [];
-      const trackUrl = `/ecommerce-track/${encodeURIComponent(state.orderId)}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+      const trackUrl = `/ecommerce-track/${encodeURIComponent(state.orderId)}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}&lang=${currentLang}`;
 
       el.innerHTML = `
         <div class="confirm-hero">
           <div class="confirm-badge-icon">${ICONS.check}</div>
-          <h1 class="confirm-title">Pedido confirmado</h1>
+          <h1 class="confirm-title">${t('orderConfirmed')}</h1>
           <div class="confirm-meta">
             <span>${modeLabel}</span>
-            ${state.estimatedMinutes ? `<span aria-hidden="true">·</span><span class="tabular-nums">Tiempo estimado ~${state.estimatedMinutes} min</span>` : ''}
+            ${state.estimatedMinutes ? `<span aria-hidden="true">·</span><span class="tabular-nums">${t('eta', { n: state.estimatedMinutes })}</span>` : ''}
           </div>
           <p class="store-subtitle" style="margin:8px auto 0;">${modeText}</p>
         </div>
 
         <div class="confirm-order-box">
-          <div class="confirm-order-label">Número de pedido</div>
+          <div class="confirm-order-label">${t('orderNumber')}</div>
           <div class="confirm-order-num tabular-nums">#${escapeHtml(state.orderNumber || '---')}</div>
         </div>
 
         ${orderItems.length > 0 ? `
           <div class="ticket-items">
             ${orderItems.map(i => `<div class="ticket-item"><span><strong class="tabular-nums">${i.qty}x</strong> ${escapeHtml(i.name)}</span><span class="tabular-nums">${fmt(i.qty * i.price)}</span></div>`).join('')}
-            <div class="ticket-total"><span>Total</span><span class="tabular-nums">${fmt(orderItems.reduce((s, i) => s + i.qty * i.price, 0))}</span></div>
+            <div class="ticket-total"><span>${t('total')}</span><span class="tabular-nums">${fmt(orderItems.reduce((s, i) => s + i.qty * i.price, 0))}</span></div>
           </div>` : ''}
 
         <div class="status-timeline">
           <div class="status-step">
             <div class="status-dot done"></div>
             <div class="status-line"></div>
-            <div class="status-text">Pedido recibido</div>
+            <div class="status-text">${t('received')}</div>
           </div>
           <div class="status-step">
             <div class="status-dot active"></div>
             <div class="status-line"></div>
-            <div class="status-text active">En preparación</div>
+            <div class="status-text active">${t('inPrep')}</div>
           </div>
           <div class="status-step">
             <div class="status-dot"></div>
             <div class="status-line"></div>
-            <div class="status-text">${state.mode === 'takeaway' ? 'Listo para retirar' : 'En camino'}</div>
+            <div class="status-text">${state.mode === 'takeaway' ? t('readyPickup') : t('onTheWay')}</div>
           </div>
           <div class="status-step">
             <div class="status-dot"></div>
-            <div class="status-text">${state.mode === 'takeaway' ? 'Retirado' : 'Entregado'}</div>
+            <div class="status-text">${state.mode === 'takeaway' ? t('pickedUp') : t('delivered')}</div>
           </div>
         </div>
 
         <div class="confirm-actions">
-          <a class="btn-primary" href="${trackUrl}" target="_blank" rel="noopener noreferrer">Seguimiento en tiempo real</a>
-          <button class="btn-secondary" onclick="newOrder()">Hacer otro pedido</button>
-          <button class="btn-ghost-danger" onclick="closeAndClear()">Cerrar y limpiar sesión</button>
+          <a class="btn-primary" href="${trackUrl}" target="_blank" rel="noopener noreferrer">${t('trackLive')}</a>
+          <button class="btn-secondary" onclick="newOrder()">${t('anotherOrder')}</button>
+          <button class="btn-ghost-danger" onclick="closeAndClear()">${t('closeClear')}</button>
         </div>
       `;
 
@@ -2549,7 +3037,7 @@
 
     function openTracking() {
       if (!state.orderId) return;
-      const trackUrl = `/ecommerce-track/${encodeURIComponent(state.orderId)}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}`;
+      const trackUrl = `/ecommerce-track/${encodeURIComponent(state.orderId)}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}&lang=${currentLang}`;
       window.location.href = trackUrl;
     }
 
@@ -2574,9 +3062,9 @@
         el.innerHTML = `
           <div class="state-box">
             <div class="confirm-badge-icon">${ICONS.check}</div>
-            <div class="state-title">Gracias por tu compra</div>
-            <div class="state-desc">Ya podés cerrar esta pestaña o volver al catálogo cuando quieras.</div>
-            <button class="btn-secondary" style="max-width:220px;margin-top:20px;" onclick="newOrder()">Volver a la tienda</button>
+            <div class="state-title">${t('thanks')}</div>
+            <div class="state-desc">${t('thanksDesc')}</div>
+            <button class="btn-secondary" style="max-width:220px;margin-top:20px;" onclick="newOrder()">${t('backToStore')}</button>
           </div>`;
       }
     }
@@ -2608,11 +3096,11 @@
         }
       });
 
-      if (status === 'preparing') showStatusToast('Tu pedido está siendo preparado');
+      if (status === 'preparing') showStatusToast(t('toastPrep'));
       else if (status === 'out_for_delivery' || status === 'ready') {
-        showStatusToast(state.mode === 'takeaway' ? 'Tu pedido está listo para retirar' : 'Tu pedido está en camino');
+        showStatusToast(state.mode === 'takeaway' ? t('toastReadyPickup') : t('toastOnWay'));
       } else if (status === 'delivered') {
-        showStatusToast('Pedido entregado');
+        showStatusToast(t('toastDelivered'));
       }
     }
 
@@ -2642,11 +3130,11 @@
       prompt.innerHTML = `
         <div style="position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#ffffff;border:1px solid var(--border);padding:14px 18px;border-radius:14px;box-shadow:var(--shadow-lg);display:flex;align-items:center;gap:12px;z-index:9999;max-width:92%;width:400px;">
           <div style="flex:1">
-            <div style="font-weight:700;color:var(--ink);font-size:14px">Recibir avisos del pedido</div>
-            <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px">Te notificamos cuando esté listo</div>
+            <div style="font-weight:700;color:var(--ink);font-size:14px">${t('pushTitle')}</div>
+            <div style="font-size:12px;color:var(--ink-secondary);margin-top:2px">${t('pushDesc')}</div>
           </div>
-          <button onclick="acceptPush('${escapeHtml(orderId)}')" style="background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:8px;font-weight:600;font-size:13px;white-space:nowrap;">Activar</button>
-          <button onclick="this.closest('#push-prompt').remove()" style="color:var(--ink-muted);padding:4px 6px;" aria-label="Cerrar">${ICONS.close}</button>
+          <button onclick="acceptPush('${escapeHtml(orderId)}')" style="background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:8px;font-weight:600;font-size:13px;white-space:nowrap;">${t('activate')}</button>
+          <button onclick="this.closest('#push-prompt').remove()" style="color:var(--ink-muted);padding:4px 6px;" aria-label="${t('close')}">${ICONS.close}</button>
         </div>`;
       document.body.appendChild(prompt);
     }
@@ -2686,7 +3174,7 @@
           });
         }
 
-        const customerName = document.getElementById('f-name')?.value || 'Cliente Tienda';
+        const customerName = document.getElementById('f-name')?.value || t('guestName');
         await fetch(`${FN}/push/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -2698,7 +3186,7 @@
             orderId: orderId,
           })
         });
-        showStatusToast('Notificaciones activadas');
+        showStatusToast(t('pushOn'));
       } catch (e) { console.error('Push subscribe error:', e); }
     }
 
@@ -2746,7 +3234,7 @@
       document.getElementById('inactivityTimer').classList.remove('timer-urgent');
       const btn = document.getElementById('addTimeBtn');
       btn.textContent = '+5 min';
-      setTimeout(() => { btn.textContent = '+ Tiempo'; }, 2000);
+      setTimeout(() => { btn.textContent = t('addTime'); }, 2000);
     }
 
     function handleTimerExpired() {
@@ -2764,8 +3252,8 @@
       } catch (e) {}
       document.body.innerHTML = `
         <div class="state-box" style="min-height:100dvh;">
-          <div class="state-title">Tiempo agotado</div>
-          <div class="state-desc">La sesión expiró por inactividad. Volvé al chat para iniciar un nuevo pedido.</div>
+          <div class="state-title">${t('timeoutTitle')}</div>
+          <div class="state-desc">${t('timeoutDesc')}</div>
         </div>`;
       setTimeout(() => { try { window.close(); } catch (e) {} }, 3000);
     }

@@ -54,7 +54,14 @@
         .track-header {
             text-align: center;
             padding: 28px 20px 24px;
+            position: relative;
         }
+        .lang-switch { position: absolute; top: 12px; right: 12px; }
+        .lang-switch select {
+            background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 10px; padding: 6px 8px; font-size: 13px; font-weight: 600; cursor: pointer; outline: none;
+        }
+        .lang-switch select option { color: #0f172a; background: #fff; }
 
         .track-header .order-badge {
             display: inline-flex;
@@ -367,7 +374,14 @@
 
         <!-- Header -->
         <div class="track-header">
-            <div class="order-badge" id="orderBadge" aria-label="Número de pedido">
+            <div class="lang-switch">
+                <select id="langSelect" onchange="changeLang(this.value)" aria-label="Idioma / Language">
+                    <option value="es">ES</option>
+                    <option value="pt">PT</option>
+                    <option value="en">EN</option>
+                </select>
+            </div>
+            <div class="order-badge" id="orderBadge" id="orderBadgeLabel" aria-label="Número de pedido">
                 <span>📋</span>
                 <span id="orderNumber">---</span>
             </div>
@@ -393,7 +407,7 @@
         <div class="glass-card" id="statusCard" aria-label="Estados del pedido">
             <div id="stepsContainer">
                 <!-- Rendered by JS -->
-                <p style="text-align:center; color: var(--text-secondary);">Cargando...</p>
+                <p id="loadingText" style="text-align:center; color: var(--text-secondary);">Cargando...</p>
             </div>
         </div>
 
@@ -422,7 +436,17 @@
         const pathParts = window.location.pathname.split('/');
         const orderId = new URLSearchParams(window.location.search).get('id') || pathParts[pathParts.length - 1];
         const urlParams = new URLSearchParams(window.location.search);
-        const currentLanguage = urlParams.get('lang') || 'es';
+        const SUPPORTED_LANGS = ['es', 'pt', 'en'];
+        function resolveLanguage() {
+            const fromUrl = (urlParams.get('lang') || '').slice(0, 2).toLowerCase();
+            if (SUPPORTED_LANGS.includes(fromUrl)) return fromUrl;
+            let saved = null;
+            try { saved = localStorage.getItem('tienda_lang'); } catch (e) {}
+            if (SUPPORTED_LANGS.includes(saved)) return saved;
+            const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'es').slice(0, 2).toLowerCase();
+            return SUPPORTED_LANGS.includes(nav) ? nav : 'es';
+        }
+        let currentLanguage = resolveLanguage();
         const salonId = urlParams.get('salon') || '';
         const FN = 'https://fpiocfqsroszjgesleat.supabase.co/functions/v1'; // Edge Functions de Supabase (backend)
 
@@ -455,6 +479,7 @@
                 cancelConfirm: '¿Seguro que querés cancelar tu pedido? La cocina dejará de prepararlo.',
                 cancelWorking: 'Cancelando...',
                 cancelError: 'No se pudo cancelar el pedido. Probá de nuevo.',
+                loading: 'Cargando...', completed: 'completado', current: 'estado actual', orderAria: 'Número de pedido', statusAria: 'Estados del pedido', repeatAria: 'Repetir último anuncio', backAria: 'Volver al bot de voz', audioOn: 'Audio activado', audioOff: 'Audio desactivado', language: 'Idioma',
                 welcomeAnnounce: 'Bienvenido al seguimiento de tu pedido número {order}. Estado actual: {status}',
                 statusChange: 'Tu pedido ahora está: {status}. {detail}',
                 statusLabels: {
@@ -482,6 +507,7 @@
                 cancelConfirm: 'Are you sure you want to cancel your order? The kitchen will stop preparing it.',
                 cancelWorking: 'Cancelling...',
                 cancelError: 'The order could not be cancelled. Please try again.',
+                loading: 'Loading...', completed: 'completed', current: 'current status', orderAria: 'Order number', statusAria: 'Order statuses', repeatAria: 'Repeat last announcement', backAria: 'Back to voice bot', audioOn: 'Audio enabled', audioOff: 'Audio disabled', language: 'Language',
                 welcomeAnnounce: 'Welcome to order tracking, order number {order}. Current status: {status}',
                 statusChange: 'Your order is now: {status}. {detail}',
                 statusLabels: {
@@ -509,6 +535,7 @@
                 cancelConfirm: 'Tem certeza que quer cancelar seu pedido? A cozinha vai parar de prepará-lo.',
                 cancelWorking: 'Cancelando...',
                 cancelError: 'Não foi possível cancelar o pedido. Tente novamente.',
+                loading: 'Carregando...', completed: 'concluído', current: 'status atual', orderAria: 'Número do pedido', statusAria: 'Status do pedido', repeatAria: 'Repetir último anúncio', backAria: 'Voltar ao bot de voz', audioOn: 'Áudio ativado', audioOff: 'Áudio desativado', language: 'Idioma',
                 welcomeAnnounce: 'Bem-vindo ao rastreamento do seu pedido número {order}. Status atual: {status}',
                 statusChange: 'Seu pedido agora está: {status}. {detail}',
                 statusLabels: {
@@ -551,23 +578,42 @@
         };
 
         // ==================== INIT ====================
-        document.addEventListener('DOMContentLoaded', () => {
-            // Apply i18n to static elements
-            document.getElementById('pageTitle').textContent = t('pageTitle');
-            document.getElementById('pageSubtitle').textContent = t('pageSubtitle');
-            document.getElementById('repeatLabel').textContent = t('repeatLabel');
-            document.getElementById('backLabel').textContent = t('backLabel');
-            document.getElementById('footerInfo').textContent = t('footerInfo');
-            document.getElementById('speakingLabel').textContent = t('speakingLabel');
-            document.getElementById('cancelLabel').textContent = t('cancelLabel');
-            document.getElementById('cancelHint').textContent = t('cancelHint');
+        function applyStaticI18n() {
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            const aria = (id, v) => { const el = document.getElementById(id); if (el) el.setAttribute('aria-label', v); };
+            set('pageTitle', t('pageTitle')); set('pageSubtitle', t('pageSubtitle'));
+            set('repeatLabel', t('repeatLabel')); set('backLabel', t('backLabel'));
+            set('footerInfo', t('footerInfo')); set('speakingLabel', t('speakingLabel'));
+            set('cancelLabel', t('cancelLabel')); set('cancelHint', t('cancelHint'));
+            set('loadingText', t('loading'));
+            aria('orderBadgeLabel', t('orderAria')); aria('statusCard', t('statusAria'));
+            aria('repeatBtn', t('repeatAria')); aria('backBtn', t('backAria')); aria('langSelect', t('language'));
             document.documentElement.lang = currentLanguage;
-
-            // Build back link
+            document.title = t('pageTitle');
+            const sel = document.getElementById('langSelect');
+            if (sel) sel.value = currentLanguage;
             const backUrl = salonId
                 ? `/voice-chat/${salonId}?lang=${currentLanguage}`
                 : `/voice-chat?lang=${currentLanguage}`;
             document.getElementById('backBtn').href = backUrl;
+            updateAudioButton();
+        }
+
+        function changeLang(code) {
+            if (!SUPPORTED_LANGS.includes(code)) return;
+            currentLanguage = code;
+            try { localStorage.setItem('tienda_lang', code); } catch (e) {}
+            try {
+                const u = new URL(window.location.href);
+                u.searchParams.set('lang', code);
+                window.history.replaceState(null, '', u.toString());
+            } catch (e) {}
+            applyStaticI18n();
+            if (orderId) loadOrder(false); // vuelve a dibujar en el nuevo idioma (no anuncia: el estado no cambió)
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            applyStaticI18n();
 
             // Apply initial audio button state
             updateAudioButton();
@@ -667,7 +713,7 @@
                 const titleClass = isCompleted ? 'completed' : (isActive ? 'active' : '');
                 const lineClass = isCompleted ? 'completed' : '';
 
-                const ariaLabel = isCompleted ? `${info.label} — completado` : (isActive ? `${info.label} — estado actual` : info.label);
+                const ariaLabel = isCompleted ? `${info.label} — ${t('completed')}` : (isActive ? `${info.label} — ${t('current')}` : info.label);
 
                 html += `
                     <div class="step" role="listitem" aria-label="${ariaLabel}">
@@ -798,12 +844,7 @@
             const label = document.getElementById('audioToggleLabel');
             if (!btn) return;
 
-            const labels = {
-                es: { on: 'Audio activado', off: 'Audio desactivado' },
-                en: { on: 'Audio enabled', off: 'Audio disabled' },
-                pt: { on: 'Áudio ativado', off: 'Áudio desativado' },
-            };
-            const l = labels[currentLanguage] || labels.es;
+            const l = { on: t('audioOn'), off: t('audioOff') };
 
             if (audioEnabled) {
                 btn.classList.add('audio-on');

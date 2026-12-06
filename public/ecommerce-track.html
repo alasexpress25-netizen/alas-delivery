@@ -33,6 +33,10 @@
         .header .order-num { font-size: 28px; font-weight: 900; letter-spacing: 2px; margin-top: 8px; }
         .header .restaurant-name { font-size: 13px; opacity: 0.85; margin-top: 4px; }
         .content { padding: 24px; }
+        .header { position: relative; }
+        .lang-switch { position: absolute; top: 10px; right: 10px; }
+        .lang-switch select { background: rgba(255,255,255,0.18); color: white; border: 1px solid rgba(255,255,255,0.4); border-radius: 8px; padding: 5px 6px; font-size: 12px; font-weight: 700; cursor: pointer; outline: none; }
+        .lang-switch select option { color: #0f172a; background: #fff; }
 
         /* Status Steps */
         .status-steps { display: flex; flex-direction: column; gap: 0; margin-bottom: 24px; }
@@ -121,7 +125,14 @@
 <body>
     <div class="card">
         <div class="header">
-            <h1>🛒 Seguimiento de Pedido</h1>
+            <div class="lang-switch">
+                <select id="langSelect" onchange="changeLang(this.value)" aria-label="Idioma / Language">
+                    <option value="es">ES</option>
+                    <option value="pt">PT</option>
+                    <option value="en">EN</option>
+                </select>
+            </div>
+            <h1 id="pageTitle">🛒 Seguimiento de Pedido</h1>
             <div class="order-num" id="orderNumber">...</div>
             <div class="restaurant-name" id="restaurantName"></div>
         </div>
@@ -134,21 +145,21 @@
             </button>
         </div>
         <div class="speaking-indicator" id="speakingIndicator">
-            🔊 <span>Anunciando...</span>
+            🔊 <span id="speakingLabel">Anunciando...</span>
         </div>
 
         <div class="content" id="content">
             <div class="loading" id="loading">
                 <div class="spinner"></div>
-                <p>Cargando tu pedido...</p>
+                <p id="loadingText">Cargando tu pedido...</p>
             </div>
         </div>
 
         <div class="footer">
-            <div>Se actualiza automáticamente cada 10 segundos</div>
-            <button class="refresh-btn" onclick="loadOrder()">🔄 Actualizar ahora</button>
+            <div id="autoText">Se actualiza automáticamente cada 10 segundos</div>
+            <button class="refresh-btn" id="refreshBtn" onclick="loadOrder()">🔄 Actualizar ahora</button>
             <br>
-            <a class="back-btn" id="backToTiendaBtn" href="#" style="display:none;">🛒 Volver a la tienda</a>
+            <a class="back-btn" id="backToTiendaBtn" href="#" style="display:none;">🛒 <span id="backStoreLabel">Volver a la tienda</span></a>
         </div>
     </div>
 
@@ -165,6 +176,234 @@
         if (slug) {
             const backBtn = document.getElementById('backToTiendaBtn');
             if (backBtn) { backBtn.href = `/tienda/${slug}`; backBtn.style.display = 'inline-flex'; }
+        }
+
+
+        // ==================== I18N ====================
+        const I18N = {
+  "es": {
+    "title": "Seguimiento de Pedido",
+    "pageTitle": "Seguimiento de Pedido",
+    "loading": "Cargando tu pedido...",
+    "auto": "Se actualiza automáticamente cada 10 segundos",
+    "refresh": "Actualizar ahora",
+    "backStore": "Volver a la tienda",
+    "audioOn": "Audio activado",
+    "audioOff": "Audio desactivado",
+    "announcing": "Anunciando...",
+    "language": "Idioma",
+    "pending": "Pendiente",
+    "pendingSub": "Esperando confirmación",
+    "confirmed": "Confirmado",
+    "confirmedSub": "Pedido aceptado",
+    "preparing": "En cocina",
+    "preparingSub": "Preparando tu pedido",
+    "ready_for_packing": "Embalando",
+    "ready_for_packingSub": "Listo para empaquetar",
+    "out_for_delivery": "En camino",
+    "out_for_deliverySub": "Tu pedido está en camino",
+    "delivered": "Entregado",
+    "deliveredSub": "¡Que lo disfrutes!",
+    "ready_for_pickup": "Listo para retirar",
+    "ready_for_pickupSub": "¡Pasá a buscar tu pedido!",
+    "pickedUp": "Retirado",
+    "pickedUpSub": "¡Gracias!",
+    "cancelled": "Pedido cancelado",
+    "cancelledSub": "Este pedido ya no se está preparando.",
+    "remaining": "Tiempo estimado restante",
+    "readyTitle": "¡Tu pedido está listo!",
+    "readySub": "Acercate al mostrador a retirarlo",
+    "packTitle": "¡Tu pedido se está empacando!",
+    "packSub": "En breve saldrá en camino",
+    "wayTitle": "¡En camino!",
+    "waySub": "Tu pedido está siendo entregado",
+    "doneTitle": "¡Entregado!",
+    "doneSub": "¡Gracias por tu compra! Que lo disfrutes 🍽️",
+    "yourOrder": "Tu pedido",
+    "total": "Total",
+    "cancelBtn": "Cancelar pedido",
+    "cancelHint": "Podés cancelarlo hasta que salga de la cocina.",
+    "cancelConfirm": "¿Seguro que querés cancelar tu pedido?\n\nLa cocina dejará de prepararlo.",
+    "cancelling": "Cancelando...",
+    "cancelFail": "No se pudo cancelar el pedido. Probá de nuevo.",
+    "cancelFailConn": "No se pudo cancelar el pedido. Revisá tu conexión y probá de nuevo.",
+    "retry": "Reintentar",
+    "errNoId": "No se encontró el ID del pedido",
+    "errNotFound": "Pedido no encontrado",
+    "errWrongStore": "Este pedido no corresponde a este restaurante",
+    "guest": "Cliente",
+    "cur_ARS": "pesos",
+    "cur_USD": "dólares",
+    "cur_BRL": "reales",
+    "cur_EUR": "euros",
+    "cur_MXN": "pesos mexicanos",
+    "cur_COP": "pesos colombianos",
+    "cur_CLP": "pesos chilenos",
+    "cur_PEN": "soles",
+    "cur_UYU": "pesos uruguayos",
+    "cur_VES": "bolívares",
+    "cur_PYG": "guaraníes",
+    "cur_GBP": "libras"
+  },
+  "pt": {
+    "title": "Acompanhar Pedido",
+    "pageTitle": "Acompanhar Pedido",
+    "loading": "Carregando seu pedido...",
+    "auto": "Atualiza automaticamente a cada 10 segundos",
+    "refresh": "Atualizar agora",
+    "backStore": "Voltar à loja",
+    "audioOn": "Áudio ativado",
+    "audioOff": "Áudio desativado",
+    "announcing": "Anunciando...",
+    "language": "Idioma",
+    "pending": "Pendente",
+    "pendingSub": "Aguardando confirmação",
+    "confirmed": "Confirmado",
+    "confirmedSub": "Pedido aceito",
+    "preparing": "Na cozinha",
+    "preparingSub": "Preparando seu pedido",
+    "ready_for_packing": "Embalando",
+    "ready_for_packingSub": "Pronto para embalar",
+    "out_for_delivery": "A caminho",
+    "out_for_deliverySub": "Seu pedido está a caminho",
+    "delivered": "Entregue",
+    "deliveredSub": "Bom apetite!",
+    "ready_for_pickup": "Pronto para retirar",
+    "ready_for_pickupSub": "Venha buscar seu pedido!",
+    "pickedUp": "Retirado",
+    "pickedUpSub": "Obrigado!",
+    "cancelled": "Pedido cancelado",
+    "cancelledSub": "Este pedido não está mais sendo preparado.",
+    "remaining": "Tempo estimado restante",
+    "readyTitle": "Seu pedido está pronto!",
+    "readySub": "Venha ao balcão para retirá-lo",
+    "packTitle": "Seu pedido está sendo embalado!",
+    "packSub": "Em breve sairá para entrega",
+    "wayTitle": "A caminho!",
+    "waySub": "Seu pedido está sendo entregue",
+    "doneTitle": "Entregue!",
+    "doneSub": "Obrigado pela sua compra! Bom apetite 🍽️",
+    "yourOrder": "Seu pedido",
+    "total": "Total",
+    "cancelBtn": "Cancelar pedido",
+    "cancelHint": "Você pode cancelar até ele sair da cozinha.",
+    "cancelConfirm": "Tem certeza que quer cancelar seu pedido?\n\nA cozinha vai parar de prepará-lo.",
+    "cancelling": "Cancelando...",
+    "cancelFail": "Não foi possível cancelar o pedido. Tente novamente.",
+    "cancelFailConn": "Não foi possível cancelar o pedido. Verifique sua conexão e tente novamente.",
+    "retry": "Tentar novamente",
+    "errNoId": "ID do pedido não encontrado",
+    "errNotFound": "Pedido não encontrado",
+    "errWrongStore": "Este pedido não pertence a este estabelecimento",
+    "guest": "Cliente",
+    "cur_ARS": "pesos",
+    "cur_USD": "dólares",
+    "cur_BRL": "reais",
+    "cur_EUR": "euros",
+    "cur_MXN": "pesos mexicanos",
+    "cur_COP": "pesos colombianos",
+    "cur_CLP": "pesos chilenos",
+    "cur_PEN": "soles",
+    "cur_UYU": "pesos uruguaios",
+    "cur_VES": "bolívares",
+    "cur_PYG": "guaranis",
+    "cur_GBP": "libras"
+  },
+  "en": {
+    "title": "Order Tracking",
+    "pageTitle": "Order Tracking",
+    "loading": "Loading your order...",
+    "auto": "Updates automatically every 10 seconds",
+    "refresh": "Refresh now",
+    "backStore": "Back to store",
+    "audioOn": "Audio enabled",
+    "audioOff": "Audio disabled",
+    "announcing": "Announcing...",
+    "language": "Language",
+    "pending": "Pending",
+    "pendingSub": "Waiting for confirmation",
+    "confirmed": "Confirmed",
+    "confirmedSub": "Order accepted",
+    "preparing": "In kitchen",
+    "preparingSub": "Preparing your order",
+    "ready_for_packing": "Packing",
+    "ready_for_packingSub": "Ready to pack",
+    "out_for_delivery": "On the way",
+    "out_for_deliverySub": "Your order is on the way",
+    "delivered": "Delivered",
+    "deliveredSub": "Enjoy!",
+    "ready_for_pickup": "Ready for pickup",
+    "ready_for_pickupSub": "Come pick up your order!",
+    "pickedUp": "Picked up",
+    "pickedUpSub": "Thank you!",
+    "cancelled": "Order cancelled",
+    "cancelledSub": "This order is no longer being prepared.",
+    "remaining": "Estimated time remaining",
+    "readyTitle": "Your order is ready!",
+    "readySub": "Come to the counter to pick it up",
+    "packTitle": "Your order is being packed!",
+    "packSub": "It will be on its way shortly",
+    "wayTitle": "On the way!",
+    "waySub": "Your order is being delivered",
+    "doneTitle": "Delivered!",
+    "doneSub": "Thanks for your purchase! Enjoy your meal 🍽️",
+    "yourOrder": "Your order",
+    "total": "Total",
+    "cancelBtn": "Cancel order",
+    "cancelHint": "You can cancel until it leaves the kitchen.",
+    "cancelConfirm": "Are you sure you want to cancel your order?\n\nThe kitchen will stop preparing it.",
+    "cancelling": "Cancelling...",
+    "cancelFail": "The order could not be cancelled. Please try again.",
+    "cancelFailConn": "The order could not be cancelled. Check your connection and try again.",
+    "retry": "Retry",
+    "errNoId": "Order ID not found",
+    "errNotFound": "Order not found",
+    "errWrongStore": "This order does not belong to this store",
+    "guest": "Customer",
+    "cur_ARS": "pesos",
+    "cur_USD": "dollars",
+    "cur_BRL": "reais",
+    "cur_EUR": "euros",
+    "cur_MXN": "Mexican pesos",
+    "cur_COP": "Colombian pesos",
+    "cur_CLP": "Chilean pesos",
+    "cur_PEN": "soles",
+    "cur_UYU": "Uruguayan pesos",
+    "cur_VES": "bolivares",
+    "cur_PYG": "guaranis",
+    "cur_GBP": "pounds"
+  }
+};
+        const SUPPORTED_LANGS = ['es', 'pt', 'en'];
+        const LOCALES = { es: 'es-AR', pt: 'pt-BR', en: 'en-US' };
+        function resolveLanguage() {
+            const fromUrl = (urlParams.get('lang') || '').slice(0, 2).toLowerCase();
+            if (SUPPORTED_LANGS.includes(fromUrl)) return fromUrl;
+            let saved = null;
+            try { saved = localStorage.getItem('tienda_lang'); } catch (e) {}
+            if (SUPPORTED_LANGS.includes(saved)) return saved;
+            const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'es').slice(0, 2).toLowerCase();
+            return SUPPORTED_LANGS.includes(nav) ? nav : 'es';
+        }
+        let currentLang = resolveLanguage();
+        function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) ?? I18N.es[key] ?? key; }
+        function applyStaticI18n() {
+            const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+            document.documentElement.lang = currentLang;
+            document.title = t('title');
+            set('pageTitle', '🛒 ' + t('pageTitle')); set('loadingText', t('loading')); set('autoText', t('auto'));
+            set('refreshBtn', '🔄 ' + t('refresh')); set('backStoreLabel', t('backStore')); set('speakingLabel', t('announcing'));
+            const sel = document.getElementById('langSelect');
+            if (sel) { sel.value = currentLang; sel.setAttribute('aria-label', t('language')); }
+        }
+        function changeLang(code) {
+            if (!SUPPORTED_LANGS.includes(code)) return;
+            currentLang = code;
+            try { localStorage.setItem('tienda_lang', code); } catch (e) {}
+            try { const u = new URL(window.location.href); u.searchParams.set('lang', code); window.history.replaceState(null, '', u.toString()); } catch (e) {}
+            applyStaticI18n();
+            updateAudioButton();
+            if (currentOrder) renderOrder(currentOrder); // redibuja en el nuevo idioma sin volver a anunciar
         }
 
         // ==================== AUDIO / TTS ====================
@@ -184,13 +423,13 @@
             synthesis.cancel();
             text = applyCurrencyForSpeech(text);
             const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = 'es-AR';
+            utterance.lang = LOCALES[currentLang];
             utterance.rate = 0.9;
             utterance.pitch = 1;
             utterance.volume = 1;
             const voices = synthesis.getVoices();
-            const preferred = voices.find(v => v.lang.startsWith('es') && v.name.includes('Google'));
-            const fallback = voices.find(v => v.lang.startsWith('es'));
+            const preferred = voices.find(v => v.lang.toLowerCase().startsWith(currentLang) && v.name.includes('Google'));
+            const fallback = voices.find(v => v.lang.toLowerCase().startsWith(currentLang));
             if (preferred) utterance.voice = preferred;
             else if (fallback) utterance.voice = fallback;
             utterance.onstart = () => { isSpeaking = true; };
@@ -204,7 +443,7 @@
             localStorage.setItem('ecommerce_track_audio', audioEnabled ? '1' : '0');
             updateAudioButton();
             if (!audioEnabled) synthesis.cancel();
-            else speak('Audio activado');
+            else speak(t('audioOn'));
         }
 
         function updateAudioButton() {
@@ -214,12 +453,13 @@
             if (!btn) return;
             if (audioEnabled) {
                 btn.classList.add('audio-on'); btn.classList.remove('audio-off');
-                icon.textContent = '🔊'; label.textContent = 'Audio activado';
+                icon.textContent = '🔊'; label.textContent = t('audioOn');
             } else {
                 btn.classList.remove('audio-on'); btn.classList.add('audio-off');
-                icon.textContent = '🔇'; label.textContent = 'Audio desactivado';
+                icon.textContent = '🔇'; label.textContent = t('audioOff');
             }
         }
+        applyStaticI18n();
         updateAudioButton();
 
         // ==================== CURRENCY ====================
@@ -234,46 +474,38 @@
         const selectedCurrencyCode = localStorage.getItem('currency_preference') || 'ARS';
         const selectedCurrency = CURRENCIES.find(c => c.code === selectedCurrencyCode) || CURRENCIES[0];
         const selectedCurrencySymbol = selectedCurrency.symbol;
-        const selectedCurrencySpoken = selectedCurrency.spoken;
+        function curSpoken() { return t('cur_' + selectedCurrency.code); }
 
         function applyCurrencyForSpeech(text) {
             if (!text) return text;
             return text
-                .replace(/US\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/R\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/\$U\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/Bs\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/S\/\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/₲\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/£\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/€\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken)
-                .replace(/\$\s?([\d.,]+)/g, '$1 ' + selectedCurrencySpoken);
+                .replace(/US\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/MX\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/COL\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/CL\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/R\$\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/\$U\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/Bs\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/S\/\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/₲\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/£\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/€\s?([\d.,]+)/g, '$1 ' + curSpoken())
+                .replace(/\$\s?([\d.,]+)/g, '$1 ' + curSpoken());
         }
 
         function fmtPrice(n) {
-            return selectedCurrencySymbol + Number(n).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return selectedCurrencySymbol + Number(n).toLocaleString(LOCALES[currentLang], { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         // ==================== STATUS FLOW ====================
-        const STATUS_FLOW = [
-            { key: 'pending', emoji: '⏳', label: 'Pendiente', sub: 'Esperando confirmación' },
-            { key: 'confirmed', emoji: '✅', label: 'Confirmado', sub: 'Pedido aceptado' },
-            { key: 'preparing', emoji: '🔥', label: 'En cocina', sub: 'Preparando tu pedido' },
-            { key: 'ready_for_packing', emoji: '📦', label: 'Embalando', sub: 'Listo para empaquetar' },
-            { key: 'out_for_delivery', emoji: '🛵', label: 'En camino', sub: 'Tu pedido está en camino' },
-            { key: 'delivered', emoji: '🎉', label: 'Entregado', sub: '¡Que lo disfrutes!' },
-        ];
-
-        const TAKEAWAY_FLOW = [
-            { key: 'pending', emoji: '⏳', label: 'Pendiente', sub: 'Esperando confirmación' },
-            { key: 'confirmed', emoji: '✅', label: 'Confirmado', sub: 'Pedido aceptado' },
-            { key: 'preparing', emoji: '🔥', label: 'En cocina', sub: 'Preparando tu pedido' },
-            { key: 'ready_for_pickup', emoji: '🎉', label: 'Listo para retirar', sub: '¡Pasá a buscar tu pedido!' },
-            { key: 'delivered', emoji: '✅', label: 'Retirado', sub: '¡Gracias!' },
-        ];
+        const DELIVERY_KEYS = [['pending','⏳'],['confirmed','✅'],['preparing','🔥'],['ready_for_packing','📦'],['out_for_delivery','🛵'],['delivered','🎉']];
+        const TAKEAWAY_KEYS = [['pending','⏳'],['confirmed','✅'],['preparing','🔥'],['ready_for_pickup','🎉'],['delivered','✅']];
+        function flowFor(isTakeaway) {
+            return (isTakeaway ? TAKEAWAY_KEYS : DELIVERY_KEYS).map(([key, emoji]) => {
+                if (key === 'delivered' && isTakeaway) return { key, emoji, label: t('pickedUp'), sub: t('pickedUpSub') };
+                return { key, emoji, label: t(key), sub: t(key + 'Sub') };
+            });
+        }
 
         // El cliente solo puede cancelar mientras el pedido no salió de cocina (el servidor lo vuelve a validar)
         const CANCELLABLE = ['pending', 'confirmed', 'preparing'];
@@ -284,13 +516,13 @@
 
         // ==================== LOAD ORDER ====================
         async function loadOrder() {
-            if (!orderId) { showError('No se encontró el ID del pedido'); return; }
+            if (!orderId) { showError(t('errNoId')); return; }
 
             try {
                 const resp = await fetch(`${FN}/tienda/track/${orderId}`);
                 if (!resp.ok) {
                     const err = await resp.json().catch(() => ({}));
-                    throw new Error(err.error || 'Pedido no encontrado');
+                    throw new Error(t('errNotFound'));
                 }
 
                 const data = await resp.json();
@@ -298,7 +530,7 @@
 
                 // Verify this order belongs to the expected restaurant
                 if (restaurantId && currentOrder.restaurant_id !== restaurantId) {
-                    showError('Este pedido no corresponde a este restaurante');
+                    showError(t('errWrongStore'));
                     return;
                 }
 
@@ -323,9 +555,9 @@
                 if (currentOrder.status && currentOrder.status !== lastAnnouncedStatus) {
                     lastAnnouncedStatus = currentOrder.status;
                     const isTakeaway = currentOrder.order_mode?.includes('takeaway');
-                    const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
+                    const flow = flowFor(isTakeaway);
                     const step = flow.find(s => s.key === currentOrder.status);
-                    if (currentOrder.status === 'cancelled') speak('Pedido cancelado');
+                    if (currentOrder.status === 'cancelled') speak(t('cancelled'));
                     else if (step) speak(`${step.label}. ${step.sub}`);
                 }
             } catch (err) {
@@ -337,7 +569,7 @@
         function renderOrder(order) {
             const content = document.getElementById('content');
             const isTakeaway = order.order_mode?.includes('takeaway');
-            const flow = isTakeaway ? TAKEAWAY_FLOW : STATUS_FLOW;
+            const flow = flowFor(isTakeaway);
             const currentIdx = flow.findIndex(s => s.key === order.status);
             const isCancelled = order.status === 'cancelled';
 
@@ -347,8 +579,8 @@
                 if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
                 html += `<div class="cancelled-banner">
                     <div class="cancelled-emoji">❌</div>
-                    <div class="cancelled-text">Pedido cancelado</div>
-                    <div class="cancelled-sub">Este pedido ya no se está preparando.</div>
+                    <div class="cancelled-text">${t('cancelled')}</div>
+                    <div class="cancelled-sub">${t('cancelledSub')}</div>
                 </div>`;
             }
             html += isCancelled ? '<div class="status-steps" style="display:none">' : '<div class="status-steps">';
@@ -376,7 +608,7 @@
             if (order.status === 'preparing' && order.estimated_ready_at) {
                 html += `
                     <div class="countdown-section visible" id="countdownSection">
-                        <div class="countdown-label">⏱️ Tiempo estimado restante</div>
+                        <div class="countdown-label">⏱️ ${t('remaining')}</div>
                         <div class="countdown-timer" id="countdownTimer">--:--</div>
                         <div class="countdown-bar"><div class="countdown-progress" id="countdownProgress" style="width:100%"></div></div>
                     </div>`;
@@ -386,37 +618,37 @@
             if (order.status === 'ready_for_packing' || order.status === 'ready_for_pickup') {
                 html += `<div class="ready-banner visible">
                     <div class="ready-emoji">🎉</div>
-                    <div class="ready-text">${order.status === 'ready_for_pickup' ? '¡Tu pedido está listo!' : '¡Tu pedido se está empacando!'}</div>
-                    <div class="ready-sub">${order.status === 'ready_for_pickup' ? 'Acercate al mostrador a retirarlo' : 'En breve saldrá en camino'}</div>
+                    <div class="ready-text">${order.status === 'ready_for_pickup' ? t('readyTitle') : t('packTitle')}</div>
+                    <div class="ready-sub">${order.status === 'ready_for_pickup' ? t('readySub') : t('packSub')}</div>
                 </div>`;
             }
             if (order.status === 'out_for_delivery') {
                 html += `<div class="ready-banner visible" style="background:linear-gradient(135deg,#ede9fe,#ddd6fe);">
-                    <div class="ready-emoji">🛵</div><div class="ready-text">¡En camino!</div>
-                    <div class="ready-sub">Tu pedido está siendo entregado</div>
+                    <div class="ready-emoji">🛵</div><div class="ready-text">${t('wayTitle')}</div>
+                    <div class="ready-sub">${t('waySub')}</div>
                 </div>`;
             }
             if (order.status === 'delivered') {
                 html += `<div class="ready-banner visible" style="background:linear-gradient(135deg,#dcfce7,#bbf7d0);">
-                    <div class="ready-emoji">✅</div><div class="ready-text">¡Entregado!</div>
-                    <div class="ready-sub">¡Gracias por tu compra! Que lo disfrutes 🍽️</div>
+                    <div class="ready-emoji">✅</div><div class="ready-text">${t('doneTitle')}</div>
+                    <div class="ready-sub">${t('doneSub')}</div>
                 </div>`;
             }
 
             // Items
             if (order.items && order.items.length > 0) {
-                html += '<div class="items-section"><div class="items-title">🛒 Tu pedido</div>';
+                html += `<div class="items-section"><div class="items-title">🛒 ${t('yourOrder')}</div>`;
                 order.items.forEach(item => {
                     html += `<div class="item-row"><span>${item.qty}x ${item.name}</span><span>${fmtPrice(item.qty * item.price)}</span></div>`;
                 });
-                html += `<div class="item-total"><span>Total</span><span>${fmtPrice(order.total_amount || 0)}</span></div></div>`;
+                html += `<div class="item-total"><span>${t('total')}</span><span>${fmtPrice(order.total_amount || 0)}</span></div></div>`;
             }
 
             // Botón para cancelar (solo antes de que salga de cocina)
             if (CANCELLABLE.includes(order.status)) {
                 html += `<div class="cancel-section">
-                    <button class="cancel-btn" id="cancelOrderBtn" onclick="cancelOrder()">✋ Cancelar pedido</button>
-                    <div class="cancel-hint">Podés cancelarlo hasta que salga de la cocina.</div>
+                    <button class="cancel-btn" id="cancelOrderBtn" onclick="cancelOrder()">✋ ${t('cancelBtn')}</button>
+                    <div class="cancel-hint">${t('cancelHint')}</div>
                 </div>`;
             }
 
@@ -430,17 +662,17 @@
         // ==================== CANCELAR PEDIDO ====================
         async function cancelOrder() {
             if (!orderId) return;
-            if (!window.confirm('¿Seguro que querés cancelar tu pedido?\n\nLa cocina dejará de prepararlo.')) return;
+            if (!window.confirm(t('cancelConfirm'))) return;
             const btn = document.getElementById('cancelOrderBtn');
-            if (btn) { btn.disabled = true; btn.textContent = 'Cancelando...'; }
+            if (btn) { btn.disabled = true; btn.textContent = t('cancelling'); }
             try {
                 const resp = await fetch(`${FN}/tienda/order/${orderId}/cancel`, { method: 'POST' });
                 const data = await resp.json().catch(() => ({}));
                 if (!resp.ok || !data.success) {
-                    alert(data.error || 'No se pudo cancelar el pedido. Probá de nuevo.');
+                    alert(t('cancelFail'));
                 }
             } catch (e) {
-                alert('No se pudo cancelar el pedido. Revisá tu conexión y probá de nuevo.');
+                alert(t('cancelFailConn'));
             }
             await loadOrder(); // muestra el estado real (cancelado, o el que tenga si ya no se podía)
         }
@@ -481,7 +713,7 @@
                 <div class="error">
                     <div style="font-size:48px;margin-bottom:12px;">😕</div>
                     <p>${msg}</p>
-                    <button class="refresh-btn" onclick="loadOrder()" style="margin-top:16px;">🔄 Reintentar</button>
+                    <button class="refresh-btn" onclick="loadOrder()" style="margin-top:16px;">🔄 ${t('retry')}</button>
                 </div>`;
         }
 
@@ -517,7 +749,7 @@
                 }
                 await fetch(`${FN}/push/subscribe`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tenantId: salonId, clientName: currentOrder.customer_name || 'Cliente', subscription: subscription.toJSON(), source: 'ecommerce_track', orderId: orderId, language: 'es', timestamp: Date.now() })
+                    body: JSON.stringify({ tenantId: salonId, clientName: currentOrder.customer_name || t('guest'), subscription: subscription.toJSON(), source: 'ecommerce_track', orderId: orderId, language: currentLang, timestamp: Date.now() })
                 });
             } catch(e) { console.error('Push error:', e); }
         }
