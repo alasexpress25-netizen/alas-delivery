@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { translations } from '@/lib/translations';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 
@@ -302,8 +302,23 @@ export const SettingsProvider = ({ children }) => {
     }
   };
 
+  // Funciones con identidad ESTABLE: usan siempre la última versión (vía ref), pero su referencia no cambia
+  // entre renders. Si cambiaran, cualquier useCallback/useEffect que las tenga como dependencia
+  // (p. ej. Cocina con getBusinessDayStart) se volvería a ejecutar en cada render y recargaría datos en bucle.
+  const latest = useRef({});
+  latest.current = { setLang, setScope, formatTime, formatDate, formatDateShort, formatDateTime, getCurrentDateLocal, getDateRangeForDay, getBusinessDayStart, toInputDateTime, fromInputDateTime };
+  const stable = useMemo(() => {
+    const names = ['setLang', 'setScope', 'formatTime', 'formatDate', 'formatDateShort', 'formatDateTime', 'getCurrentDateLocal', 'getDateRangeForDay', 'getBusinessDayStart', 'toInputDateTime', 'fromInputDateTime'];
+    const o = {};
+    names.forEach((n) => { o[n] = (...args) => latest.current[n](...args); });
+    return o;
+  }, []);
+
+  const timezone = getTimezone();
+  const value = useMemo(() => ({ lang, t, timezone, currentRole, ...stable }), [lang, t, timezone, currentRole, stable]);
+
   return (
-    <SettingsContext.Provider value={{ lang, setLang, t, formatTime, formatDate, formatDateShort, formatDateTime, getCurrentDateLocal, getDateRangeForDay, getBusinessDayStart, toInputDateTime, fromInputDateTime, timezone: getTimezone(), setScope, currentRole }}>
+    <SettingsContext.Provider value={value}>
       {children}
     </SettingsContext.Provider>
   );
