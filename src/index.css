@@ -128,6 +128,22 @@
     -ms-overflow-style: none;
     scrollbar-width: none;
   }
+
+  /* Barra de pestañas del admin: en pantallas chicas se desplaza con una barra fina visible */
+  .tabs-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(100, 116, 139, 0.45) transparent;
+  }
+  .tabs-scroll::-webkit-scrollbar {
+    height: 6px;
+  }
+  .tabs-scroll::-webkit-scrollbar-thumb {
+    background: rgba(100, 116, 139, 0.45);
+    border-radius: 999px;
+  }
+  .tabs-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
