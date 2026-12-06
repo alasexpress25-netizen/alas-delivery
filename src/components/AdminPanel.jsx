@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import DeviceReminder from '@/components/DeviceReminder';
+import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -347,6 +348,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
             <TabTrigger value="descuentos" icon={Percent} label={t('tab_config')} />
             <TabTrigger value="qr" icon={QrCode} label={t('tab_qr')} />
+            <TabTrigger value="ia" icon={Bot} label={t('tab_ai')} />
             <TabTrigger value="subscription" icon={ShieldCheck} label={t('tab_subscription')} />
           </TabsList>
         </div>
@@ -405,6 +407,11 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
         {inventoryModule && <TabsContent value="inventario"><div className="bg-slate-100 text-slate-900 p-2 sm:p-4 rounded-xl"><InventoryManager restaurant={restaurant} role="owner" /></div></TabsContent>}
         <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} deliveryActive={deliveryOn} /></TabsContent>
+        <TabsContent value="ia">
+          <div className="bg-white p-5 sm:p-6 rounded-3xl surface-satin border border-white/80 max-w-2xl">
+            <AiKeySettings restaurantId={restaurant?.id} />
+          </div>
+        </TabsContent>
         <TabsContent value="subscription">
              <SubscriptionPanel restaurant={restaurant} />
         </TabsContent>
