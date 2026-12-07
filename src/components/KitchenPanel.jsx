@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import SoldOutButton from '@/components/SoldOutButton';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
@@ -355,6 +356,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="min-h-screen bg-app-canvas text-slate-100 pb-20">
+      <SoldOutButton restaurantId={restaurant?.id} />
       <StaffPushBar role="kitchen" restaurantId={restaurant?.id} />
       {/* Header */}
       <div className="bg-slate-900/85 backdrop-blur-md p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6)] border-b border-slate-800/90 flex justify-between items-center sticky top-0 z-10">

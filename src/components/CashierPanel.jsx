@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import SoldOutButton from '@/components/SoldOutButton';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { pinInputProps } from '@/lib/pinInput';
 import StaffPushBar from '@/components/StaffPushBar';
@@ -191,6 +192,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="min-h-screen bg-slate-50">
+      <SoldOutButton restaurantId={restaurant?.id} />
       <StaffPushBar role="cashier" restaurantId={restaurant?.id} />
       {/* Header */}
       <div className="bg-white/90 backdrop-blur-md shadow-[0_6px_24px_-8px_rgba(15,23,42,0.1)] border-b border-slate-200/80 sticky top-0 z-10">

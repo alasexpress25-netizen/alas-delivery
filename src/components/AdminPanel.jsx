@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import StoreHours from '@/components/StoreHours';
+import SoldOutButton from '@/components/SoldOutButton';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
@@ -206,6 +208,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 sm:space-y-8 pb-20 md:pb-10">
+      <SoldOutButton restaurantId={restaurant?.id} />
       <DeviceReminder />
       <PushAlertsBanner variant="light" externalId={restaurant?.id ? `owner_${restaurant.id}` : null} tags={{ role: 'owner', restaurant_id: restaurant?.id || '' }} restaurantId={restaurant?.id} />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4 relative">
@@ -408,7 +411,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
         <TabsContent value="caja"><AdminCashbox restaurant={restaurant} hasInventory={inventoryModule} /></TabsContent>
         <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} /></TabsContent>
-        {deliveryOn && <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>}
+        {deliveryOn && <TabsContent value="delivery"><StoreHours restaurantId={restaurant?.id} /><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos">
           <AdminDiscounts restaurant={restaurant} />
