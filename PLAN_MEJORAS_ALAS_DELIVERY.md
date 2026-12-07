@@ -20,18 +20,16 @@
 - Botón "Agotado / Disponible" en el menú, accesible desde admin, caja y cocina.
 - El producto agotado no se puede pedir en tienda, mesa (QR), mozo, venta rápida ni bots.
 
-**Pendiente:** si el cliente ya tenía el plato en el carrito y pide además otra cosa, tienda y mesa envían el pedido sin el agotado, sin avisarle.
+**Resuelto:** si un plato se agota con el carrito ya armado, tienda y mesa no envían el pedido, sacan el plato del carrito y avisan cuál fue para confirmar de nuevo. La venta rápida también valida agotados. Los bots ya avisan que cambió el carrito (mensaje genérico).
 
 **Listo cuando:** se marca un plato agotado y ningún canal lo acepta, ni con la página ya abierta.
 
 **Pruebas de la fase 1:**
 - [ ] Marcar un plato agotado con el usuario de cocina.
 - [ ] Marcar otro con el usuario de caja.
-- [ ] Confirmar que no aparece en tienda, mesa (QR), mozo ni venta rápida.
-- [ ] Confirmar que los bots de chat y voz no lo ofrecen ni lo aceptan (su código no se revisó).
+- [ ] Confirmar que no aparece en tienda, mesa (QR), mozo ni venta rápida (con la página ya abierta, intentar enviarlo: debe avisar cuál se agotó).
+- [ ] Confirmar que los bots de chat y voz no lo ofrecen ni lo aceptan.
 - [ ] Volver a "Disponible" y confirmar que regresa a los mismos canales.
-
-**Ajuste siguiente:** avisar al cliente que el plato se agotó y pedirle que confirme el carrito antes de enviar el pedido (tienda, mesa y bots).
 
 ## Fase 2: Horarios y pausa de pedidos (chica)
 - La tienda ya tiene horarios (`business_hours`) e indica si está abierta, pero el servidor no rechaza pedidos fuera de hora. Completar eso y sumar turnos partidos.
