@@ -1,15 +1,14 @@
 // Texto de la política de privacidad (ES/PT). Fuente: POLITICA_PRIVACIDAD_BORRADOR_v2.md
-// Antes de publicar: reemplazar los [COMPLETAR] (responsable, CNPJ/CUIT, fecha).
 export const privacyPolicy = {
  "es": {
-  "updated": "**Última actualización:** [COMPLETAR]",
+  "updated": "**Última actualización:** 7 de diciembre de 2026",
   "sections": [
    {
     "h": "Quién es el responsable",
     "b": [
      {
       "t": "p",
-      "x": "Alas Delivery es una aplicación para locales gastronómicos (pedidos, caja, cocina y delivery). La opera **[COMPLETAR: razón social o nombre]**, CNPJ/CUIT **[COMPLETAR]**, en adelante \"nosotros\". Contacto para temas de privacidad: **alasexpresshelp@gmail.com**."
+      "x": "Alas Delivery es una aplicación para locales gastronómicos (pedidos, caja, cocina y delivery). La opera **Federico Sebastián Allan**, CUIT **20-233287793** / CPF **037.669.261-87**, con domicilio en **R. Manoel Domingo Maciel 250, Arroio, Imbituba, S.C, BR**, en adelante \"nosotros\". Contacto para temas de privacidad: **alastecno24@gmail.com**."
      },
      {
       "t": "p",
@@ -176,7 +175,7 @@ export const privacyPolicy = {
     "b": [
      {
       "t": "p",
-      "x": "Podés pedir **acceso, rectificación, actualización, supresión** o **portabilidad** de tus datos, que te informemos con quién los compartimos y **revocar el consentimiento**, escribiendo a **alasexpresshelp@gmail.com**. Respondemos en los plazos legales."
+      "x": "Podés pedir **acceso, rectificación, actualización, supresión** o **portabilidad** de tus datos, que te informemos con quién los compartimos y **revocar el consentimiento**, escribiendo a **alastecno24@gmail.com**. Respondemos en los plazos legales."
      },
      {
       "t": "li",
@@ -231,14 +230,14 @@ export const privacyPolicy = {
   ]
  },
  "pt": {
-  "updated": "**Última atualização:** [COMPLETAR]",
+  "updated": "**Última atualização:** 7 de dezembro de 2026",
   "sections": [
    {
     "h": "Quem é o responsável",
     "b": [
      {
       "t": "p",
-      "x": "O Alas Delivery é um aplicativo para estabelecimentos gastronômicos (pedidos, caixa, cozinha e delivery). É operado por **[COMPLETAR: razão social ou nome]**, CNPJ/CUIT **[COMPLETAR]**, doravante \"nós\". Contato para assuntos de privacidade: **alasexpresshelp@gmail.com**."
+      "x": "O Alas Delivery é um aplicativo para estabelecimentos gastronômicos (pedidos, caixa, cozinha e delivery). É operado por **Federico Sebastián Allan**, CPF **037.669.261-87** / CUIT **20-233287793**, com endereço em **R. Manoel Domingo Maciel 250, Arroio, Imbituba, S.C, BR**, doravante \"nós\". Contato para assuntos de privacidade: **alastecno24@gmail.com**."
      },
      {
       "t": "p",
@@ -405,7 +404,7 @@ export const privacyPolicy = {
     "b": [
      {
       "t": "p",
-      "x": "Você pode pedir **confirmação do tratamento, acesso, correção, anonimização, bloqueio ou eliminação**, **portabilidade**, informação sobre com quem compartilhamos seus dados e **revogar o consentimento**, escrevendo para **alasexpresshelp@gmail.com**. Respondemos nos prazos legais."
+      "x": "Você pode pedir **confirmação do tratamento, acesso, correção, anonimização, bloqueio ou eliminação**, **portabilidade**, informação sobre com quem compartilhamos seus dados e **revogar o consentimento**, escrevendo para **alastecno24@gmail.com**. Respondemos nos prazos legais."
      },
      {
       "t": "li",

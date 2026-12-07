@@ -153,31 +153,144 @@ export function offerablePlans(plans, activeSubs) {
   });
 }
 
+export const BR_MP_PLAN_IDS = {
+  stock: 'a8fa56c6d6e742ac99e18b1a45ca5dca', // Plano Stock (inventory)
+  resto: 'bfdf5c3d4ad54cc6a0f997671056b5df', // Plano Resto (salon)
+  full: 'e99b5bda9c834fe0af1efd06b8a0a814',  // Plano Full (delivery + salon + inventory)
+};
+
+export const AR_MP_PLAN_IDS = {
+  stock: '332ba191daa848e198a7a7a0e28a7d91', // Plan Stock (inventory)
+  resto: '5f1a45b49abb4ae6946022e91e52269b', // Plan Resto (salon)
+  full: '5621aaac920e46049f9af6f085b37def',  // Plan Full (delivery + salon + inventory)
+};
+
 export const FALLBACK_FULL_PLAN = {
   id: 'full_package_preview',
   name: 'Paquete completo',
   is_addon: false,
-  active: false,
+  active: true,
   modules: ['delivery', 'salon', 'inventory'],
-  mp_plan_id_ar: null,
-  mp_plan_id_br: null,
+  mp_plan_id_ar: AR_MP_PLAN_IDS.full,
+  mp_plan_id_br: BR_MP_PLAN_IDS.full,
   price_ars: null,
   price_brl: null,
 };
 
-// Carga planes activos y asegura que el Paquete completo (Full) se incluya incluso si aún está inactivo en DB.
-export async function fetchPlansWithFull(supabase) {
-  const { data, error } = await supabase
-    .from('subscription_plans')
-    .select('*')
-    .order('sort_order')
-    .order('price_mensual');
-  if (error) throw error;
-  const rows = Array.isArray(data) ? data : [];
-  const visible = rows.filter((p) => p.active || isFullPackage(p));
-  if (!visible.some((p) => isFullPackage(p))) {
-    visible.push(FALLBACK_FULL_PLAN);
+export const FALLBACK_STOCK_PLAN = {
+  id: 'addon_stock_preview',
+  name: 'Stock / Inventario',
+  is_addon: true,
+  active: true,
+  modules: ['inventory'],
+  mp_plan_id_ar: AR_MP_PLAN_IDS.stock,
+  mp_plan_id_br: BR_MP_PLAN_IDS.stock,
+  price_ars: null,
+  price_brl: null,
+};
+
+export const FALLBACK_RESTO_PLAN = {
+  id: 'addon_resto_preview',
+  name: 'Resto / Salón',
+  is_addon: true,
+  active: true,
+  modules: ['salon'],
+  mp_plan_id_ar: AR_MP_PLAN_IDS.resto,
+  mp_plan_id_br: BR_MP_PLAN_IDS.resto,
+  price_ars: null,
+  price_brl: null,
+};
+
+const hasExactModules = (plan, expected) => {
+  const mods = Array.isArray(plan?.modules) ? plan.modules : [];
+  return mods.length === expected.length && expected.every((m) => mods.includes(m));
+};
+
+const withConfiguredPlanIds = (plan) => {
+  if (!plan || typeof plan !== 'object') return plan;
+  if (isFullPackage(plan)) {
+    return {
+      ...plan,
+      is_addon: false,
+      active: true,
+      mp_plan_id_ar: AR_MP_PLAN_IDS.full,
+      mp_plan_id_br: BR_MP_PLAN_IDS.full,
+    };
   }
-  return visible;
+  if (hasExactModules(plan, ['inventory'])) {
+    return {
+      ...plan,
+      is_addon: true,
+      active: true,
+      mp_plan_id_ar: AR_MP_PLAN_IDS.stock,
+      mp_plan_id_br: BR_MP_PLAN_IDS.stock,
+    };
+  }
+  if (hasExactModules(plan, ['salon'])) {
+    return {
+      ...plan,
+      is_addon: true,
+      active: true,
+      mp_plan_id_ar: AR_MP_PLAN_IDS.resto,
+      mp_plan_id_br: BR_MP_PLAN_IDS.resto,
+    };
+  }
+  if (hasExactModules(plan, ['delivery'])) {
+    return {
+      ...plan,
+      is_addon: false,
+      active: true,
+      mp_plan_id_ar: plan.mp_plan_id_ar || MP_CONFIG.AR.PLAN_ID,
+      mp_plan_id_br: plan.mp_plan_id_br || MP_CONFIG.BR.PLAN_ID,
+    };
+  }
+  return plan;
+};
+
+// Carga planes activos, aplica los IDs de Mercado Pago (AR y BR) y evita duplicados (ej. Paquete completo).
+export async function fetchPlansWithFull(supabase) {
+  let rawRows = [];
+  try {
+    const { data, error } = await supabase
+      .from('subscription_plans')
+      .select('*')
+      .order('sort_order')
+      .order('price_mensual');
+    if (error) throw error;
+    rawRows = Array.isArray(data) ? data : [];
+  } catch (err) {
+    console.warn('fetchPlansWithFull DB fallback:', err?.message || err);
+  }
+
+  // Priorizar filas con is_addon = false para Paquete completo si hubiera duplicado en DB
+  const sortedRaw = [...rawRows].sort((a, b) => Number(!!a?.is_addon) - Number(!!b?.is_addon));
+  const seenKeys = new Set();
+  const visible = [];
+
+  for (const raw of sortedRaw) {
+    const plan = withConfiguredPlanIds(raw);
+    if (!(plan.active || isFullPackage(plan))) continue;
+    const key = isFullPackage(plan)
+      ? 'full'
+      : hasExactModules(plan, ['delivery'])
+        ? 'delivery'
+        : hasExactModules(plan, ['salon'])
+          ? 'salon'
+          : hasExactModules(plan, ['inventory'])
+            ? 'inventory'
+            : String(plan.id);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    visible.push(plan);
+  }
+
+  if (!seenKeys.has('salon')) visible.push(FALLBACK_RESTO_PLAN);
+  if (!seenKeys.has('inventory')) visible.push(FALLBACK_STOCK_PLAN);
+  if (!seenKeys.has('full')) visible.push(FALLBACK_FULL_PLAN);
+
+  return visible.sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99));
 }
+
+
+
 
