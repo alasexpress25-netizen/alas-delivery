@@ -5,7 +5,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle, CalendarClock, ChefHat, History } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle, CalendarClock, ChefHat, History, Gift } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -44,6 +44,8 @@ import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useSalonT } from '@/lib/salonI18n';
 import { evaluateSchedules } from '@/lib/fixedExpenses';
 import { FixedDueStatusBadge } from '@/components/FixedExpenseSchedules';
+import AdminPromotions from './AdminPromotions';
+import { usePromotionsT } from '@/lib/promotionsI18n';
 
 const AdminPanel = ({ onLogout, restaurant }) => {
   const { toast } = useToast();
@@ -63,6 +65,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const st = useSalonT();
   const iv = useInvT();
   const ft = useFinT();
+  const pt = usePromotionsT();
   const at = useActivityT();
   const { refreshRestaurant } = useAuth();
   const [entitlements, setEntitlements] = useState(null);
@@ -489,6 +492,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="actividad" icon={History} label={at('tab_activity')} />
             {inventoryModule && <TabTrigger value="inventario" icon={Package} label={iv('inventory')} />}
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
+            <TabTrigger value="promociones" icon={Gift} label={pt('tab_promotions')} />
             <TabTrigger value="descuentos" icon={Percent} label={t('tab_config')} />
             <TabTrigger value="qr" icon={QrCode} label={t('tab_qr')} />
             <TabTrigger value="ia" icon={Bot} label={t('tab_ai')} />
@@ -564,6 +568,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} onOpenExpenses={() => { setActiveTab('caja'); setOpenExpensesTick((n) => n + 1); }} /></TabsContent>
         {deliveryOn && <TabsContent value="delivery"><StoreHours restaurantId={restaurant?.id} /><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
+        <TabsContent value="promociones"><AdminPromotions restaurant={restaurant} /></TabsContent>
         <TabsContent value="descuentos">
           <AdminDiscounts restaurant={restaurant} />
         </TabsContent>

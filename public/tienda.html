@@ -1180,6 +1180,134 @@
     .pickup-card-addr { font-size: 14px; color: #14532d; margin-top: 2px; font-weight: 500; }
     .pickup-card-note { font-size: 12px; color: #166534; margin-top: 4px; }
 
+    /* ── Club de Beneficios, Casilla de Consentimiento y Cupones ── */
+    .club-banner {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
+      border: 1px solid #fed7aa;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .club-banner-info { flex: 1; min-width: 220px; }
+    .club-banner-title { font-size: 14px; font-weight: 700; color: #9a3412; display: flex; align-items: center; gap: 6px; }
+    .club-banner-desc { font-size: 12.5px; color: #7c2d12; margin-top: 3px; line-height: 1.4; }
+    .club-progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(154, 52, 18, 0.14);
+      overflow: hidden;
+      margin-top: 8px;
+      max-width: 320px;
+    }
+    .club-progress-fill { height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.3s var(--ease); }
+    .club-btn {
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      border: none;
+      cursor: pointer;
+    }
+    .club-btn:hover { background: var(--accent-hover); }
+    .club-coupons-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .coupon-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px dashed var(--accent);
+      color: #9a3412;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .coupon-chip:hover { background: var(--accent-soft); }
+    .consent-box {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      cursor: pointer;
+      margin-bottom: 16px;
+    }
+    .consent-box input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      margin-top: 2px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .consent-title { font-size: 13px; font-weight: 700; color: var(--ink); line-height: 1.35; }
+    .consent-sub { font-size: 12px; color: var(--ink-secondary); margin-top: 3px; line-height: 1.4; }
+    .coupon-box {
+      margin: 14px 0;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+    .coupon-row { display: flex; gap: 8px; }
+    .coupon-input {
+      flex: 1;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      font-size: 14px;
+      font-weight: 700;
+      text-transform: uppercase;
+      outline: none;
+    }
+    .coupon-input:focus { border-color: var(--accent); }
+    .coupon-apply-btn {
+      height: 40px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      background: #18181b;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .coupon-ok {
+      margin-top: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--success-bg);
+      border: 1px solid var(--success-border);
+      color: var(--success);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .coupon-remove-btn {
+      background: none;
+      border: none;
+      color: #991b1b;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
     /* ── Confirmation Screen ── */
     .confirm-wrap {
       max-width: 580px;
@@ -1451,6 +1579,11 @@
     <div class="pdp-modal" role="dialog" aria-modal="true" id="pdp-modal-content"></div>
   </div>
 
+  <!-- Club / Customer Registration Modal -->
+  <div class="modal-backdrop" id="club-backdrop" onclick="if(event.target===this)closeClubModal()">
+    <div class="pdp-modal" role="dialog" aria-modal="true" id="club-modal-content" style="max-width:480px;padding:24px;"></div>
+  </div>
+
   <script>
     // ─── SVG Icons (Crisp 1.75px stroke) ───
     const ICONS = {
@@ -1489,6 +1622,12 @@
       orderNumber: null,
       estimatedMinutes: null,
       lastOrderItems: [],
+      lastOrderDiscount: 0,
+      lastOrderCouponCode: null,
+      customerProfile: null,
+      loyaltyStatus: null,
+      appliedCoupon: null,
+      couponError: '',
       isOpen: true,
     };
 
@@ -1683,7 +1822,37 @@
     "cur_UYU": "pesos uruguayos",
     "cur_VES": "bolívares",
     "cur_PYG": "guaraníes",
-    "cur_GBP": "libras"
+    "cur_GBP": "libras",
+    "emailLabel": "Email (para cupones y promociones)",
+    "emailPh": "tu@email.com",
+    "clubTitle": "Club de Descuentos",
+    "clubInviteDesc": "Registrate gratis y aceptá promociones para empezar a sumar compras y ganar cupones especiales.",
+    "clubJoinBtn": "Registrarme",
+    "clubUpdateBtn": "Mis beneficios",
+    "clubProgress": "Llevás {count} de {target} compras para ganar {reward}",
+    "clubCouponsAvail": "Tus cupones disponibles:",
+    "clubModalTitle": "Registrate y ganá cupones",
+    "clubModalSub": "Si aceptás recibir notificaciones y promociones, guardamos tus datos y comenzamos a contar tus compras en este local.",
+    "clubSaveBtn": "Guardar registro",
+    "clubSavedMsg": "¡Listo! Ya estás registrado para sumar compras y recibir cupones.",
+    "consentLabel": "Acepto recibir notificaciones, promociones y cupones de descuento",
+    "consentSub": "Solo si marcás esta casilla y te registrás comenzamos a contar tus compras para darte cupones especiales.",
+    "errEmailPromo": "Ingresá un email válido para recibir promociones y cupones",
+    "couponLabel": "¿Tenés un cupón de descuento?",
+    "couponPh": "Ingresá tu código",
+    "couponApply": "Aplicar",
+    "couponRemove": "Quitar",
+    "couponDiscount": "Descuento ({code})",
+    "couponAppliedMsg": "Cupón {code} aplicado: -{amount}",
+    "couponErrEmpty": "Ingresá un código de cupón.",
+    "couponErrFake": "Cupón inválido, inexistente o de otro comercio.",
+    "couponErrUsed": "Este cupón ya fue utilizado.",
+    "couponErrExpired": "Este cupón está vencido.",
+    "couponErrInactive": "Este cupón no está activo.",
+    "couponErrMinOrder": "Compra mínima requerida para este cupón: {min}.",
+    "couponErrMinPurchases": "Necesitás estar registrado y tener al menos {n} compras para usar este cupón.",
+    "couponErrMismatch": "Este cupón pertenece a otro cliente.",
+    "couponErrGeneric": "No se pudo validar el cupón."
   },
   "pt": {
     "loading": "Carregando cardápio...",
@@ -1831,7 +2000,37 @@
     "cur_UYU": "pesos uruguaios",
     "cur_VES": "bolívares",
     "cur_PYG": "guaranis",
-    "cur_GBP": "libras"
+    "cur_GBP": "libras",
+    "emailLabel": "E-mail (para cupons e promoções)",
+    "emailPh": "seu@email.com",
+    "clubTitle": "Clube de Descontos",
+    "clubInviteDesc": "Cadastre-se grátis e aceite promoções para somar compras e ganhar cupons especiais.",
+    "clubJoinBtn": "Cadastrar",
+    "clubUpdateBtn": "Meus benefícios",
+    "clubProgress": "Você tem {count} de {target} compras para ganhar {reward}",
+    "clubCouponsAvail": "Seus cupons disponíveis:",
+    "clubModalTitle": "Cadastre-se e ganhe cupons",
+    "clubModalSub": "Se você aceitar receber notificações e promoções, salvamos seus dados e começamos a contar suas compras nesta loja.",
+    "clubSaveBtn": "Salvar cadastro",
+    "clubSavedMsg": "Pronto! Você já está cadastrado para somar compras e receber cupons.",
+    "consentLabel": "Aceito receber notificações, promoções e cupons de desconto",
+    "consentSub": "Apenas se marcar esta caixa e se cadastrar começamos a contar suas compras para cupons especiais.",
+    "errEmailPromo": "Informe um e-mail válido para receber promoções e cupons",
+    "couponLabel": "Tem um cupom de desconto?",
+    "couponPh": "Digite seu código",
+    "couponApply": "Aplicar",
+    "couponRemove": "Remover",
+    "couponDiscount": "Desconto ({code})",
+    "couponAppliedMsg": "Cupom {code} aplicado: -{amount}",
+    "couponErrEmpty": "Digite um código de cupom.",
+    "couponErrFake": "Cupom inválido, inexistente ou de outra loja.",
+    "couponErrUsed": "Este cupom já foi utilizado.",
+    "couponErrExpired": "Este cupom está vencido.",
+    "couponErrInactive": "Este cupom não está ativo.",
+    "couponErrMinOrder": "Pedido mínimo para este cupom: {min}.",
+    "couponErrMinPurchases": "Você precisa estar cadastrado e ter pelo menos {n} compras para usar este cupom.",
+    "couponErrMismatch": "Este cupom pertence a outro cliente.",
+    "couponErrGeneric": "Não foi possível validar o cupom."
   },
   "en": {
     "loading": "Loading menu...",
@@ -1979,7 +2178,37 @@
     "cur_UYU": "Uruguayan pesos",
     "cur_VES": "bolivares",
     "cur_PYG": "guaranis",
-    "cur_GBP": "pounds"
+    "cur_GBP": "pounds",
+    "emailLabel": "Email (for coupons & promotions)",
+    "emailPh": "you@email.com",
+    "clubTitle": "Rewards Club",
+    "clubInviteDesc": "Register for free and opt in to promotions to track purchases and earn special discount coupons.",
+    "clubJoinBtn": "Sign up",
+    "clubUpdateBtn": "My rewards",
+    "clubProgress": "You have {count} of {target} purchases to earn {reward}",
+    "clubCouponsAvail": "Your available coupons:",
+    "clubModalTitle": "Register & earn coupons",
+    "clubModalSub": "If you agree to receive notifications and promotions, we save your profile and start counting your purchases here.",
+    "clubSaveBtn": "Save registration",
+    "clubSavedMsg": "Done! You are registered to earn loyalty coupons.",
+    "consentLabel": "I agree to receive notifications, promotions, and discount coupons",
+    "consentSub": "Only when you check this box and register do we start counting your purchases for special coupons.",
+    "errEmailPromo": "Enter a valid email to receive promotions and coupons",
+    "couponLabel": "Have a discount coupon?",
+    "couponPh": "Enter code",
+    "couponApply": "Apply",
+    "couponRemove": "Remove",
+    "couponDiscount": "Discount ({code})",
+    "couponAppliedMsg": "Coupon {code} applied: -{amount}",
+    "couponErrEmpty": "Enter a coupon code.",
+    "couponErrFake": "Invalid coupon or not from this store.",
+    "couponErrUsed": "This coupon has already been used.",
+    "couponErrExpired": "This coupon has expired.",
+    "couponErrInactive": "This coupon is not active.",
+    "couponErrMinOrder": "Minimum order required for this coupon: {min}.",
+    "couponErrMinPurchases": "You must be registered with at least {n} purchases to use this coupon.",
+    "couponErrMismatch": "This coupon belongs to another customer.",
+    "couponErrGeneric": "Could not validate coupon."
   }
 };
     const LANGS = [
@@ -2165,7 +2394,9 @@
         if (ogTitle) ogTitle.content = `${state.restaurant.name} — ${t('ogSuffix')}`;
 
         loadCartFromStorage();
+        loadCustomerProfileFromStorage();
         renderCatalog();
+        loadLoyaltyStatus();
       } catch (err) {
         document.getElementById('app').innerHTML = `
           <div class="state-box">
@@ -2520,6 +2751,7 @@
                   </div>
                   <h1 class="store-title">${r.logo_url ? `<img class="store-logo" src="${escapeHtml(r.logo_url)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span>${escapeHtml(r.name)}</span></h1>
                   <p class="store-subtitle">${t('heroSub')}</p>
+                  <div id="club-banner-slot">${renderClubBannerHTML()}</div>
                 </div>
 
                 <div class="store-controls">
@@ -2758,12 +2990,22 @@
     // ─── Checkout Screen ───
     let selectedPayment = 'cash';
 
+    function getFinalCheckoutTotal() {
+      const sub = getCartTotal();
+      const disc = Number(state.appliedCoupon?.discount_amount || 0);
+      return Math.max(0, sub - Math.min(sub, disc));
+    }
+
     function renderCheckout() {
       const el = document.getElementById('checkout-content');
       if (!el) return;
 
-      const total = getCartTotal();
+      const subtotal = getCartTotal();
+      const discountAmt = Math.min(subtotal, Number(state.appliedCoupon?.discount_amount || 0));
+      const finalTotal = Math.max(0, subtotal - discountAmt);
       const count = getCartCount();
+      const prof = state.customerProfile || {};
+      const availCoupons = (state.loyaltyStatus?.coupons || []).filter(Boolean);
 
       el.innerHTML = `
         <div class="page-back-row">
@@ -2786,17 +3028,22 @@
 
             <div class="form-group">
               <label class="form-label" for="f-name">${t('yourName')}</label>
-              <input class="form-input" id="f-name" placeholder="${t('fullName')}" autocomplete="name">
+              <input class="form-input" id="f-name" placeholder="${t('fullName')}" autocomplete="name" value="${escapeHtml(prof.name || '')}">
             </div>
 
             <div class="form-group">
               <label class="form-label" for="f-phone">${t('phone')}</label>
-              <input class="form-input" id="f-phone" placeholder="${t('phonePh')}" type="tel" autocomplete="tel">
+              <input class="form-input" id="f-phone" placeholder="${t('phonePh')}" type="tel" autocomplete="tel" value="${escapeHtml(prof.phone || '')}">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="f-email">${t('emailLabel')}</label>
+              <input class="form-input" id="f-email" placeholder="${t('emailPh')}" type="email" autocomplete="email" value="${escapeHtml(prof.email || '')}">
             </div>
 
             <div class="form-group" id="address-group" style="${state.mode === 'takeaway' ? 'display:none' : ''}">
               <label class="form-label" for="f-address">${t('address')}</label>
-              <input class="form-input" id="f-address" placeholder="${t('addressPh')}" autocomplete="street-address">
+              <input class="form-input" id="f-address" placeholder="${t('addressPh')}" autocomplete="street-address" value="${escapeHtml(prof.address || '')}">
             </div>
 
             <div id="pickup-info-box" class="pickup-card" style="${state.mode === 'takeaway' && state.restaurant.address ? '' : 'display:none'}">
@@ -2804,6 +3051,14 @@
               <div class="pickup-card-addr">${escapeHtml(state.restaurant.address || '')}</div>
               <div class="pickup-card-note">${t('pickupNote')}</div>
             </div>
+
+            <label class="consent-box" for="f-promo-consent">
+              <input type="checkbox" id="f-promo-consent" ${prof.promoConsent ? 'checked' : ''}>
+              <div>
+                <div class="consent-title">${t('consentLabel')}</div>
+                <div class="consent-sub">${t('consentSub')}</div>
+              </div>
+            </label>
 
             <div class="form-group">
               <label class="form-label" for="f-notes">${t('notes')}</label>
@@ -2840,12 +3095,33 @@
                   <span class="tabular-nums">${fmt(item.qty * item.price)}</span>
                 </div>`).join('')}
             </div>
-            <div class="summary-row"><span>${t('productsN', { n: count })}</span><span class="tabular-nums">${fmt(total)}</span></div>
+
+            <div class="coupon-box">
+              <label class="form-label" for="f-coupon-code" style="margin-bottom:6px;">${t('couponLabel')}</label>
+              <div class="coupon-row">
+                <input class="coupon-input" id="f-coupon-code" placeholder="${t('couponPh')}" value="${escapeHtml(state.appliedCoupon?.code || '')}" ${state.appliedCoupon ? 'readonly' : ''}>
+                ${state.appliedCoupon
+                  ? `<button type="button" class="coupon-apply-btn" style="background:#dc2626;" onclick="removeAppliedCoupon()">${t('couponRemove')}</button>`
+                  : `<button type="button" class="coupon-apply-btn" id="btn-apply-coupon" onclick="applyCoupon()">${t('couponApply')}</button>`}
+              </div>
+              ${state.appliedCoupon ? `
+                <div class="coupon-ok">
+                  <span>✓ ${escapeHtml(t('couponAppliedMsg', { code: state.appliedCoupon.code, amount: fmt(discountAmt) }))}</span>
+                </div>` : ''}
+              ${state.couponError ? `<div class="form-error">${escapeHtml(state.couponError)}</div>` : ''}
+              ${!state.appliedCoupon && availCoupons.length > 0 ? `
+                <div class="club-coupons-row">
+                  ${availCoupons.map(c => `<button type="button" class="coupon-chip" onclick="useLoyaltyCoupon('${escapeHtml(c.code)}')">🎟️ ${escapeHtml(c.code)} (${c.discount_type === 'percent' ? escapeHtml(c.discount_value) + '%' : fmt(c.discount_value)})</button>`).join('')}
+                </div>` : ''}
+            </div>
+
+            <div class="summary-row"><span>${t('productsN', { n: count })}</span><span class="tabular-nums">${fmt(subtotal)}</span></div>
+            ${discountAmt > 0 ? `<div class="summary-row" style="color:var(--success);font-weight:600;"><span>${escapeHtml(t('couponDiscount', { code: state.appliedCoupon.code }))}</span><span class="tabular-nums">-${fmt(discountAmt)}</span></div>` : ''}
             <div class="summary-row"><span>${state.mode === 'delivery' ? t('shipping') : t('pickup')}</span><span>${state.mode === 'takeaway' ? t('free') : t('tbd')}</span></div>
-            <div class="summary-total"><span>${t('totalPay')}</span><span class="tabular-nums">${fmt(total)}</span></div>
+            <div class="summary-total"><span>${t('totalPay')}</span><span class="tabular-nums">${fmt(finalTotal)}</span></div>
 
             <button class="btn-primary" id="btn-confirm" style="margin-top:20px;" onclick="submitOrder()">
-              ${t('confirmOrder')} · <span class="tabular-nums">${fmt(total)}</span>
+              ${t('confirmOrder')} · <span class="tabular-nums">${fmt(finalTotal)}</span>
             </button>
             <div id="checkout-error"></div>
           </aside>
@@ -2912,7 +3188,8 @@
     function handleSoldOut(unavailable) {
       const ids = new Set(unavailable.map(u => u.id));
       const names = unavailable.map(u => u.name).join(', ');
-      const keep = ['f-name', 'f-phone', 'f-address', 'f-notes'].map(id => [id, document.getElementById(id)?.value || '']);
+      const keep = ['f-name', 'f-phone', 'f-email', 'f-address', 'f-notes'].map(id => [id, document.getElementById(id)?.value || '']);
+      const keepConsent = Boolean(document.getElementById('f-promo-consent')?.checked);
       state.cart = state.cart.filter(i => !ids.has(i.id));
       saveCartToStorage();
       updateBagCounters();
@@ -2924,15 +3201,290 @@
       }
       renderCheckout();
       keep.forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+      const cEl = document.getElementById('f-promo-consent');
+      if (cEl) cEl.checked = keepConsent;
       const errEl = document.getElementById('checkout-error');
       if (errEl) errEl.innerHTML = `<div class="form-error">${escapeHtml(msg)}</div>`;
+    }
+
+    // ─── Club de Beneficios & Cupones ───
+    function loadCustomerProfileFromStorage() {
+      try {
+        const raw = localStorage.getItem(`tienda_customer_${SLUG}`);
+        if (raw) state.customerProfile = JSON.parse(raw);
+      } catch (e) {}
+    }
+
+    function saveCustomerProfileToStorage(profile) {
+      state.customerProfile = profile;
+      try { localStorage.setItem(`tienda_customer_${SLUG}`, JSON.stringify(profile)); } catch (e) {}
+    }
+
+    function formatCouponError(res) {
+      const code = res?.code || '';
+      if (code === 'empty_code') return t('couponErrEmpty');
+      if (code === 'not_found') return t('couponErrFake');
+      if (code === 'already_used' || code === 'max_uses_reached') return t('couponErrUsed');
+      if (code === 'expired') return t('couponErrExpired');
+      if (code === 'inactive') return t('couponErrInactive');
+      if (code === 'min_order_not_met') return t('couponErrMinOrder', { min: fmt(res.min_order_amount || 0) });
+      if (code === 'min_purchases_not_met') return t('couponErrMinPurchases', { n: res.min_purchases_required || 1 });
+      if (code === 'customer_mismatch') return t('couponErrMismatch');
+      return t('couponErrGeneric');
+    }
+
+    async function loadLoyaltyStatus() {
+      if (!state.restaurant?.id) return;
+      const prof = state.customerProfile || {};
+      try {
+        const resp = await fetch(`${FN}/promotions-api`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'customer_status',
+            slug: SLUG,
+            restaurantId: state.restaurant.id,
+            email: prof.email || null,
+            phone: prof.phone || null,
+          }),
+        });
+        const data = await resp.json().catch(() => null);
+        if (resp.ok && data?.ok) {
+          state.loyaltyStatus = data;
+          const slot = document.getElementById('club-banner-slot');
+          if (slot) slot.innerHTML = renderClubBannerHTML();
+        }
+      } catch (e) {}
+    }
+
+    function renderClubBannerHTML() {
+      const ls = state.loyaltyStatus;
+      const prof = state.customerProfile;
+      const settings = ls?.settings;
+      if (settings && settings.loyalty_enabled === false) return '';
+
+      const isRegisteredWithConsent = Boolean(ls?.registered && (ls?.promo_consent || ls?.notify_consent));
+      const count = Number(ls?.purchase_count || 0);
+      const target = Math.max(1, Number(settings?.purchases_required || 5));
+      const rewardStr = settings?.reward_discount_type === 'fixed'
+        ? fmt(settings?.reward_discount_value || 0)
+        : `${Number(settings?.reward_discount_value || 15)}%`;
+      const modCount = count > 0 && count % target === 0 ? target : count % target;
+      const pct = Math.min(100, Math.round((modCount / target) * 100));
+      const coupons = Array.isArray(ls?.coupons) ? ls.coupons : [];
+
+      if (isRegisteredWithConsent || (prof?.promoConsent && prof?.email)) {
+        return `
+          <div class="club-banner">
+            <div class="club-banner-info">
+              <div class="club-banner-title">🎁 ${t('clubTitle')}</div>
+              <div class="club-banner-desc">${escapeHtml(t('clubProgress', { count: modCount, target, reward: rewardStr }))}</div>
+              <div class="club-progress-track"><div class="club-progress-fill" style="width:${pct}%"></div></div>
+              ${coupons.length > 0 ? `
+                <div class="club-coupons-row">
+                  <span style="font-size:11.5px;font-weight:700;color:#9a3412;">${t('clubCouponsAvail')}</span>
+                  ${coupons.map(c => `<span class="coupon-chip" onclick="useLoyaltyCoupon('${escapeHtml(c.code)}')">🎟️ ${escapeHtml(c.code)} (${c.discount_type === 'percent' ? escapeHtml(c.discount_value) + '%' : fmt(c.discount_value)})</span>`).join('')}
+                </div>` : ''}
+            </div>
+            <button type="button" class="club-btn" onclick="openClubModal()">${t('clubUpdateBtn')}</button>
+          </div>`;
+      }
+
+      return `
+        <div class="club-banner">
+          <div class="club-banner-info">
+            <div class="club-banner-title">🎁 ${t('clubTitle')}</div>
+            <div class="club-banner-desc">${t('clubInviteDesc')}</div>
+          </div>
+          <button type="button" class="club-btn" onclick="openClubModal()">${t('clubJoinBtn')}</button>
+        </div>`;
+    }
+
+    function openClubModal() {
+      const box = document.getElementById('club-modal-content');
+      const backdrop = document.getElementById('club-backdrop');
+      if (!box || !backdrop) return;
+      const prof = state.customerProfile || {};
+      box.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h3 class="pdp-title" style="margin:0;">🎁 ${t('clubModalTitle')}</h3>
+          <button type="button" class="icon-btn" onclick="closeClubModal()" aria-label="${t('close')}">${ICONS.close}</button>
+        </div>
+        <p style="font-size:13px;color:var(--ink-secondary);margin-bottom:16px;line-height:1.45;">${t('clubModalSub')}</p>
+        <div class="form-group">
+          <label class="form-label" for="club-name">${t('yourName')}</label>
+          <input class="form-input" id="club-name" placeholder="${t('fullName')}" value="${escapeHtml(prof.name || '')}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="club-email">${t('emailLabel')}</label>
+          <input class="form-input" id="club-email" type="email" placeholder="${t('emailPh')}" value="${escapeHtml(prof.email || '')}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="club-phone">${t('phone')}</label>
+          <input class="form-input" id="club-phone" type="tel" placeholder="${t('phonePh')}" value="${escapeHtml(prof.phone || '')}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="club-address">${t('address').replace(' *', '')}</label>
+          <input class="form-input" id="club-address" placeholder="${t('addressPh')}" value="${escapeHtml(prof.address || '')}">
+        </div>
+        <label class="consent-box" for="club-consent">
+          <input type="checkbox" id="club-consent" ${prof.promoConsent ? 'checked' : ''}>
+          <div>
+            <div class="consent-title">${t('consentLabel')}</div>
+            <div class="consent-sub">${t('consentSub')}</div>
+          </div>
+        </label>
+        <div id="club-error"></div>
+        <button type="button" class="btn-primary" id="club-save-btn" onclick="saveClubRegistration()">${t('clubSaveBtn')}</button>
+      `;
+      backdrop.classList.add('open');
+      document.body.style.overflow = 'hidden';
+    }
+
+    function closeClubModal() {
+      document.getElementById('club-backdrop')?.classList.remove('open');
+      if (!state.drawerOpen && !state.modalProductId) document.body.style.overflow = '';
+    }
+
+    async function saveClubRegistration() {
+      const name = document.getElementById('club-name')?.value.trim() || '';
+      const email = document.getElementById('club-email')?.value.trim() || '';
+      const phone = document.getElementById('club-phone')?.value.trim() || '';
+      const address = document.getElementById('club-address')?.value.trim() || '';
+      const promoConsent = Boolean(document.getElementById('club-consent')?.checked);
+      const errEl = document.getElementById('club-error');
+      const btn = document.getElementById('club-save-btn');
+      if (errEl) errEl.innerHTML = '';
+
+      if (!name) { errEl.innerHTML = `<div class="form-error">${escapeHtml(t('errName'))}</div>`; return; }
+      if (!phone || phone.replace(/\D/g, '').length < 8) { errEl.innerHTML = `<div class="form-error">${escapeHtml(t('errPhone'))}</div>`; return; }
+      if (promoConsent && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        errEl.innerHTML = `<div class="form-error">${escapeHtml(t('errEmailPromo'))}</div>`;
+        return;
+      }
+
+      if (btn) btn.disabled = true;
+      try {
+        const resp = await fetch(`${FN}/promotions-api`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'register_customer',
+            slug: SLUG,
+            restaurantId: state.restaurant?.id,
+            name,
+            phone,
+            address,
+            email,
+            promoConsent,
+            notifyConsent: promoConsent,
+          }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.ok) {
+          throw new Error(data.code === 'email_required_for_promos' || data.code === 'invalid_email' ? t('errEmailPromo') : t('errOrder'));
+        }
+        saveCustomerProfileToStorage({ name, phone, address, email, promoConsent });
+        state.loyaltyStatus = {
+          ok: true,
+          registered: data.is_registered,
+          promo_consent: data.promo_consent,
+          notify_consent: data.notify_consent,
+          purchase_count: data.purchase_count,
+          settings: data.settings,
+          coupons: data.coupons || [],
+        };
+        const slot = document.getElementById('club-banner-slot');
+        if (slot) slot.innerHTML = renderClubBannerHTML();
+        closeClubModal();
+        showStatusToast(t('clubSavedMsg'));
+      } catch (err) {
+        if (errEl) errEl.innerHTML = `<div class="form-error">${escapeHtml(err.message)}</div>`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    function useLoyaltyCoupon(code) {
+      if (state.currentScreen !== 'checkout') {
+        if (state.cart.length === 0) {
+          showStatusToast(t('cartEmpty'));
+          return;
+        }
+        showScreen('checkout');
+      }
+      setTimeout(() => {
+        const inp = document.getElementById('f-coupon-code');
+        if (inp) inp.value = code;
+        applyCoupon(code);
+      }, 40);
+    }
+
+    function removeAppliedCoupon() {
+      state.appliedCoupon = null;
+      state.couponError = '';
+      renderCheckout();
+    }
+
+    async function applyCoupon(overrideCode) {
+      const codeEl = document.getElementById('f-coupon-code');
+      const code = String(overrideCode || codeEl?.value || '').trim().toUpperCase();
+      state.couponError = '';
+      if (!code) {
+        state.couponError = t('couponErrEmpty');
+        renderCheckout();
+        return;
+      }
+
+      const email = document.getElementById('f-email')?.value.trim() || state.customerProfile?.email || '';
+      const phone = document.getElementById('f-phone')?.value.trim() || state.customerProfile?.phone || '';
+      const btn = document.getElementById('btn-apply-coupon');
+      if (btn) btn.disabled = true;
+
+      try {
+        const resp = await fetch(`${FN}/promotions-api`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'check_coupon',
+            slug: SLUG,
+            restaurantId: state.restaurant?.id,
+            code,
+            subtotal: getCartTotal(),
+            email: email || null,
+            phone: phone || null,
+          }),
+        });
+        const data = await resp.json().catch(() => ({ ok: false }));
+        if (!resp.ok || !data.ok) {
+          state.appliedCoupon = null;
+          state.couponError = formatCouponError(data);
+        } else {
+          state.appliedCoupon = data;
+          state.couponError = '';
+        }
+      } catch (e) {
+        state.appliedCoupon = null;
+        state.couponError = t('couponErrGeneric');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+
+      const keep = ['f-name', 'f-phone', 'f-email', 'f-address', 'f-notes'].map(id => [id, document.getElementById(id)?.value || '']);
+      const keepConsent = Boolean(document.getElementById('f-promo-consent')?.checked);
+      renderCheckout();
+      keep.forEach(([id, v]) => { const el = document.getElementById(id); if (el && v) el.value = v; });
+      const cEl = document.getElementById('f-promo-consent');
+      if (cEl) cEl.checked = keepConsent;
     }
 
     async function submitOrder() {
       const name = document.getElementById('f-name').value.trim();
       const phone = document.getElementById('f-phone').value.trim();
+      const email = document.getElementById('f-email')?.value.trim() || '';
       const address = document.getElementById('f-address')?.value.trim() || '';
       const notes = document.getElementById('f-notes').value.trim();
+      const promoConsent = Boolean(document.getElementById('f-promo-consent')?.checked);
       const errEl = document.getElementById('checkout-error');
       const btn = document.getElementById('btn-confirm');
 
@@ -2941,6 +3493,11 @@
       if (!name) errors.push(t('errName'));
       if (!phone || phone.replace(/\D/g, '').length < 8) errors.push(t('errPhone'));
       if (state.mode === 'delivery' && !address) errors.push(t('errAddress'));
+      if (promoConsent && (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+        errors.push(t('errEmailPromo'));
+      } else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errors.push(t('errEmailPromo'));
+      }
 
       if (errors.length) {
         errEl.innerHTML = errors.map(e => `<div class="form-error">${escapeHtml(e)}</div>`).join('');
@@ -2950,16 +3507,48 @@
       btn.disabled = true;
       btn.textContent = t('processing');
 
+      // Re-validar cupón justo antes de confirmar para detectar si ya se usó o venció
+      if (state.appliedCoupon?.code) {
+        try {
+          const vResp = await fetch(`${FN}/promotions-api`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'check_coupon',
+              slug: SLUG,
+              restaurantId: state.restaurant?.id,
+              code: state.appliedCoupon.code,
+              subtotal: getCartTotal(),
+              email: email || null,
+              phone: phone || null,
+            }),
+          });
+          const vData = await vResp.json().catch(() => ({ ok: false }));
+          if (!vResp.ok || !vData.ok) {
+            state.appliedCoupon = null;
+            state.couponError = formatCouponError(vData);
+            renderCheckout();
+            return;
+          }
+          state.appliedCoupon = vData;
+        } catch (e) {}
+      }
+
+      const appliedCode = state.appliedCoupon?.code || null;
+      const appliedDiscount = Number(state.appliedCoupon?.discount_amount || 0);
+
       try {
         const resp = await fetch(`${FN}/tienda/store/${encodeURIComponent(SLUG)}/order`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: state.cart.map(i => ({ id: i.id, qty: i.qty })),
-            customer: { name, phone, address },
+            customer: { name, phone, address, email: email || undefined, promoConsent, notifyConsent: promoConsent },
             mode: state.mode,
             paymentMethod: selectedPayment,
-            notes,
+            notes: appliedCode ? `${notes ? notes + ' · ' : ''}Cupón: ${appliedCode} (-${fmt(appliedDiscount)})` : notes,
+            couponCode: appliedCode,
+            discountAmount: appliedDiscount,
           }),
         });
 
@@ -2967,15 +3556,42 @@
         if (resp.status === 409 && data.code === 'items_sold_out') {
           handleSoldOut(data.unavailable || []);
           btn.disabled = false;
-          btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getCartTotal())}</span>`;
+          btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getFinalCheckoutTotal())}</span>`;
           return;
         }
         if (!resp.ok || !data.success) throw new Error(data.error || 'Error');
+
+        saveCustomerProfileToStorage({ name, phone, address, email, promoConsent });
+
+        // Registrar consentimiento, email y canje de cupón en la base de datos
+        try {
+          await fetch(`${FN}/promotions-api`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'record_order_promo',
+              slug: SLUG,
+              restaurantId: state.restaurant?.id,
+              orderId: data.orderId,
+              email: email || null,
+              phone,
+              name,
+              address,
+              promoConsent,
+              notifyConsent: promoConsent,
+              couponCode: appliedCode,
+            }),
+          });
+        } catch (e) {}
 
         state.orderId = data.orderId;
         state.orderNumber = data.orderNumber;
         state.estimatedMinutes = data.estimatedMinutes || null;
         state.lastOrderItems = state.cart.map(i => ({ name: i.name, qty: i.qty, price: i.price }));
+        state.lastOrderDiscount = appliedDiscount;
+        state.lastOrderCouponCode = appliedCode;
+        state.appliedCoupon = null;
+        state.couponError = '';
         state.cart = [];
 
         try {
@@ -2992,13 +3608,14 @@
         try { localStorage.removeItem(`tienda_cart_${state.restaurant?.slug}`); } catch (e) {}
 
         showScreen('confirmation');
+        loadLoyaltyStatus();
         speakTienda(t('confirmedSpeak', { num: data.orderNumber || '', extra: state.mode === 'takeaway' ? t('showOnPickup') : t('beingPrepared') }));
 
         requestPushPermission(data.orderId);
       } catch (err) {
         errEl.innerHTML = `<div class="form-error">${escapeHtml(err.message || t('errOrder'))}</div>`;
         btn.disabled = false;
-        btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getCartTotal())}</span>`;
+        btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getFinalCheckoutTotal())}</span>`;
       }
     }
 
@@ -3012,6 +3629,9 @@
         ? t('showVoucher')
         : t('preparedSoon');
       const orderItems = state.lastOrderItems || [];
+      const rawSub = orderItems.reduce((s, i) => s + i.qty * i.price, 0);
+      const disc = Math.min(rawSub, Number(state.lastOrderDiscount || 0));
+      const finalAmt = Math.max(0, rawSub - disc);
       const trackUrl = `/ecommerce-track/${encodeURIComponent(state.orderId)}?restaurant=${encodeURIComponent(state.restaurant.id)}&slug=${encodeURIComponent(SLUG)}&lang=${currentLang}`;
 
       el.innerHTML = `
@@ -3033,7 +3653,8 @@
         ${orderItems.length > 0 ? `
           <div class="ticket-items">
             ${orderItems.map(i => `<div class="ticket-item"><span><strong class="tabular-nums">${i.qty}x</strong> ${escapeHtml(i.name)}</span><span class="tabular-nums">${fmt(i.qty * i.price)}</span></div>`).join('')}
-            <div class="ticket-total"><span>${t('total')}</span><span class="tabular-nums">${fmt(orderItems.reduce((s, i) => s + i.qty * i.price, 0))}</span></div>
+            ${disc > 0 && state.lastOrderCouponCode ? `<div class="ticket-item" style="color:var(--success);font-weight:600;"><span>${escapeHtml(t('couponDiscount', { code: state.lastOrderCouponCode }))}</span><span class="tabular-nums">-${fmt(disc)}</span></div>` : ''}
+            <div class="ticket-total"><span>${t('total')}</span><span class="tabular-nums">${fmt(finalAmt)}</span></div>
           </div>` : ''}
 
         <div class="status-timeline">
@@ -3078,6 +3699,8 @@
       state.orderId = null;
       state.orderNumber = null;
       state.lastOrderItems = [];
+      state.lastOrderDiscount = 0;
+      state.lastOrderCouponCode = null;
       state.currentScreen = 'catalog';
       renderCatalog();
     }

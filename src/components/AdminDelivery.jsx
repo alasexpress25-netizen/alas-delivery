@@ -873,10 +873,17 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                         <User className="w-4 h-4 text-slate-400" />
                         {customer.name}
                       </p>
-                      <p className="text-sm text-slate-600 flex items-center gap-2">
-                        <Phone className="w-4 h-4 text-slate-400" />
-                        {customer.phone}
-                      </p>
+                      {customer.phone && (
+                        <p className="text-sm text-slate-600 flex items-center gap-2">
+                          <Phone className="w-4 h-4 text-slate-400" />
+                          {customer.phone}
+                        </p>
+                      )}
+                      {(order.customer_email || customer.email) && (
+                        <p className="text-xs text-indigo-700 font-medium">
+                          ✉️ {order.customer_email || customer.email}
+                        </p>
+                      )}
                       <p className="text-sm text-slate-600 flex items-center gap-2">
                         <MapPin className="w-4 h-4 text-slate-400" />
                         {order.delivery_address || customer.address}
@@ -893,6 +900,11 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                   <p className="text-2xl font-black text-slate-900 mt-1">
                     ${order.total_amount?.toFixed(2)}
                   </p>
+                  {order.coupon_code && (
+                    <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
+                      🎟️ {order.coupon_code}{Number(order.discount_amount) > 0 ? ` (-$${Number(order.discount_amount).toFixed(2)})` : ''}
+                    </span>
+                  )}
                 </div>
               </div>
 
