@@ -19,7 +19,7 @@ const channelOf = (p) => {
   return 'salon';
 };
 const CHANNELS = ['salon', 'delivery', 'counter'];
-const CH_COLOR = { salon: 'bg-amber-500', delivery: 'bg-sky-600', counter: 'bg-violet-600' };
+const CH_COLOR = { salon: 'bg-white', delivery: 'bg-white', counter: 'bg-white' };
 
 // Estado del cobro: 'paid' cuenta en la caja; los otros tres quedan registrados pero NO suman al total.
 const STATUSES = ['paid', 'cancelled', 'not_delivered', 'rejected', 'not_paid', 'courtesy'];
@@ -194,30 +194,30 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
 
         <CashShiftPanel restaurant={restaurant} />
 
-        <div className="grid grid-cols-2 gap-4">
-             <div className="bg-green-600 text-white p-6 rounded-2xl shadow-lg overflow-hidden">
-                 <p className="opacity-80 text-sm">{t('total_collected')}</p>
-                 <p className="text-xl sm:text-2xl md:text-3xl font-bold truncate">${totals.total.toFixed(2)}</p>
-             </div>
-             <div className="bg-blue-600 text-white p-6 rounded-2xl shadow-lg overflow-hidden">
-                 <p className="opacity-80 text-sm">{t('transactions')}</p>
-                 <p className="text-xl sm:text-2xl md:text-3xl font-bold truncate">{totals.count}</p>
-             </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="bg-white border border-slate-200 p-3 rounded-xl">
+            <p className="text-xs text-slate-500">{t('total_collected')}</p>
+            <p className="text-lg font-bold text-slate-900 truncate">${totals.total.toFixed(2)}</p>
+          </div>
+          <div className="bg-white border border-slate-200 p-3 rounded-xl">
+            <p className="text-xs text-slate-500">{t('transactions')}</p>
+            <p className="text-lg font-bold text-slate-900 truncate">{totals.count}</p>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-2xl">
-            <p className="text-xs opacity-80">{ft('sum_manual')}</p>
-            <p className="text-xl font-bold truncate">${incomesTotal.toFixed(2)}</p>
+          <div className="bg-white border border-slate-200 text-slate-900 p-3 rounded-xl">
+            <p className="text-xs text-slate-500">{ft('sum_manual')}</p>
+            <p className="text-lg font-bold truncate">${incomesTotal.toFixed(2)}</p>
           </div>
-          <div className="bg-red-50 border border-red-200 text-red-900 p-4 rounded-2xl">
-            <p className="text-xs opacity-80">{ft('sum_expenses')}</p>
-            <p className="text-xl font-bold truncate">-${expensesTotal.toFixed(2)}</p>
+          <div className="bg-white border border-slate-200 text-slate-900 p-3 rounded-xl">
+            <p className="text-xs text-slate-500">{ft('sum_expenses')}</p>
+            <p className="text-lg font-bold truncate">-${expensesTotal.toFixed(2)}</p>
           </div>
-          <div className={`p-4 rounded-2xl border ${result >= 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-red-700 text-white border-red-700'}`}>
-            <p className="text-xs opacity-80">{ft('sum_result')}</p>
-            <p className="text-xl font-bold truncate">{result < 0 ? '-' : ''}${Math.abs(result).toFixed(2)}</p>
-            <p className="text-[11px] opacity-70">{ft('sum_result_hint')}</p>
+          <div className="bg-white border border-slate-200 text-slate-900 p-3 rounded-xl">
+            <p className="text-xs text-slate-500">{ft('sum_result')}</p>
+            <p className={`text-lg font-bold truncate ${result < 0 ? 'text-red-600' : ''}`}>{result < 0 ? '-' : ''}${Math.abs(result).toFixed(2)}</p>
+            <p className="text-[11px] text-slate-400">{ft('sum_result_hint')}</p>
           </div>
         </div>
 
@@ -239,7 +239,7 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
 
         {section === 'payments' && (<>
         {notCollected.length > 0 && (
-          <div className="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-4 py-3 flex justify-between items-center text-sm">
+          <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 flex justify-between items-center text-sm">
             <span className="font-semibold">{st('not_collected')} ({notCollected.length})</span>
             <span className="font-bold">${notCollectedTotal.toFixed(2)} · {st('no_collected_total')}</span>
           </div>
@@ -248,10 +248,10 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {byChannel.map((c) => (
             <button key={c.key} onClick={() => setChannel(channel === c.key ? 'all' : c.key)}
-              className={`text-left rounded-2xl p-4 text-white shadow ${CH_COLOR[c.key]} ${channel !== 'all' && channel !== c.key ? 'opacity-40' : ''}`}>
-              <p className="text-sm opacity-90">{st(`ch_${c.key}`)}</p>
-              <p className="text-2xl font-bold truncate">${c.total.toFixed(2)}</p>
-              <p className="text-xs opacity-80">{c.count} {t('transactions')}</p>
+              className={`text-left rounded-xl p-3 border text-slate-900 ${CH_COLOR[c.key]} ${channel === c.key ? 'border-slate-800 ring-1 ring-slate-800' : 'border-slate-200'}`}>
+              <p className="text-xs text-slate-500">{st(`ch_${c.key}`)}</p>
+              <p className="text-lg font-bold truncate">${c.total.toFixed(2)}</p>
+              <p className="text-xs text-slate-400">{c.count} {t('transactions')}</p>
             </button>
           ))}
         </div>
