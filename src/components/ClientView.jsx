@@ -129,7 +129,7 @@ const ClientView = ({ restaurantRef, table }) => {
       return;
     }
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
-    toast({ title: ct('sent_ok') });
+    toast({ title: r.data?.toKitchen === false ? ct('sent_bar') : ct('sent_ok') });
     setCart([]); setCartOpen(false); setTab('table'); loadOrders();
   };
 
@@ -142,9 +142,12 @@ const ClientView = ({ restaurantRef, table }) => {
     toast({ title: r.data?.already ? ct('already') : ct(type === 'call_waiter' ? 'called' : 'billed') });
   };
 
-  // El cliente puede cancelar su pedido solo mientras la cocina NO empezó (el servidor lo vuelve a validar:
-  // si justo empezó a cocinar, responde in_kitchen y se avisa que ya no se puede).
-  const canCancelOrder = (o) => o.status === 'pending' && o.kitchen_status === 'pending';
+  // El cliente puede cancelar su pedido:
+  // - Si lleva cocina: solo mientras la cocina NO empezó (kitchen_status === 'pending').
+  // - Si es solo bebidas/bar: hasta que el mozo lo entregue (status === 'pending' y no 'delivered').
+  const itemStation = (m) => String(m?.assigned_to || m?.category || 'cocina').toLowerCase();
+  const isDrinksOnly = (o) => Array.isArray(o?.items) && o.items.length > 0 && !o.items.some((i) => ['cocina', 'kitchen'].includes(itemStation(i)));
+  const canCancelOrder = (o) => o.status === 'pending' && (isDrinksOnly(o) ? o.kitchen_status !== 'delivered' : o.kitchen_status === 'pending');
   const cancelOrder = async (o) => {
     if (cancelingId) return;
     if (!window.confirm(ct('cancel_confirm'))) return;
@@ -152,8 +155,15 @@ const ClientView = ({ restaurantRef, table }) => {
     const r = await api('cancel', { r: restaurantRef, mesa: table, client: client.token, orderId: o.id });
     setCancelingId(null);
     if (r.ok) toast({ title: ct('cancel_ok') });
-    else toast({ variant: 'destructive', title: ct('error'), description: r.data?.code === 'in_kitchen' ? ct('cancel_in_kitchen') : errText(r.data?.code) });
-    loadOrders(); // muestra el estado real (cancelado, o "preparando" si la cocina ya empezó)
+    else {
+      const desc = r.data?.code === 'in_kitchen'
+        ? ct('cancel_in_kitchen')
+        : r.data?.code === 'already_delivered'
+          ? ct('cancel_already_delivered')
+          : errText(r.data?.code);
+      toast({ variant: 'destructive', title: ct('error'), description: desc });
+    }
+    loadOrders(); // muestra el estado real (cancelado, o "preparando"/"entregado")
   };
 
   // Aviso real al celular cuando el pedido está listo (push): el dispositivo se asocia a este cliente de la mesa.
@@ -414,7 +424,7 @@ const ClientView = ({ restaurantRef, table }) => {
                             className="w-full bg-transparent border-red-500/50 text-red-400 hover:bg-red-950/40 hover:text-red-300">
                             {cancelingId === o.id ? ct('cancelling') : ct('cancel_order')}
                           </Button>
-                          <p className="text-[11px] text-slate-500 text-center">{ct('cancel_hint')}</p>
+                          <p className="text-[11px] text-slate-500 text-center">{isDrinksOnly(o) ? ct('cancel_hint_bar') : ct('cancel_hint')}</p>
                         </div>
                       ) : o.status !== 'delivered' && o.kitchen_status === 'cooking' ? (
                         <p className="text-[11px] text-amber-400/90 text-center pt-1">{ct('cancel_in_kitchen')}</p>

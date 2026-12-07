@@ -182,11 +182,10 @@ async function createOrder(body: any) {
   if (nErr) console.error("notifications", nErr);
   if (c.table.status !== "ocupada") await sb.from("tables").update({ status: "ocupada", reserved_by: null, reservation_date: null }).eq("id", c.table.id);
 
-  return json({ success: true, orderId: order.id, total });
+  return json({ success: true, orderId: order.id, total, toKitchen });
 }
 
-// El cliente cancela SU pedido mientras la cocina todavia no empezo a prepararlo.
-// La regla vive en la base (mesa_customer_cancel_order): si la cocina ya esta cocinando, responde "in_kitchen".
+// El cliente cancela SU pedido: si lleva cocina, hasta que empiece a prepararse; si es solo bebidas/bar, hasta que el mozo lo entregue.
 async function cancelOrder(body: any) {
   const c = await resolve(body?.r, body?.mesa);
   if (isErr(c)) return c;
@@ -197,6 +196,7 @@ async function cancelOrder(body: any) {
   const { data, error } = await sb.rpc("mesa_customer_cancel_order", { p_order_id: orderId, p_client_token: client, p_restaurant_id: c.rid });
   if (error) { console.error("cancel order", error); return fail("cancel_error", 500, "No se pudo cancelar el pedido"); }
   if (data?.ok) return json({ success: true });
+  if (data?.code === "already_delivered") return fail("already_delivered", 409, "El mozo ya entregó tu pedido y no puede cancelarse.");
   if (data?.code === "in_kitchen") return fail("in_kitchen", 409, "Tu pedido ya entró a cocina y no puede cancelarse.");
   return fail("order_not_found", 404, "Pedido no encontrado");
 }
