@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -8,6 +8,7 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useShiftT } from '@/lib/cashShiftI18n';
+import { useFinT } from '@/lib/financeI18n';
 import { pinInputProps } from '@/lib/pinInput';
 import { useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 
@@ -20,12 +21,36 @@ const cleanName = (n) => (n && !String(n).includes('@') ? n : '');
 const pinField = 'w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-slate-500 outline-none';
 const selectCls = 'w-full p-3 border border-slate-300 rounded-lg text-slate-900 bg-white';
 
-// Fase 3.3b: panel de caja del turno.
-// Un total grande (efectivo que debe haber), listas por sección con subtotal, total general,
-// cambio de turno con conteo + PIN personal y administración de cajeros.
-// Todo el cálculo lo hace el servidor (cash_shift_summary); aquí solo se dibuja.
-const CashShiftPanel = ({ restaurant }) => {
+const DiffIcon = ({ difference, st }) => {
+  const d = Number(difference || 0);
+  const badgeCls = d < 0
+    ? 'bg-red-100 text-red-600 border-red-200'
+    : d > 0
+      ? 'bg-blue-100 text-blue-600 border-blue-200'
+      : 'bg-emerald-100 text-emerald-600 border-emerald-200';
+  return (
+    <span
+      className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${badgeCls}`}
+      title={d < 0 ? st('ho_diff_neg') : d > 0 ? st('ho_diff_pos') : st('ho_diff_zero')}
+    >
+      {d < 0 ? <Minus className="w-4 h-4 stroke-[2.75]" /> : d > 0 ? <Plus className="w-4 h-4 stroke-[2.75]" /> : <ThumbsUp className="w-4 h-4" />}
+    </span>
+  );
+};
+
+const notifyCashDiffPush = (notificationId) => {
+  if (!notificationId) return;
+  supabase.functions.invoke('onesignal-push', {
+    body: { action: 'event', kind: 'cash_difference', id: notificationId },
+  }).catch(() => {});
+};
+
+// Fase 3.3 / 3.5 / 3.6: panel de caja del turno.
+// Total esperado en efectivo, listas por sección (incluyendo gastos pagados desde caja),
+// cambio de turno con PIN, cierre definitivo del día e historial completo de turnos.
+const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => {
   const st = useShiftT();
+  const ft = useFinT();
   const { toast } = useToast();
   const { formatDateTime } = useSettings();
   const { user } = useAuth();
@@ -33,7 +58,7 @@ const CashShiftPanel = ({ restaurant }) => {
   const rid = restaurant?.id;
 
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null); // { shift, payments, movements, totals }
+  const [data, setData] = useState(null); // { shift, payments, movements, cash_expenses, totals }
   const [cashiers, setCashiers] = useState([]);
   const [pinSet, setPinSet] = useState([]);
   const [handovers, setHandovers] = useState([]);
@@ -43,7 +68,7 @@ const CashShiftPanel = ({ restaurant }) => {
   const [form, setForm] = useState(null); // { kind, amount, reason }
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [dlg, setDlg] = useState(null); // 'handover' | 'cashiers'
+  const [dlg, setDlg] = useState(null); // 'handover' | 'close' | 'history' | 'cashiers'
 
   const load = useCallback(async () => {
     if (!rid) return;
@@ -53,14 +78,19 @@ const CashShiftPanel = ({ restaurant }) => {
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
       supabase.from('cash_handovers').select('*').eq('restaurant_id', rid).order('created_at', { ascending: false }).limit(5),
     ]);
-    if (sum.data?.ok) setData(sum.data.shift ? sum.data : { shift: null });
+    if (sum.data?.ok) {
+      const hasShift = Boolean(sum.data.shift);
+      setData(hasShift ? sum.data : { shift: null });
+      onShiftStateChange?.(hasShift);
+    }
     setCashiers(cs.data || []);
     setPinSet(Array.isArray(ps.data) ? ps.data : []);
     setHandovers(hs.data || []);
     setLoading(false);
-  }, [rid]);
+  }, [rid, onShiftStateChange]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (refreshTick > 0) load(); }, [refreshTick, load]);
   useReconnectRefresh(load);
   // Respaldo: el total se actualiza solo cuando entra un cobro u otro cajero mueve la caja
   useEffect(() => {
@@ -115,6 +145,10 @@ const CashShiftPanel = ({ restaurant }) => {
     <>
       <HandoverDialog open={dlg === 'handover'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={load} />
+      <CloseShiftDialog open={dlg === 'close'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
+        shift={data?.shift} totals={data?.totals} onDone={load} />
+      <ShiftHistoryDialog open={dlg === 'history'} onClose={() => setDlg(null)} rid={rid} st={st} ft={ft}
+        formatDateTime={formatDateTime} />
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
     </>
@@ -130,7 +164,14 @@ const CashShiftPanel = ({ restaurant }) => {
             <h3 className="font-bold text-amber-900">{st('shift_none_title')}</h3>
             <p className="text-sm text-amber-800">{st('shift_none_hint')}</p>
           </div>
-          <Button size="sm" variant="ghost" onClick={() => setDlg('cashiers')} title={st('cashiers_btn')}><Users className="w-4 h-4" /></Button>
+          <div className="flex items-center gap-1 shrink-0">
+            <Button size="sm" variant="ghost" onClick={() => setDlg('history')} title={st('history_btn')} className="text-amber-900 hover:bg-amber-100">
+              <History className="w-4 h-4 mr-1" /><span className="hidden sm:inline">{st('history_btn')}</span>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDlg('cashiers')} title={st('cashiers_btn')} className="text-amber-900 hover:bg-amber-100">
+              <Users className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {activeCashiers.length > 0 && (
@@ -164,7 +205,7 @@ const CashShiftPanel = ({ restaurant }) => {
   }
 
   // ---------- Turno abierto ----------
-  const { shift, payments = [], movements = [], totals = {} } = data;
+  const { shift, payments = [], movements = [], cash_expenses: cashExpenses = [], totals = {} } = data;
   const expected = Number(totals.expected || 0);
   const positive = expected > 0;
   const bySection = (ch) => payments.filter((p) => p.channel === ch);
@@ -192,9 +233,13 @@ const CashShiftPanel = ({ restaurant }) => {
               <Settings className="w-5 h-5" />
             </Button>
             {menu && (
-              <div className="absolute right-0 mt-1 w-52 bg-white rounded-xl shadow-xl border border-slate-200 z-20 overflow-hidden text-slate-800">
+              <div className="absolute right-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 z-20 overflow-hidden text-slate-800">
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left"
                   onClick={() => { setMenu(false); setDlg('handover'); }}><Repeat className="w-4 h-4" />{st('handover_btn')}</button>
+                <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100 text-red-700 font-medium"
+                  onClick={() => { setMenu(false); setDlg('close'); }}><Power className="w-4 h-4" />{st('close_btn')}</button>
+                <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
+                  onClick={() => { setMenu(false); setDlg('history'); }}><History className="w-4 h-4" />{st('history_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
                   onClick={() => { setMenu(false); setDlg('cashiers'); }}><Users className="w-4 h-4" />{st('cashiers_btn')}</button>
               </div>
@@ -244,6 +289,7 @@ const CashShiftPanel = ({ restaurant }) => {
       <PaySection title={st('sec_counter')} rows={bySection('counter')} sub={cashSub(bySection('counter'))} st={st} formatDateTime={formatDateTime} />
       <MovSection title={st('sec_deposits')} rows={deposits} sub={sumMov(deposits)} sign="+" st={st} formatDateTime={formatDateTime} />
       <MovSection title={st('sec_withdrawals')} rows={withdrawals} sub={sumMov(withdrawals)} sign="-" st={st} formatDateTime={formatDateTime} />
+      <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumMov(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
 
       {/* Total general */}
       <div className="bg-white border border-slate-300 rounded-2xl p-4">
@@ -255,6 +301,7 @@ const CashShiftPanel = ({ restaurant }) => {
           <Line label={st('sec_counter')} value={`+${money(totals.cash_counter)}`} />
           <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
           <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
+          <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
         </div>
         <div className={`mt-3 rounded-xl px-4 py-3 flex justify-between items-center text-white ${positive ? 'bg-emerald-600' : 'bg-red-600'}`}>
           <span className="font-semibold">{st('total_title')}</span>
@@ -268,23 +315,19 @@ const CashShiftPanel = ({ restaurant }) => {
       {/* Últimos cambios de turno */}
       {handovers.length > 0 && (
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <h4 className="font-bold text-sm text-slate-700 mb-2">{st('recent_handovers')}</h4>
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <h4 className="font-bold text-sm text-slate-700">{st('recent_handovers')}</h4>
+            <button type="button" onClick={() => setDlg('history')}
+              className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1">
+              <History className="w-3.5 h-3.5" />{st('history_btn')}
+            </button>
+          </div>
           <div className="divide-y divide-slate-100 text-sm">
             {handovers.map((h) => {
               const d = Number(h.difference || 0);
-              const badgeCls = d < 0
-                ? 'bg-red-100 text-red-600 border-red-200'
-                : d > 0
-                  ? 'bg-blue-100 text-blue-600 border-blue-200'
-                  : 'bg-emerald-100 text-emerald-600 border-emerald-200';
               return (
                 <div key={h.id} className="py-2.5 flex items-start gap-3">
-                  <span
-                    className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${badgeCls}`}
-                    title={d < 0 ? st('ho_diff_neg') : d > 0 ? st('ho_diff_pos') : st('ho_diff_zero')}
-                  >
-                    {d < 0 ? <Minus className="w-4 h-4 stroke-[2.75]" /> : d > 0 ? <Plus className="w-4 h-4 stroke-[2.75]" /> : <ThumbsUp className="w-4 h-4" />}
-                  </span>
+                  <DiffIcon difference={d} st={st} />
                   <div className="min-w-0 flex-1">
                     <div className="flex justify-between gap-3">
                       <span className="text-slate-800">{cleanName(h.outgoing_name) || '—'} → {h.incoming_name}</span>
@@ -372,6 +415,30 @@ const MovSection = ({ title, rows, sub, sign, st, formatDateTime }) => (
   </SectionShell>
 );
 
+const ExpSection = ({ title, rows, sub, st, ft, formatDateTime }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: `-${money(sub)}` }}>
+    {rows.length === 0 ? (
+      <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
+    ) : (
+      <div className="divide-y divide-slate-100 text-sm">
+        {rows.map((e) => (
+          <div key={e.id} className="px-4 py-2 flex justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-slate-800">
+                {ft(`cat_${e.category}`)}{e.description ? ` · ${e.description}` : ''}
+              </p>
+              <p className="text-xs text-slate-500">
+                {formatDateTime(e.created_at)}{cleanName(e.created_by_name) ? ` · ${st('mov_by')}: ${cleanName(e.created_by_name)}` : ''}
+              </p>
+            </div>
+            <span className="font-semibold tabular-nums whitespace-nowrap text-red-600">-{money(e.amount)}</span>
+          </div>
+        ))}
+      </div>
+    )}
+  </SectionShell>
+);
+
 // ---------- Cambio de turno ----------
 const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers, pinSet, onDone }) => {
   const [counted, setCounted] = useState('');
@@ -397,42 +464,8 @@ const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers
     setBusy(false);
     if (error) return toast({ variant: 'destructive', title: st('err_generic'), description: error.message });
     if (!data?.ok) { if (data?.code === 'no_open_shift') onDone(); return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) }); }
-    const diffVal = Number(data.difference || 0);
-    if (diffVal !== 0 || !agreed) {
-      const incomingName = cashiers.find((c) => c.id === cashier)?.name || '';
-      const outgoingName = cleanName(shift?.opened_by_name);
-      const who = [outgoingName, incomingName].filter(Boolean).join(' → ');
-      const diffTxt = `${diffVal > 0 ? '+' : ''}${money(diffVal)}`;
-      const msg = [
-        who,
-        `${st('ho_notif_diff')}: ${diffTxt} (${st('ho_notif_expected')}: ${money(expected)} / ${st('ho_notif_counted')}: ${money(toNum(counted))})`,
-        agreed ? st('ho_agreed') : st('ho_disagreed'),
-        comment.trim() ? `“${comment.trim()}”` : '',
-      ].filter(Boolean).join(' · ');
-
-      try {
-        const { data: inserted } = await supabase
-          .from('notifications')
-          .insert({
-            restaurant_id: rid,
-            table_number: 'CAJA',
-            type: 'alert',
-            status: 'sent',
-            group_name: diffVal !== 0 ? st('ho_notif_title') : st('ho_notif_disagreed_title'),
-            message: msg,
-          })
-          .select('id')
-          .single();
-        if (inserted?.id) {
-          supabase.functions.invoke('onesignal-push', {
-            body: { action: 'event', kind: 'cash_difference', id: inserted.id },
-          }).catch(() => {});
-        }
-      } catch {
-        // No bloquear el cambio de turno si falla el envío del aviso
-      }
-    }
-    toast({ title: diffVal === 0 ? st('ho_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
+    notifyCashDiffPush(data.notification_id);
+    toast({ title: Number(data.difference || 0) === 0 ? st('ho_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
     onClose(); onDone();
   };
 
@@ -493,6 +526,237 @@ const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers
         )}
       </DialogContent>
     </Dialog>
+  );
+};
+
+// ---------- Cierre definitivo del turno (fin del día) ----------
+const CloseShiftDialog = ({ open, onClose, rid, st, toast, shift, totals, onDone }) => {
+  const [counted, setCounted] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+  const expected = Number(totals?.expected || 0);
+  const hasCount = counted !== '' && Number.isFinite(toNum(counted));
+  const diff = hasCount ? Math.round((toNum(counted) - expected) * 100) / 100 : null;
+
+  useEffect(() => { if (open) { setCounted(''); setNotes(''); } }, [open]);
+
+  const submit = async () => {
+    if (!hasCount) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_amount') });
+    setBusy(true);
+    const { data, error } = await supabase.rpc('cash_close_shift', {
+      p_restaurant_id: rid, p_counted: toNum(counted), p_notes: notes.trim() || null,
+    });
+    setBusy(false);
+    if (error) return toast({ variant: 'destructive', title: st('err_generic'), description: error.message });
+    if (!data?.ok) { if (data?.code === 'no_open_shift') onDone(); return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) }); }
+    notifyCashDiffPush(data.notification_id);
+    toast({ title: Number(data.difference || 0) === 0 ? st('close_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
+    onClose(); onDone();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-md bg-white max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle className="text-slate-900">{st('close_title')}</DialogTitle></DialogHeader>
+        {!shift ? null : (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">{st('close_hint')}</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-slate-100 rounded-xl p-3">
+                <p className="text-xs text-slate-600">{st('ho_expected')}</p>
+                <p className="text-2xl font-extrabold text-slate-900 tabular-nums">{money(expected)}</p>
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-slate-700">{st('close_counted')}</label>
+                <Input type="text" inputMode="decimal" value={counted} placeholder="0.00" autoFocus
+                  onChange={(e) => setCounted(e.target.value)} className="bg-white text-slate-900 h-14 text-xl font-bold" />
+              </div>
+            </div>
+            {diff !== null && (
+              <div className={`rounded-xl px-4 py-3 flex justify-between items-center ${diff === 0 ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}`}>
+                <span className="text-sm font-semibold">
+                  {st('ho_diff')}: {diff === 0 ? st('ho_diff_zero') : diff > 0 ? st('ho_diff_pos') : st('ho_diff_neg')}
+                </span>
+                <span className="text-xl font-extrabold tabular-nums">{diff > 0 ? '+' : ''}{money(diff)}</span>
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-slate-700">{st('close_notes')}</label>
+              <textarea value={notes} maxLength={500} rows={2} onChange={(e) => setNotes(e.target.value)}
+                placeholder={st('close_notes_ph')} className="w-full p-3 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white" />
+            </div>
+            <div className="flex gap-2 justify-end">
+              <Button variant="outline" disabled={busy} onClick={onClose} className="text-slate-900">{st('mov_cancel')}</Button>
+              <Button disabled={busy} onClick={submit} className="bg-red-600 hover:bg-red-700 text-white">
+                <Power className="w-4 h-4 mr-1.5" />{st('close_confirm')}
+              </Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ---------- Historial y detalle de turnos cerrados ----------
+const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime }) => {
+  const [shifts, setShifts] = useState([]);
+  const [loadingList, setLoadingList] = useState(false);
+  const [detail, setDetail] = useState(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+
+  useEffect(() => {
+    if (!open || !rid) return;
+    setDetail(null);
+    setLoadingList(true);
+    supabase.rpc('cash_shift_history', { p_restaurant_id: rid, p_limit: 30 })
+      .then(({ data }) => {
+        if (data?.ok && Array.isArray(data.shifts)) setShifts(data.shifts);
+        else setShifts([]);
+        setLoadingList(false);
+      });
+  }, [open, rid]);
+
+  const openDetail = async (shiftId) => {
+    setLoadingDetail(true);
+    const { data } = await supabase.rpc('cash_shift_detail', { p_shift_id: shiftId });
+    setLoadingDetail(false);
+    if (data?.ok) setDetail(data);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-2xl bg-white max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-slate-900 flex items-center gap-2">
+            {detail && (
+              <Button variant="ghost" size="icon" className="h-8 w-8 mr-1" onClick={() => setDetail(null)}>
+                <ArrowLeft className="w-4 h-4" />
+              </Button>
+            )}
+            {detail ? st('history_detail_title') : st('history_title')}
+          </DialogTitle>
+        </DialogHeader>
+
+        {loadingDetail ? (
+          <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
+        ) : detail ? (
+          <ShiftDetailView detail={detail} st={st} ft={ft} formatDateTime={formatDateTime} />
+        ) : loadingList ? (
+          <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
+        ) : shifts.length === 0 ? (
+          <p className="py-8 text-center text-sm text-slate-400">{st('history_empty')}</p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {shifts.map((s) => {
+              const d = Number(s.difference || 0);
+              const isHandover = Boolean(s.handover_incoming);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => openDetail(s.id)}
+                  className="w-full text-left py-3 px-2 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3"
+                >
+                  <DiffIcon difference={d} st={st} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="font-semibold text-sm text-slate-900">
+                        {cleanName(s.opened_by_name) || '—'} → {cleanName(s.closed_by_name) || '—'}
+                      </span>
+                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
+                        {isHandover ? st('history_type_handover') : st('history_type_close')}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {st('history_opened')}: {formatDateTime(s.opened_at)} · {st('history_closed')}: {formatDateTime(s.closed_at)}
+                    </p>
+                    <p className="text-xs text-slate-700 mt-1">
+                      {money(s.expected_cash)} / {money(s.counted_cash)} · {st('ho_diff')}:{' '}
+                      <span className={d < 0 ? 'font-bold text-red-600' : d > 0 ? 'font-bold text-blue-600' : 'font-bold text-emerald-600'}>
+                        {d > 0 ? '+' : ''}{money(d)}
+                      </span>
+                      {isHandover && (
+                        <> · <span className={s.handover_agreed ? '' : 'font-bold text-amber-700'}>{s.handover_agreed ? st('ho_agreed') : st('ho_disagreed')}</span></>
+                      )}
+                    </p>
+                    {(s.close_notes || s.handover_comment) && (
+                      <p className="text-xs text-slate-500 italic mt-0.5">“{s.handover_comment || s.close_notes}”</p>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
+  const { shift, totals = {}, movements = [], cash_expenses: cashExpenses = [], handover } = detail;
+  const d = Number(shift.difference || 0);
+  const deposits = movements.filter((m) => m.kind === 'deposit');
+  const withdrawals = movements.filter((m) => m.kind === 'withdrawal');
+  const sumAmt = (rows) => rows.reduce((a, r) => a + Number(r.amount || 0), 0);
+
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+        <div className="flex items-start gap-3">
+          <DiffIcon difference={d} st={st} />
+          <div className="flex-1">
+            <p className="font-bold text-slate-900">
+              {cleanName(shift.opened_by_name) || '—'} → {cleanName(shift.closed_by_name) || '—'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {st('history_opened')}: {formatDateTime(shift.opened_at)} · {st('history_closed')}: {formatDateTime(shift.closed_at)}
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-2 pt-2 text-center">
+          <div className="bg-white rounded-lg p-2 border border-slate-200">
+            <p className="text-[11px] text-slate-500">{st('ho_expected')}</p>
+            <p className="font-bold text-slate-900 tabular-nums">{money(shift.expected_cash)}</p>
+          </div>
+          <div className="bg-white rounded-lg p-2 border border-slate-200">
+            <p className="text-[11px] text-slate-500">{st('close_counted')}</p>
+            <p className="font-bold text-slate-900 tabular-nums">{money(shift.counted_cash)}</p>
+          </div>
+          <div className="bg-white rounded-lg p-2 border border-slate-200">
+            <p className="text-[11px] text-slate-500">{st('ho_diff')}</p>
+            <p className={`font-bold tabular-nums ${d < 0 ? 'text-red-600' : d > 0 ? 'text-blue-600' : 'text-emerald-600'}`}>
+              {d > 0 ? '+' : ''}{money(d)}
+            </p>
+          </div>
+        </div>
+        {(handover?.comment || shift.close_notes) && (
+          <p className="text-xs text-slate-600 italic pt-1">“{handover?.comment || shift.close_notes}”</p>
+        )}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-1">
+        <h4 className="font-bold text-slate-900 mb-2">{st('sum_title')}</h4>
+        <Line label={st('sum_opening')} value={money(totals.opening)} />
+        <Line label={st('sec_delivery')} value={`+${money(totals.cash_delivery)}`} />
+        <Line label={st('sec_salon')} value={`+${money(totals.cash_salon)}`} />
+        <Line label={st('sec_counter')} value={`+${money(totals.cash_counter)}`} />
+        <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
+        <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
+        <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
+      </div>
+
+      {deposits.length > 0 && (
+        <MovSection title={st('sec_deposits')} rows={deposits} sub={sumAmt(deposits)} sign="+" st={st} formatDateTime={formatDateTime} />
+      )}
+      {withdrawals.length > 0 && (
+        <MovSection title={st('sec_withdrawals')} rows={withdrawals} sub={sumAmt(withdrawals)} sign="-" st={st} formatDateTime={formatDateTime} />
+      )}
+      {cashExpenses.length > 0 && (
+        <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumAmt(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
+      )}
+    </div>
   );
 };
 

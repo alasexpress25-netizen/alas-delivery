@@ -395,13 +395,13 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             ) : (
               <div className="divide-y divide-slate-100">
                 {notifications.map(notif => (
-                  <div key={notif.id} className={`p-3.5 hover:bg-slate-50 ${notif.type === 'alert' ? 'bg-red-50/60' : ''}`}>
+                  <div key={notif.id} className={`p-3.5 hover:bg-slate-50 ${(notif.type === 'alert' || notif.type === 'cash_difference') ? 'bg-red-50/60' : ''}`}>
                     <div className="flex justify-between items-start gap-2">
                       <div className="flex items-start gap-2.5 min-w-0">
                         <div className="mt-0.5 shrink-0">
                           {notif.type === 'request_bill' ? <DollarSign className="w-4 h-4 text-green-600" /> :
                            notif.type === 'call_waiter' ? <Bell className="w-4 h-4 text-orange-500" /> :
-                           notif.type === 'alert' ? <AlertTriangle className="w-4 h-4 text-red-600" /> :
+                           (notif.type === 'alert' || notif.type === 'cash_difference') ? <AlertTriangle className="w-4 h-4 text-red-600" /> :
                            <UtensilsCrossed className="w-4 h-4 text-orange-500" />}
                         </div>
                         <div className="min-w-0">
@@ -459,7 +459,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                               <div className="bg-white p-2 rounded-full border border-slate-200">
                                 {notif.type === 'request_bill' ? <DollarSign className="w-6 h-6 text-green-600" /> : 
                                  notif.type === 'call_waiter' ? <Bell className="w-6 h-6 text-orange-500" /> :
-                                 notif.type === 'alert' ? <AlertTriangle className="w-6 h-6 text-red-600" /> :
+                                 (notif.type === 'alert' || notif.type === 'cash_difference') ? <AlertTriangle className="w-6 h-6 text-red-600" /> :
                                  <UtensilsCrossed className="w-6 h-6 text-orange-500" />}
                               </div>
                               <div>

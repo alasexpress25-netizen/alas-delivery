@@ -391,10 +391,10 @@ Deno.serve(async (req) => {
         targets = [`cashier_${restaurantId}`, `owner_${restaurantId}`];
         body = String(n.message || '').replace(/^Stock m[ií]nimo:\s*/i, '').slice(0, 120);
       } else if (kind === 'cash_difference') {
-        // Diferencia en cambio de turno: avisa a la caja y al dueño. `id` es el de la fila de `notifications`.
+        // Diferencia en cambio de turno o cierre: avisa a la caja y al dueño. `id` es el de la fila de `notifications`.
         const { data: n } = await sb.from('notifications')
           .select('id,restaurant_id,type,table_number,message,created_at').eq('id', id).maybeSingle();
-        if (!n || n.type !== 'alert' || n.table_number !== 'CAJA' || !fresh(n.created_at)) return json({ ok: true, skipped: 'no_aplica' });
+        if (!n || (n.type !== 'cash_difference' && !(n.type === 'alert' && n.table_number === 'CAJA')) || !fresh(n.created_at)) return json({ ok: true, skipped: 'no_aplica' });
         role = 'cashier'; restaurantId = n.restaurant_id;
         targets = [`cashier_${restaurantId}`, `owner_${restaurantId}`];
         body = String(n.message || '').slice(0, 140);

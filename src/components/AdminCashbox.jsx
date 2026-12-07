@@ -54,6 +54,8 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
   const [incomes, setIncomes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [methods, setMethods] = useState([]);
+  const [hasOpenShift, setHasOpenShift] = useState(false);
+  const [shiftTick, setShiftTick] = useState(0);
 
   useEffect(() => {
     if(restaurant) fetchHistory();
@@ -192,7 +194,7 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
             </div>
         </div>
 
-        <CashShiftPanel restaurant={restaurant} />
+        <CashShiftPanel restaurant={restaurant} refreshTick={shiftTick} onShiftStateChange={setHasOpenShift} />
 
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-white border border-slate-200 p-3 rounded-xl">
@@ -231,7 +233,7 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
         </div>
 
         {section === 'expenses' && (
-          <CashExpenses hasInventory={hasInventory} restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />
+          <CashExpenses hasInventory={hasInventory} hasOpenShift={hasOpenShift} restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={() => { fetchHistory(); setShiftTick((n) => n + 1); }} />
         )}
         {section === 'incomes' && (
           <CashIncomes restaurant={restaurant} incomes={incomes} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />

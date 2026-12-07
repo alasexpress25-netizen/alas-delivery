@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
+import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useFinT } from '@/lib/financeI18n';
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
@@ -15,6 +16,8 @@ const CHANNELS = ['salon', 'delivery', 'counter'];
 const CashIncomes = ({ restaurant, incomes, methods, defaultDate, onChanged }) => {
   const { toast } = useToast();
   const ft = useFinT();
+  const { user } = useAuth();
+  const isOwner = !user?.app_metadata?.staff;
   const { getDateRangeForDay, toInputDateTime, formatDateTime } = useSettings();
   const rid = restaurant?.id;
   const nowTime = () => toInputDateTime(new Date().toISOString()).slice(11, 16) || '12:00';
@@ -131,9 +134,11 @@ const CashIncomes = ({ restaurant, incomes, methods, defaultDate, onChanged }) =
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className="font-bold text-green-700">+{money(x.amount)}</span>
-                  <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50" onClick={() => remove(x)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  {isOwner && (
+                    <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50" onClick={() => remove(x)}>
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  )}
                 </div>
               </div>
             ))}

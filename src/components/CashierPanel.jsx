@@ -251,10 +251,10 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                     <div className="p-4 text-center text-slate-400">{t('no_alerts')}</div>
                   ) : (
                     notifications.map(notif => (
-                      <div key={notif.id} className={`p-4 border-b border-slate-50 hover:bg-slate-50 ${notif.type === 'alert' ? 'bg-red-50/50' : ''}`}>
+                      <div key={notif.id} className={`p-4 border-b border-slate-50 hover:bg-slate-50 ${(notif.type === 'alert' || notif.type === 'cash_difference') ? 'bg-red-50/50' : ''}`}>
                         <div className="flex justify-between items-start gap-2">
                           <div className="flex items-start gap-2 min-w-0">
-                            {notif.type === 'alert' && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />}
+                            {(notif.type === 'alert' || notif.type === 'cash_difference') && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />}
                             <div className="min-w-0">
                               <p className="font-medium text-slate-900 text-sm">{notif.message}</p>
                               <p className="text-xs text-slate-400">{notif.group_name || 'Pedido'}</p>
