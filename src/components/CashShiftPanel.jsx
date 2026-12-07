@@ -63,7 +63,8 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [drivers, setDrivers] = useState([]);
   const [unsettled, setUnsettled] = useState([]);
   const [pinSet, setPinSet] = useState([]);
-  const [handovers, setHandovers] = useState([]);
+  const [recentClosings, setRecentClosings] = useState([]);
+  const [historyShiftId, setHistoryShiftId] = useState(null);
   const [openingAmount, setOpeningAmount] = useState('');
   const [openCashier, setOpenCashier] = useState('');
   const [openPin, setOpenPin] = useState('');
@@ -74,11 +75,11 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
 
   const load = useCallback(async () => {
     if (!rid) return;
-    const [sum, cs, ps, hs, drvs, un] = await Promise.all([
+    const [sum, cs, ps, hist, drvs, un] = await Promise.all([
       supabase.rpc('cash_shift_summary', { p_restaurant_id: rid }),
       supabase.from('cashiers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
-      supabase.from('cash_handovers').select('*').eq('restaurant_id', rid).order('created_at', { ascending: false }).limit(5),
+      supabase.rpc('cash_shift_history', { p_restaurant_id: rid, p_limit: 8 }),
       supabase.from('delivery_drivers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cash_unsettled_deliveries', { p_restaurant_id: rid }),
     ]);
@@ -89,7 +90,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     }
     setCashiers(cs.data || []);
     setPinSet(Array.isArray(ps.data) ? ps.data : []);
-    setHandovers(hs.data || []);
+    setRecentClosings(hist.data?.ok && Array.isArray(hist.data.shifts) ? hist.data.shifts : []);
     setDrivers(drvs.data || []);
     setUnsettled(un.data?.ok && Array.isArray(un.data.orders) ? un.data.orders : []);
     setLoading(false);
@@ -147,14 +148,19 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
 
   if (loading) return null;
 
+  const openHistory = (shiftId = null) => {
+    setHistoryShiftId(shiftId);
+    setDlg('history');
+  };
+
   const dlgs = (
     <>
       <HandoverDialog open={dlg === 'handover'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={load} />
       <CloseShiftDialog open={dlg === 'close'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         shift={data?.shift} totals={data?.totals} onDone={load} />
-      <ShiftHistoryDialog open={dlg === 'history'} onClose={() => setDlg(null)} rid={rid} st={st} ft={ft}
-        formatDateTime={formatDateTime} />
+      <ShiftHistoryDialog open={dlg === 'history'} onClose={() => { setDlg(null); setHistoryShiftId(null); }}
+        rid={rid} st={st} ft={ft} formatDateTime={formatDateTime} initialShiftId={historyShiftId} />
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
       <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
@@ -168,51 +174,55 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   // ---------- Sin turno abierto ----------
   if (!data?.shift) {
     return (
-      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 space-y-4">
-        <div className="flex items-start gap-3">
-          <Lock className="w-5 h-5 text-amber-700 mt-0.5 shrink-0" />
-          <div className="flex-1">
-            <h3 className="font-bold text-amber-900">{st('shift_none_title')}</h3>
-            <p className="text-sm text-amber-800">{st('shift_none_hint')}</p>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <Button size="sm" variant="ghost" onClick={() => setDlg('history')} title={st('history_btn')} className="text-amber-900 hover:bg-amber-100">
-              <History className="w-4 h-4 mr-1" /><span className="hidden sm:inline">{st('history_btn')}</span>
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDlg('drivers')} title={st('drv_manage_btn')} className="text-amber-900 hover:bg-amber-100">
-              <Bike className="w-4 h-4" />
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDlg('cashiers')} title={st('cashiers_btn')} className="text-amber-900 hover:bg-amber-100">
-              <Users className="w-4 h-4" />
-            </Button>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {activeCashiers.length > 0 && (
-            <div>
-              <label className="text-xs font-semibold text-amber-900">{st('open_cashier')}</label>
-              <select value={openCashier} onChange={(e) => setOpenCashier(e.target.value)} className={selectCls}>
-                <option value="">{st('open_pick')}</option>
-                {activeCashiers.map((c) => <option key={c.id} value={c.id}>{c.name}{pinSet.includes(c.id) ? '' : ` (${st('csh_no_pin')})`}</option>)}
-              </select>
+      <div className="space-y-4">
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-5 space-y-4">
+          <div className="flex items-start gap-3">
+            <Lock className="w-5 h-5 text-amber-700 mt-0.5 shrink-0" />
+            <div className="flex-1">
+              <h3 className="font-bold text-amber-900">{st('shift_none_title')}</h3>
+              <p className="text-sm text-amber-800">{st('shift_none_hint')}</p>
             </div>
-          )}
-          {activeCashiers.length > 0 && (
-            <div>
-              <label className="text-xs font-semibold text-amber-900">{st('open_pin')}</label>
-              <input {...pinInputProps('cashier-open-pin')} maxLength={8} placeholder="••••" value={openPin}
-                onChange={(e) => setOpenPin(e.target.value.replace(/\D/g, ''))} className={pinField} />
+            <div className="flex items-center gap-1 shrink-0">
+              <Button size="sm" variant="ghost" onClick={() => openHistory()} title={st('history_btn')} className="text-amber-900 hover:bg-amber-100">
+                <History className="w-4 h-4 mr-1" /><span className="hidden sm:inline">{st('history_btn')}</span>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDlg('drivers')} title={st('drv_manage_btn')} className="text-amber-900 hover:bg-amber-100">
+                <Bike className="w-4 h-4" />
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setDlg('cashiers')} title={st('cashiers_btn')} className="text-amber-900 hover:bg-amber-100">
+                <Users className="w-4 h-4" />
+              </Button>
             </div>
-          )}
-          <div>
-            <label className="text-xs font-semibold text-amber-900">{st('shift_opening')}</label>
-            <Input type="text" inputMode="decimal" value={openingAmount} placeholder="0.00"
-              onChange={(e) => setOpeningAmount(e.target.value)} className="bg-white text-slate-900 h-12 text-lg" />
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {activeCashiers.length > 0 && (
+              <div>
+                <label className="text-xs font-semibold text-amber-900">{st('open_cashier')}</label>
+                <select value={openCashier} onChange={(e) => setOpenCashier(e.target.value)} className={selectCls}>
+                  <option value="">{st('open_pick')}</option>
+                  {activeCashiers.map((c) => <option key={c.id} value={c.id}>{c.name}{pinSet.includes(c.id) ? '' : ` (${st('csh_no_pin')})`}</option>)}
+                </select>
+              </div>
+            )}
+            {activeCashiers.length > 0 && (
+              <div>
+                <label className="text-xs font-semibold text-amber-900">{st('open_pin')}</label>
+                <input {...pinInputProps('cashier-open-pin')} maxLength={8} placeholder="••••" value={openPin}
+                  onChange={(e) => setOpenPin(e.target.value.replace(/\D/g, ''))} className={pinField} />
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-amber-900">{st('shift_opening')}</label>
+              <Input type="text" inputMode="decimal" value={openingAmount} placeholder="0.00"
+                onChange={(e) => setOpeningAmount(e.target.value)} className="bg-white text-slate-900 h-12 text-lg" />
+            </div>
+          </div>
+          <Button onClick={openShift} disabled={saving} className="bg-amber-600 hover:bg-amber-700 text-white">
+            <Unlock className="w-4 h-4 mr-2" />{st('shift_open_btn')}
+          </Button>
         </div>
-        <Button onClick={openShift} disabled={saving} className="bg-amber-600 hover:bg-amber-700 text-white">
-          <Unlock className="w-4 h-4 mr-2" />{st('shift_open_btn')}
-        </Button>
+        <RecentClosingsCard rows={recentClosings} st={st} formatDateTime={formatDateTime}
+          onSelect={(id) => openHistory(id)} onViewAll={() => openHistory()} />
         {dlgs}
       </div>
     );
@@ -255,7 +265,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100 text-red-700 font-medium"
                   onClick={() => { setMenu(false); setDlg('close'); }}><Power className="w-4 h-4" />{st('close_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
-                  onClick={() => { setMenu(false); setDlg('history'); }}><History className="w-4 h-4" />{st('history_btn')}</button>
+                  onClick={() => { setMenu(false); openHistory(); }}><History className="w-4 h-4" />{st('history_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
                   onClick={() => { setMenu(false); setDlg('drivers'); }}><Bike className="w-4 h-4" />{st('drv_manage_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
@@ -359,43 +369,69 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         )}
       </div>
 
-      {/* Últimos cambios de turno */}
-      {handovers.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
-            <h4 className="font-bold text-sm text-slate-700">{st('recent_handovers')}</h4>
-            <button type="button" onClick={() => setDlg('history')}
-              className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1">
-              <History className="w-3.5 h-3.5" />{st('history_btn')}
-            </button>
-          </div>
-          <div className="divide-y divide-slate-100 text-sm">
-            {handovers.map((h) => {
-              const d = Number(h.difference || 0);
-              return (
-                <div key={h.id} className="py-2.5 flex items-start gap-3">
-                  <DiffIcon difference={d} st={st} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex justify-between gap-3">
-                      <span className="text-slate-800">{cleanName(h.outgoing_name) || '—'} → {h.incoming_name}</span>
-                      <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(h.created_at)}</span>
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      {money(h.expected_cash)} / {money(h.counted_cash)} · {st('ho_diff')}:{' '}
-                      <span className={d < 0 ? 'font-semibold text-red-600' : d > 0 ? 'font-semibold text-blue-600' : 'font-semibold text-emerald-600'}>
-                        {d > 0 ? '+' : ''}{money(d)}
-                      </span>{' '}
-                      · <span className={h.agreed ? '' : 'font-bold text-amber-700'}>{h.agreed ? st('ho_agreed') : st('ho_disagreed')}</span>
-                    </p>
-                    {h.comment && <p className="text-xs text-slate-500 italic">“{h.comment}”</p>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Últimos cierres y cambios de turno */}
+      <RecentClosingsCard rows={recentClosings} st={st} formatDateTime={formatDateTime}
+        onSelect={(id) => openHistory(id)} onViewAll={() => openHistory()} />
       {dlgs}
+    </div>
+  );
+};
+
+const RecentClosingsCard = ({ rows, st, formatDateTime, onSelect, onViewAll }) => {
+  if (!rows || rows.length === 0) return null;
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-4">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h4 className="font-bold text-sm text-slate-700">{st('recent_handovers')}</h4>
+        <button type="button" onClick={onViewAll}
+          className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1">
+          <History className="w-3.5 h-3.5" />{st('history_btn')}
+        </button>
+      </div>
+      <div className="divide-y divide-slate-100 text-sm">
+        {rows.map((s) => {
+          const d = Number(s.difference || 0);
+          const isHandover = Boolean(s.handover_incoming);
+          const opened = cleanName(s.opened_by_name);
+          const closed = cleanName(s.closed_by_name);
+          const actorLabel = isHandover
+            ? `${opened || '—'} → ${closed || s.handover_incoming || '—'}`
+            : (opened && closed && opened !== closed ? `${opened} → ${closed}` : (closed || opened || '—'));
+          const note = s.handover_comment || s.close_notes;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => onSelect(s.id)}
+              className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3"
+            >
+              <DiffIcon difference={d} st={st} />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
+                      {isHandover ? <Repeat className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+                      {isHandover ? st('history_type_handover') : st('history_type_close')}
+                    </span>
+                    <span className="font-medium text-slate-800 truncate">{actorLabel}</span>
+                  </div>
+                  <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(s.closed_at)}</span>
+                </div>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {money(s.expected_cash)} / {money(s.counted_cash)} · {st('ho_diff')}:{' '}
+                  <span className={d < 0 ? 'font-semibold text-red-600' : d > 0 ? 'font-semibold text-blue-600' : 'font-semibold text-emerald-600'}>
+                    {d > 0 ? '+' : ''}{money(d)}
+                  </span>
+                  {isHandover && (
+                    <> · <span className={s.handover_agreed ? '' : 'font-bold text-amber-700'}>{s.handover_agreed ? st('ho_agreed') : st('ho_disagreed')}</span></>
+                  )}
+                </p>
+                {note && <p className="text-xs text-slate-500 italic mt-0.5">“{note}”</p>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 };
@@ -683,11 +719,18 @@ const CloseShiftDialog = ({ open, onClose, rid, st, toast, shift, totals, onDone
 };
 
 // ---------- Historial y detalle de turnos cerrados ----------
-const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime }) => {
+const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime, initialShiftId = null }) => {
   const [shifts, setShifts] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+
+  const openDetail = useCallback(async (shiftId) => {
+    setLoadingDetail(true);
+    const { data } = await supabase.rpc('cash_shift_detail', { p_shift_id: shiftId });
+    setLoadingDetail(false);
+    if (data?.ok) setDetail(data);
+  }, []);
 
   useEffect(() => {
     if (!open || !rid) return;
@@ -699,14 +742,8 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime }) => {
         else setShifts([]);
         setLoadingList(false);
       });
-  }, [open, rid]);
-
-  const openDetail = async (shiftId) => {
-    setLoadingDetail(true);
-    const { data } = await supabase.rpc('cash_shift_detail', { p_shift_id: shiftId });
-    setLoadingDetail(false);
-    if (data?.ok) setDetail(data);
-  };
+    if (initialShiftId) openDetail(initialShiftId);
+  }, [open, rid, initialShiftId, openDetail]);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -748,7 +785,8 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime }) => {
                       <span className="font-semibold text-sm text-slate-900">
                         {cleanName(s.opened_by_name) || '—'} → {cleanName(s.closed_by_name) || '—'}
                       </span>
-                      <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
+                        {isHandover ? <Repeat className="w-3 h-3" /> : <Power className="w-3 h-3" />}
                         {isHandover ? st('history_type_handover') : st('history_type_close')}
                       </span>
                     </div>

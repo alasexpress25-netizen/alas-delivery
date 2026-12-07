@@ -478,3 +478,14 @@ begin
     'totals', private.cash_shift_totals(s.id)
   );
 end $$;
+
+-- 8) Evitar mostrar emails en avisos y cierres cuando el dueño no tiene nombre en metadata
+create or replace function public.cash_actor_name()
+returns text language sql stable security definer set search_path to 'public' as $$
+  select coalesce(
+    nullif(btrim(auth.jwt() -> 'app_metadata' ->> 'name'), ''),
+    nullif(btrim(auth.jwt() -> 'user_metadata' ->> 'name'), ''),
+    (select nullif(btrim(p.name), '') from public.profiles p where p.id = auth.uid() limit 1),
+    case when (auth.jwt() -> 'app_metadata' ->> 'role') = 'cashier' then 'Caja' else 'Admin' end
+  )
+$$;
