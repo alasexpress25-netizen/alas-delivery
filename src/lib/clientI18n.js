@@ -28,6 +28,9 @@ const TXT = {
     scan_and_order: 'Escaneá y hacé tu pedido. Cada persona de la mesa pide y paga lo suyo.', your_name: 'Tu nombre (opcional)',
     my_orders: 'Tus pedidos', my_total: 'Tu total',
     e_generic: 'No pudimos completar la acción. Probá de nuevo o llamá al mozo.',
+    cancel_order: 'Cancelar pedido', cancel_hint: 'Podés cancelarlo hasta que la cocina empiece a prepararlo.',
+    cancel_confirm: '¿Seguro que querés cancelar este pedido?', cancelling: 'Cancelando…', cancel_ok: 'Pedido cancelado.',
+    cancel_in_kitchen: 'Tu pedido ya entró a cocina y no puede cancelarse.', e_in_kitchen: 'Tu pedido ya entró a cocina y no puede cancelarse.',
   },
   pt: {
     table: 'Mesa', menu: 'Cardápio', my_table: 'Minha mesa', search: 'Buscar…', loading: 'Carregando…', retry: 'Tentar de novo',
@@ -54,6 +57,9 @@ const TXT = {
     scan_and_order: 'Escaneie e faça o seu pedido. Cada pessoa da mesa pede e paga o que é seu.', your_name: 'Seu nome (opcional)',
     my_orders: 'Seus pedidos', my_total: 'Seu total',
     e_generic: 'Não foi possível concluir a ação. Tente de novo ou chame o garçom.',
+    cancel_order: 'Cancelar pedido', cancel_hint: 'Você pode cancelar até a cozinha começar a preparar.',
+    cancel_confirm: 'Tem certeza que quer cancelar este pedido?', cancelling: 'Cancelando…', cancel_ok: 'Pedido cancelado.',
+    cancel_in_kitchen: 'Seu pedido já entrou na cozinha e não pode ser cancelado.', e_in_kitchen: 'Seu pedido já entrou na cozinha e não pode ser cancelado.',
   },
 };
 

@@ -6,6 +6,9 @@ import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useSalonT } from '@/lib/salonI18n';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
+import { useFinT } from '@/lib/financeI18n';
+import CashExpenses from '@/components/CashExpenses';
+import CashIncomes from '@/components/CashIncomes';
 
 // El canal sale del propio pago (una sola tabla, sin duplicados): MOSTRADOR = venta rapida, DELIVERY/RETIRO = pedidos a domicilio o para retirar, el resto = mesas del salon.
 const channelOf = (p) => {
@@ -43,11 +46,18 @@ const AdminCashbox = ({ restaurant }) => {
   const [expandedPayment, setExpandedPayment] = useState(null);
   const [draft, setDraft] = useState({ status: 'paid', reason: '' });
   const [saving, setSaving] = useState(false);
+  const ft = useFinT();
+  const [section, setSection] = useState('payments');   // payments | expenses | incomes
+  const [period, setPeriod] = useState('day');          // day | month
+  const [expenses, setExpenses] = useState([]);
+  const [incomes, setIncomes] = useState([]);
+  const [employees, setEmployees] = useState([]);
+  const [methods, setMethods] = useState([]);
 
   useEffect(() => {
     if(restaurant) fetchHistory();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, restaurant]);
+  }, [selectedDate, period, restaurant]);
 
   // Fase 7.2: los cobros nuevos aparecen solos y se recarga al volver la red o reconectar el canal.
   useReconnectRefresh(() => { if (restaurant) fetchHistory(); });
@@ -58,26 +68,43 @@ const AdminCashbox = ({ restaurant }) => {
       .subscribe(reconnectHandler(() => fetchHistory()));
     return () => { supabase.removeChannel(ch); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restaurant?.id, selectedDate]);
+  }, [restaurant?.id, selectedDate, period]);
+
+  // Rango del período elegido: un día, o el mes completo del día elegido (en la zona horaria del local)
+  const currentRange = () => {
+    if (period === 'month') {
+      const [y, m] = selectedDate.split('-');
+      const d1 = `${y}-${m}-01`;
+      const d2 = `${y}-${m}-${String(new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate()).padStart(2, '0')}`;
+      return { start: getDateRangeForDay(d1).start, end: getDateRangeForDay(d2).end, d1, d2 };
+    }
+    const r = getDateRangeForDay(selectedDate);
+    return { ...r, d1: selectedDate, d2: selectedDate };
+  };
 
   const fetchHistory = async () => {
     if (!restaurant) return;
-    
-    // Get date range for selected date in the configured timezone
-    const { start, end } = getDateRangeForDay(selectedDate);
+    const { start, end, d1, d2 } = currentRange();
 
-    const { data } = await supabase
-      .from('payments')
-      .select('*, payment_methods(name)')
-      .eq('restaurant_id', restaurant.id) 
-      .gte('created_at', start)
-      .lte('created_at', end)
-      .order('created_at', { ascending: false });
+    const [pay, exp, inc, emp, met] = await Promise.all([
+      supabase.from('payments').select('*, payment_methods(name)').eq('restaurant_id', restaurant.id)
+        .gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }),
+      supabase.from('cash_expenses').select('*').eq('restaurant_id', restaurant.id)
+        .gte('expense_date', d1).lte('expense_date', d2).order('expense_date', { ascending: false }).order('created_at', { ascending: false }),
+      supabase.from('cash_incomes').select('*').eq('restaurant_id', restaurant.id)
+        .gte('occurred_at', start).lte('occurred_at', end).order('occurred_at', { ascending: false }),
+      supabase.from('employees').select('id,name,monthly_salary,is_active').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
+      supabase.from('payment_methods').select('id,name').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
+    ]);
 
-    if (data) {
-      setPayments(data);
-      setTotals({ total: sumPaid(data), count: data.filter(isPaid).length });
+    if (pay.data) {
+      setPayments(pay.data);
+      setTotals({ total: sumPaid(pay.data), count: pay.data.filter(isPaid).length });
     }
+    if (exp.data) setExpenses(exp.data);
+    if (inc.data) setIncomes(inc.data);
+    if (emp.data) setEmployees(emp.data);
+    if (met.data) setMethods(met.data);
   };
 
   const byChannel = CHANNELS.map((c) => {
@@ -94,6 +121,16 @@ const AdminCashbox = ({ restaurant }) => {
     return acc;
   }, {})).sort((a, b) => b.total - a.total);
   const shownTotal = sumPaid(visible);
+
+  const expensesTotal = expenses.reduce((a, x) => a + Number(x.amount || 0), 0);
+  const incomesTotal = incomes.reduce((a, x) => a + Number(x.amount || 0), 0);
+  const result = totals.total + incomesTotal - expensesTotal;
+  // Fecha sugerida para cargar un gasto/ingreso: el día elegido (en modo mes, hoy si cae en ese mes)
+  const formDefaultDate = (() => {
+    if (period === 'day') return selectedDate;
+    const today = getCurrentDateLocal();
+    return today.slice(0, 7) === selectedDate.slice(0, 7) ? today : `${selectedDate.slice(0, 7)}-01`;
+  })();
 
   const toggleRow = (pay) => {
     if (expandedPayment === pay.id) { setExpandedPayment(null); return; }
@@ -126,14 +163,31 @@ const AdminCashbox = ({ restaurant }) => {
                 <h2 className="text-xl font-bold text-slate-900">{t('cashbox_history')}</h2>
                 <p className="text-slate-500">{t('check_daily_income')}</p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+                <div className="flex rounded-lg border border-slate-200 overflow-hidden text-sm font-semibold">
+                  {['day', 'month'].map((p) => (
+                    <button key={p} type="button" onClick={() => setPeriod(p)}
+                      className={`px-3 py-2 ${period === p ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}>
+                      {ft(`period_${p}`)}
+                    </button>
+                  ))}
+                </div>
                 <CalendarIcon className="w-5 h-5 text-slate-400" />
-                <input 
-                    type="date" 
-                    value={selectedDate} 
-                    onChange={(e) => setSelectedDate(e.target.value)}
-                    className="px-4 py-2 border rounded-lg bg-slate-50 text-slate-900"
-                />
+                {period === 'day' ? (
+                  <input
+                      type="date"
+                      value={selectedDate}
+                      onChange={(e) => e.target.value && setSelectedDate(e.target.value)}
+                      className="px-4 py-2 border rounded-lg bg-slate-50 text-slate-900"
+                  />
+                ) : (
+                  <input
+                      type="month"
+                      value={selectedDate.slice(0, 7)}
+                      onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && setSelectedDate(`${e.target.value}-01`)}
+                      className="px-4 py-2 border rounded-lg bg-slate-50 text-slate-900"
+                  />
+                )}
             </div>
         </div>
 
@@ -148,6 +202,39 @@ const AdminCashbox = ({ restaurant }) => {
              </div>
         </div>
 
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-4 rounded-2xl">
+            <p className="text-xs opacity-80">{ft('sum_manual')}</p>
+            <p className="text-xl font-bold truncate">${incomesTotal.toFixed(2)}</p>
+          </div>
+          <div className="bg-red-50 border border-red-200 text-red-900 p-4 rounded-2xl">
+            <p className="text-xs opacity-80">{ft('sum_expenses')}</p>
+            <p className="text-xl font-bold truncate">-${expensesTotal.toFixed(2)}</p>
+          </div>
+          <div className={`p-4 rounded-2xl border ${result >= 0 ? 'bg-slate-900 text-white border-slate-900' : 'bg-red-700 text-white border-red-700'}`}>
+            <p className="text-xs opacity-80">{ft('sum_result')}</p>
+            <p className="text-xl font-bold truncate">{result < 0 ? '-' : ''}${Math.abs(result).toFixed(2)}</p>
+            <p className="text-[11px] opacity-70">{ft('sum_result_hint')}</p>
+          </div>
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto">
+          {[['payments', 'sec_payments'], ['expenses', 'sec_expenses'], ['incomes', 'sec_incomes']].map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setSection(k)}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap border ${section === k ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+              {ft(label)}
+            </button>
+          ))}
+        </div>
+
+        {section === 'expenses' && (
+          <CashExpenses restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />
+        )}
+        {section === 'incomes' && (
+          <CashIncomes restaurant={restaurant} incomes={incomes} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />
+        )}
+
+        {section === 'payments' && (<>
         {notCollected.length > 0 && (
           <div className="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-4 py-3 flex justify-between items-center text-sm">
             <span className="font-semibold">{st('not_collected')} ({notCollected.length})</span>
@@ -307,6 +394,7 @@ const AdminCashbox = ({ restaurant }) => {
                 )}
             </div>
         </div>
+        </>)}
     </div>
   );
 };
