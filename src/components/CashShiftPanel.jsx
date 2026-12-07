@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -270,19 +270,38 @@ const CashShiftPanel = ({ restaurant }) => {
         <div className="bg-white border border-slate-200 rounded-2xl p-4">
           <h4 className="font-bold text-sm text-slate-700 mb-2">{st('recent_handovers')}</h4>
           <div className="divide-y divide-slate-100 text-sm">
-            {handovers.map((h) => (
-              <div key={h.id} className="py-2">
-                <div className="flex justify-between gap-3">
-                  <span className="text-slate-800">{cleanName(h.outgoing_name) || '—'} → {h.incoming_name}</span>
-                  <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(h.created_at)}</span>
+            {handovers.map((h) => {
+              const d = Number(h.difference || 0);
+              const badgeCls = d < 0
+                ? 'bg-red-100 text-red-600 border-red-200'
+                : d > 0
+                  ? 'bg-blue-100 text-blue-600 border-blue-200'
+                  : 'bg-emerald-100 text-emerald-600 border-emerald-200';
+              return (
+                <div key={h.id} className="py-2.5 flex items-start gap-3">
+                  <span
+                    className={`w-7 h-7 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${badgeCls}`}
+                    title={d < 0 ? st('ho_diff_neg') : d > 0 ? st('ho_diff_pos') : st('ho_diff_zero')}
+                  >
+                    {d < 0 ? <Minus className="w-4 h-4 stroke-[2.75]" /> : d > 0 ? <Plus className="w-4 h-4 stroke-[2.75]" /> : <ThumbsUp className="w-4 h-4" />}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-800">{cleanName(h.outgoing_name) || '—'} → {h.incoming_name}</span>
+                      <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(h.created_at)}</span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      {money(h.expected_cash)} / {money(h.counted_cash)} · {st('ho_diff')}:{' '}
+                      <span className={d < 0 ? 'font-semibold text-red-600' : d > 0 ? 'font-semibold text-blue-600' : 'font-semibold text-emerald-600'}>
+                        {d > 0 ? '+' : ''}{money(d)}
+                      </span>{' '}
+                      · <span className={h.agreed ? '' : 'font-bold text-amber-700'}>{h.agreed ? st('ho_agreed') : st('ho_disagreed')}</span>
+                    </p>
+                    {h.comment && <p className="text-xs text-slate-500 italic">“{h.comment}”</p>}
+                  </div>
                 </div>
-                <p className="text-xs text-slate-600">
-                  {money(h.expected_cash)} / {money(h.counted_cash)} · {st('ho_diff')}: {money(h.difference)} ·{' '}
-                  <span className={h.agreed ? '' : 'font-bold text-amber-700'}>{h.agreed ? st('ho_agreed') : st('ho_disagreed')}</span>
-                </p>
-                {h.comment && <p className="text-xs text-slate-500 italic">“{h.comment}”</p>}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -378,7 +397,42 @@ const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers
     setBusy(false);
     if (error) return toast({ variant: 'destructive', title: st('err_generic'), description: error.message });
     if (!data?.ok) { if (data?.code === 'no_open_shift') onDone(); return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) }); }
-    toast({ title: Number(data.difference) === 0 ? st('ho_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
+    const diffVal = Number(data.difference || 0);
+    if (diffVal !== 0 || !agreed) {
+      const incomingName = cashiers.find((c) => c.id === cashier)?.name || '';
+      const outgoingName = cleanName(shift?.opened_by_name);
+      const who = [outgoingName, incomingName].filter(Boolean).join(' → ');
+      const diffTxt = `${diffVal > 0 ? '+' : ''}${money(diffVal)}`;
+      const msg = [
+        who,
+        `${st('ho_notif_diff')}: ${diffTxt} (${st('ho_notif_expected')}: ${money(expected)} / ${st('ho_notif_counted')}: ${money(toNum(counted))})`,
+        agreed ? st('ho_agreed') : st('ho_disagreed'),
+        comment.trim() ? `“${comment.trim()}”` : '',
+      ].filter(Boolean).join(' · ');
+
+      try {
+        const { data: inserted } = await supabase
+          .from('notifications')
+          .insert({
+            restaurant_id: rid,
+            table_number: 'CAJA',
+            type: 'alert',
+            status: 'sent',
+            group_name: diffVal !== 0 ? st('ho_notif_title') : st('ho_notif_disagreed_title'),
+            message: msg,
+          })
+          .select('id')
+          .single();
+        if (inserted?.id) {
+          supabase.functions.invoke('onesignal-push', {
+            body: { action: 'event', kind: 'cash_difference', id: inserted.id },
+          }).catch(() => {});
+        }
+      } catch {
+        // No bloquear el cambio de turno si falla el envío del aviso
+      }
+    }
+    toast({ title: diffVal === 0 ? st('ho_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
     onClose(); onDone();
   };
 

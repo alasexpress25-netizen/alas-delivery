@@ -5,7 +5,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -379,6 +379,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                               <div className="bg-white p-2 rounded-full border border-slate-200">
                                 {notif.type === 'request_bill' ? <DollarSign className="w-6 h-6 text-green-600" /> : 
                                  notif.type === 'call_waiter' ? <Bell className="w-6 h-6 text-orange-500" /> :
+                                 notif.type === 'alert' ? <AlertTriangle className="w-6 h-6 text-red-600" /> :
                                  <UtensilsCrossed className="w-6 h-6 text-orange-500" />}
                               </div>
                               <div>

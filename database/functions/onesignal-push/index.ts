@@ -2,7 +2,7 @@
 // Entradas (POST):
 //  - { action: 'notification', id }   -> trigger sobre `notifications` (avisos del mozo).
 //  - { action: 'event', kind, id }    -> triggers de la base.
-//       kind: kitchen_new | delivery_new | driver_ready | cashier_payment | client_ready | stock_low
+//       kind: kitchen_new | delivery_new | driver_ready | cashier_payment | client_ready | stock_low | cash_difference
 //  - { action: 'escalate' }           -> la despierta un cron cada minuto: reavisa las llamadas / pedidos de cuenta sin atender hace 2 min.
 //  - { action: 'test' }               -> la pide el propio personal o el dueño logueado (JWT) para probar que sus avisos llegan.
 //  - { action: 'devices', restaurant_id } -> la pide el dueño (JWT): qué personas / puestos tienen al menos un dispositivo suscrito.
@@ -40,6 +40,7 @@ const TXT: Record<string, Record<string, string>> = {
     client_ready: '🍽️ ¡Tu pedido está listo!',
     client_ready_body: 'El mozo ya te lo lleva.',
     stock_low: '📉 Stock mínimo',
+    cash_difference: '⚠️ Diferencia de caja',
     late_call_mine: 'Te siguen llamando desde hace más de 2 min',
     late_bill_mine: 'Siguen esperando la cuenta desde hace más de 2 min',
     late_call_other: 'Llamada sin atender hace más de 2 min',
@@ -64,6 +65,7 @@ const TXT: Record<string, Record<string, string>> = {
     client_ready: '🍽️ Seu pedido está pronto!',
     client_ready_body: 'O garçom já está levando.',
     stock_low: '📉 Estoque mínimo',
+    cash_difference: '⚠️ Diferença no caixa',
     late_call_mine: 'Continuam chamando você há mais de 2 min',
     late_bill_mine: 'Continuam esperando a conta há mais de 2 min',
     late_call_other: 'Chamada sem atender há mais de 2 min',
@@ -388,6 +390,14 @@ Deno.serve(async (req) => {
         role = 'cashier'; restaurantId = n.restaurant_id;
         targets = [`cashier_${restaurantId}`, `owner_${restaurantId}`];
         body = String(n.message || '').replace(/^Stock m[ií]nimo:\s*/i, '').slice(0, 120);
+      } else if (kind === 'cash_difference') {
+        // Diferencia en cambio de turno: avisa a la caja y al dueño. `id` es el de la fila de `notifications`.
+        const { data: n } = await sb.from('notifications')
+          .select('id,restaurant_id,type,table_number,message,created_at').eq('id', id).maybeSingle();
+        if (!n || n.type !== 'alert' || n.table_number !== 'CAJA' || !fresh(n.created_at)) return json({ ok: true, skipped: 'no_aplica' });
+        role = 'cashier'; restaurantId = n.restaurant_id;
+        targets = [`cashier_${restaurantId}`, `owner_${restaurantId}`];
+        body = String(n.message || '').slice(0, 140);
       } else {
         return json({ error: 'unknown_kind' }, 400);
       }

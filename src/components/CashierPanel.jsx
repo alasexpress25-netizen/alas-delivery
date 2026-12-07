@@ -4,7 +4,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import { pinInputProps } from '@/lib/pinInput';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package } from 'lucide-react';
+import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
@@ -80,15 +80,23 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     const channel = supabase
       .channel(`cashier_notifications_${restaurant.id}`)
       .on('postgres_changes', 
-        { event: 'INSERT', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` },
+        { event: '*', schema: 'public', table: 'notifications', filter: `restaurant_id=eq.${restaurant.id}` },
         (payload) => {
-          if (payload.new.type === 'stock_movement') return;
-          setNotifications(prev => [payload.new, ...prev]);
-          playNotificationSound();
-          toast({
-            title: t('notif_new'),
-            description: payload.new.message,
-          });
+          if (payload.eventType === 'INSERT') {
+            if (payload.new.type === 'stock_movement' || payload.new.status !== 'sent') return;
+            setNotifications(prev => [payload.new, ...prev]);
+            playNotificationSound();
+            toast({
+              title: t('notif_new'),
+              description: payload.new.message,
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            if (payload.new.status !== 'sent') {
+              setNotifications(prev => prev.filter(n => n.id !== payload.new.id));
+            } else {
+              setNotifications(prev => prev.map(n => n.id === payload.new.id ? payload.new : n));
+            }
+          }
         }
       )
       .subscribe(reconnectHandler(fetchNotifications));
@@ -243,11 +251,14 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                     <div className="p-4 text-center text-slate-400">{t('no_alerts')}</div>
                   ) : (
                     notifications.map(notif => (
-                      <div key={notif.id} className="p-4 border-b border-slate-50 hover:bg-slate-50">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <p className="font-medium text-slate-900">{notif.message}</p>
-                            <p className="text-xs text-slate-400">{notif.group_name || 'Pedido'}</p>
+                      <div key={notif.id} className={`p-4 border-b border-slate-50 hover:bg-slate-50 ${notif.type === 'alert' ? 'bg-red-50/50' : ''}`}>
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            {notif.type === 'alert' && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />}
+                            <div className="min-w-0">
+                              <p className="font-medium text-slate-900 text-sm">{notif.message}</p>
+                              <p className="text-xs text-slate-400">{notif.group_name || 'Pedido'}</p>
+                            </div>
                           </div>
                           <Button size="sm" variant="ghost" onClick={() => handleMarkAsRead(notif.id)}>
                             <Check className="w-4 h-4" />
