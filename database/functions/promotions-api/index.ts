@@ -27,6 +27,8 @@ const esc = (v: unknown) =>
   );
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const TABLE_RE = /^[A-Za-z0-9 _.-]{1,20}$/;
+const CLIENT_RE = /^[A-Za-z0-9_-]{16,64}$/;
 
 async function resolveRestaurantId(sb: ReturnType<typeof createClient>, body: Record<string, unknown>): Promise<string | null> {
   const rawId = typeof body.restaurantId === "string" ? body.restaurantId.trim() : "";
@@ -149,8 +151,16 @@ Deno.serve(async (req) => {
   const action = String(body.action || "");
   const sb = createClient(url, serviceKey, { auth: { persistSession: false } });
 
-  // ── Acciones públicas de tienda (sin JWT, acotadas al restaurante) ──
-  if (["register_customer", "check_coupon", "customer_status", "record_order_promo"].includes(action)) {
+  // ── Acciones públicas de tienda y mesas (sin JWT, acotadas al restaurante/mesa/clientToken) ──
+  if ([
+    "register_customer",
+    "check_coupon",
+    "customer_status",
+    "record_order_promo",
+    "link_table_customer",
+    "table_promo_status",
+    "apply_table_coupon",
+  ].includes(action)) {
     const restaurantId = await resolveRestaurantId(sb, body);
     if (!restaurantId) return json({ ok: false, error: "restaurant_not_found" }, 404);
 
@@ -204,6 +214,60 @@ Deno.serve(async (req) => {
         p_promo_consent: Boolean(body.promoConsent),
         p_notify_consent: Boolean(body.notifyConsent),
         p_coupon_code: body.couponCode ? String(body.couponCode) : null,
+      });
+      if (error) return json({ ok: false, error: "rpc_failed" }, 500);
+      return json(data);
+    }
+
+    if (action === "link_table_customer") {
+      const table = String(body.table ?? "").trim();
+      const clientToken = String(body.clientToken ?? "").trim();
+      if (!TABLE_RE.test(table) || !CLIENT_RE.test(clientToken)) {
+        return json({ ok: false, code: "bad_table_client" }, 400);
+      }
+      const { data, error } = await sb.rpc("link_table_customer", {
+        p_restaurant_id: restaurantId,
+        p_table_number: table,
+        p_client_token: clientToken,
+        p_name: String(body.name ?? ""),
+        p_phone: body.phone ? String(body.phone) : null,
+        p_email: body.email ? String(body.email) : null,
+        p_promo_consent: Boolean(body.promoConsent),
+        p_notify_consent: Boolean(body.notifyConsent),
+      });
+      if (error) return json({ ok: false, error: "rpc_failed" }, 500);
+      return json(data);
+    }
+
+    if (action === "table_promo_status") {
+      const table = String(body.table ?? "").trim();
+      const clientToken = String(body.clientToken ?? "").trim();
+      if (!TABLE_RE.test(table) || !CLIENT_RE.test(clientToken)) {
+        return json({ ok: false, code: "bad_table_client" }, 400);
+      }
+      const { data, error } = await sb.rpc("get_table_promo_status", {
+        p_restaurant_id: restaurantId,
+        p_table_number: table,
+        p_client_token: clientToken,
+      });
+      if (error) return json({ ok: false, error: "rpc_failed" }, 500);
+      return json(data);
+    }
+
+    if (action === "apply_table_coupon") {
+      const table = String(body.table ?? "").trim();
+      const clientToken = String(body.clientToken ?? "").trim();
+      if (!TABLE_RE.test(table) || !CLIENT_RE.test(clientToken)) {
+        return json({ ok: false, code: "bad_table_client" }, 400);
+      }
+      const { data, error } = await sb.rpc("apply_table_promo_coupon", {
+        p_restaurant_id: restaurantId,
+        p_table_number: table,
+        p_client_token: clientToken,
+        p_order_ids: null,
+        p_code: String(body.code ?? ""),
+        p_email: body.email ? String(body.email) : null,
+        p_phone: body.phone ? String(body.phone) : null,
       });
       if (error) return json({ ok: false, error: "rpc_failed" }, 500);
       return json(data);

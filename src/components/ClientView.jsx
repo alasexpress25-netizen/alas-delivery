@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { Bell, Receipt, Plus, Minus, Search, Loader2, UtensilsCrossed, ShoppingCart, WifiOff, CheckCircle2, ChevronUp, ChevronDown, X, User } from 'lucide-react';
+import { Bell, Receipt, Plus, Minus, Search, Loader2, UtensilsCrossed, ShoppingCart, WifiOff, CheckCircle2, ChevronUp, ChevronDown, X, User, Gift, Ticket, Mail, Phone, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
@@ -9,6 +9,7 @@ import ClientPay from './ClientPay';
 import { loginPush, enablePush } from '@/lib/onesignal';
 
 const FN = `${import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co'}/functions/v1/mesa`;
+const PROMO_FN = `${import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co'}/functions/v1/promotions-api`;
 
 // El cliente no toca la base: todo pasa por la función "mesa" (precios, limites y suscripcion los valida el servidor).
 const api = async (path, body) => {
@@ -19,6 +20,37 @@ const api = async (path, body) => {
   } catch {
     return { ok: false, status: 0, data: { code: 'network' } };
   }
+};
+
+const promoApi = async (body) => {
+  try {
+    const res = await fetch(PROMO_FN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, data };
+  } catch {
+    return { ok: false, data: { ok: false, code: 'network' } };
+  }
+};
+
+const clubKey = (r) => `alas_club_${r}`;
+const loadClubProfile = (r) => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(clubKey(r)) || 'null');
+    if (raw && typeof raw === 'object') {
+      return {
+        registered: Boolean(raw.registered),
+        name: String(raw.name || ''),
+        email: String(raw.email || ''),
+        phone: String(raw.phone || ''),
+        promoConsent: Boolean(raw.promoConsent),
+      };
+    }
+  } catch { /* sin almacenamiento */ }
+  return { registered: false, name: '', email: '', phone: '', promoConsent: false };
 };
 
 // Cada celular que escanea la mesa es un cliente distinto: un identificador anonimo (no es un dato personal)
@@ -56,10 +88,29 @@ const ClientView = ({ restaurantRef, table }) => {
   const [notifyPerm, setNotifyPerm] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'));
   const seenReady = useRef(null);
   const [client, setClient] = useState(() => loadClient(restaurantRef, table));
+  const [club, setClub] = useState(() => loadClubProfile(restaurantRef));
+  const [clubOpen, setClubOpen] = useState(false);
+  const [clubName, setClubName] = useState(() => loadClubProfile(restaurantRef).name || loadClient(restaurantRef, table).name || '');
+  const [clubEmail, setClubEmail] = useState(() => loadClubProfile(restaurantRef).email || '');
+  const [clubPhone, setClubPhone] = useState(() => loadClubProfile(restaurantRef).phone || '');
+  // Casilla de consentimiento SIEMPRE destildada por defecto para nuevos registros
+  const [clubConsent, setClubConsent] = useState(() => Boolean(loadClubProfile(restaurantRef).registered && loadClubProfile(restaurantRef).promoConsent));
+  const [clubSaving, setClubSaving] = useState(false);
+  const [clubErr, setClubErr] = useState('');
+  const [clubStatus, setClubStatus] = useState(null);
+  const [tablePromo, setTablePromo] = useState(null);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponErr, setCouponErr] = useState('');
+  const [couponOkMsg, setCouponOkMsg] = useState('');
+  const [couponVersion, setCouponVersion] = useState(0);
+
   const qs = `r=${encodeURIComponent(restaurantRef)}&mesa=${encodeURIComponent(table)}&client=${encodeURIComponent(client.token)}`;
   const setName = (name) => {
-    const next = { ...client, name: name.slice(0, 30) };
+    const clean = name.slice(0, 30);
+    const next = { ...client, name: clean };
     setClient(next);
+    if (!clubName) setClubName(clean);
     try { localStorage.setItem(clientKey(restaurantRef, table), JSON.stringify(next)); } catch { /* sin almacenamiento */ }
   };
 
@@ -92,17 +143,60 @@ const ClientView = ({ restaurantRef, table }) => {
     seenReady.current = ready;
   }, [qs]);
 
+  const loadClubStatus = useCallback(async (emailArg, phoneArg) => {
+    const rid = info?.restaurant?.id;
+    if (!rid) return;
+    const em = emailArg ?? club.email;
+    const ph = phoneArg ?? club.phone;
+    const { ok, data } = await promoApi({
+      action: 'customer_status',
+      restaurantId: rid,
+      email: em || undefined,
+      phone: ph || undefined,
+    });
+    if (ok && data?.ok) setClubStatus(data);
+  }, [info?.restaurant?.id, club.email, club.phone]);
+
+  const loadTablePromo = useCallback(async () => {
+    const rid = info?.restaurant?.id;
+    if (!rid) return;
+    const { ok, data } = await promoApi({
+      action: 'table_promo_status',
+      restaurantId: rid,
+      table: String(table),
+      clientToken: client.token,
+    });
+    if (ok && data?.ok) setTablePromo(data);
+  }, [info?.restaurant?.id, table, client.token]);
+
   useEffect(() => { loadMenu(); }, [loadMenu]);
+
+  useEffect(() => {
+    if (!info?.restaurant?.id) return;
+    loadClubStatus();
+    loadTablePromo();
+  }, [info?.restaurant?.id, loadClubStatus, loadTablePromo]);
 
   // Seguimiento de la mesa: cada 8 s mientras la pantalla esta visible
   useEffect(() => {
     if (!info) return undefined;
     loadOrders();
-    const poll = setInterval(() => { if (document.visibilityState === 'visible') loadOrders(); }, 8000);
-    const onVis = () => { if (document.visibilityState === 'visible') loadOrders(); };
+    loadTablePromo();
+    const poll = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadOrders();
+        loadTablePromo();
+      }
+    }, 8000);
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        loadOrders();
+        loadTablePromo();
+      }
+    };
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(poll); document.removeEventListener('visibilitychange', onVis); };
-  }, [info, loadOrders]);
+  }, [info, loadOrders, loadTablePromo]);
 
   const addItem = (m) => setCart((c) => {
     const i = c.findIndex((x) => x.id === m.id);
@@ -129,8 +223,108 @@ const ClientView = ({ restaurantRef, table }) => {
       return;
     }
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
+    if (club.registered && club.email && info?.restaurant?.id) {
+      promoApi({
+        action: 'link_table_customer',
+        restaurantId: info.restaurant.id,
+        table: String(table),
+        clientToken: client.token,
+        name: club.name || client.name.trim() || 'Cliente',
+        phone: club.phone || undefined,
+        email: club.email,
+        promoConsent: club.promoConsent,
+        notifyConsent: club.promoConsent,
+      }).catch(() => {});
+    }
     toast({ title: r.data?.toKitchen === false ? ct('sent_bar') : ct('sent_ok') });
-    setCart([]); setCartOpen(false); setTab('table'); loadOrders();
+    setCart([]); setCartOpen(false); setTab('table'); loadOrders(); loadTablePromo();
+  };
+
+  const saveClub = async (e) => {
+    e?.preventDefault?.();
+    if (!info?.restaurant?.id || clubSaving) return;
+    setClubErr('');
+    const nm = (clubName || client.name || '').trim();
+    const em = clubEmail.trim().toLowerCase();
+    const ph = clubPhone.trim();
+    if (!nm) { setClubErr(ct('club_need_name')); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { setClubErr(ct('club_need_email')); return; }
+    if (!clubConsent) { setClubErr(ct('club_need_consent')); return; }
+
+    setClubSaving(true);
+    const { ok, data } = await promoApi({
+      action: 'link_table_customer',
+      restaurantId: info.restaurant.id,
+      table: String(table),
+      clientToken: client.token,
+      name: nm,
+      phone: ph || undefined,
+      email: em,
+      promoConsent: true,
+      notifyConsent: true,
+    });
+    setClubSaving(false);
+
+    if (!ok || !data?.ok) {
+      const msg = data?.code === 'invalid_email' ? ct('club_need_email') : ct('e_generic');
+      setClubErr(msg);
+      return;
+    }
+
+    const nextClub = { registered: true, name: data.name || nm, email: data.email || em, phone: data.phone || ph, promoConsent: true };
+    setClub(nextClub);
+    try { localStorage.setItem(clubKey(restaurantRef), JSON.stringify(nextClub)); } catch { /* sin almacenamiento */ }
+    if (!client.name.trim()) setName(nextClub.name);
+    setClubStatus({
+      ok: true,
+      registered: true,
+      promo_consent: true,
+      notify_consent: true,
+      purchase_count: data.purchase_count || 0,
+      settings: data.settings,
+      coupons: data.coupons || [],
+    });
+    setClubOpen(false);
+    toast({ title: ct('club_saved_ok') });
+  };
+
+  const couponErrorText = (code) => {
+    const key = `coupon_err_${code}`;
+    const msg = ct(key);
+    return msg === key ? ct('e_generic') : msg;
+  };
+
+  const applyCoupon = async (overrideCode) => {
+    if (!info?.restaurant?.id || couponBusy) return;
+    const code = String(overrideCode ?? couponCode).trim().toUpperCase();
+    if (!code) return;
+    setCouponErr('');
+    setCouponOkMsg('');
+    setCouponBusy(true);
+    const { ok, data } = await promoApi({
+      action: 'apply_table_coupon',
+      restaurantId: info.restaurant.id,
+      table: String(table),
+      clientToken: client.token,
+      code,
+      email: club.email || undefined,
+      phone: club.phone || undefined,
+    });
+    setCouponBusy(false);
+
+    if (!ok || !data?.ok) {
+      const msg = couponErrorText(data?.code || 'generic');
+      setCouponErr(msg);
+      toast({ variant: 'destructive', title: ct('error'), description: msg });
+      return;
+    }
+
+    const msg = `${ct('coupon_applied_ok')} (${data.code}): -${money(data.discount_amount || 0)}`;
+    setCouponOkMsg(msg);
+    setCouponCode('');
+    toast({ title: msg });
+    await Promise.all([loadOrders(), loadTablePromo(), loadClubStatus()]);
+    setCouponVersion((v) => v + 1);
   };
 
   const callStaff = async (type) => {
@@ -226,6 +420,12 @@ const ClientView = ({ restaurantRef, table }) => {
   const cartTotal = cart.reduce((s, x) => s + x.price * x.qty, 0);
   const cartCount = cart.reduce((s, x) => s + x.qty, 0);
   const bill = orders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const totalDiscount = Number(tablePromo?.total_discount || 0);
+  const appliedCoupons = Array.from(new Set((tablePromo?.applied_orders || []).map((x) => x.coupon_code).filter(Boolean)));
+  const reqPurchases = Math.max(1, Number(clubStatus?.settings?.purchases_required || 5));
+  const curPurchases = Number(clubStatus?.purchase_count || 0);
+  const remPurchases = Math.max(1, reqPurchases - (curPurchases % reqPurchases));
+  const earnedCoupons = Array.isArray(clubStatus?.coupons) ? clubStatus.coupons : [];
 
   return (
     <div className="min-h-screen bg-app-canvas text-white pb-44">
@@ -308,6 +508,126 @@ const ClientView = ({ restaurantRef, table }) => {
                 </div>
               </div>
             </div>
+
+            {/* Club de Descuentos: solo se ofrece si está encendido y configurado con reglas/premios */}
+            {clubStatus?.promotions_active === true && (
+            <div className="bg-gradient-to-br from-slate-900/95 via-slate-900/90 to-orange-950/30 border border-orange-500/30 rounded-2xl p-3.5 space-y-3 surface-satin-dark">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-9 h-9 rounded-xl bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0">
+                    <Gift className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="text-sm font-bold text-white truncate">{ct('club_banner_title')}</p>
+                      {club.registered && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          {ct('club_registered_badge')}
+                        </span>
+                      )}
+                    </div>
+                    {club.registered ? (
+                      <p className="text-xs text-slate-300 truncate">
+                        {curPurchases} {ct('club_progress_lbl')} · {ct('club_next_reward').replace('{n}', String(remPurchases))}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-slate-400">{ct('club_banner_sub')}</p>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setClubOpen((v) => !v)}
+                  className="bg-slate-950/80 border-orange-500/40 text-orange-300 hover:bg-orange-500/15 hover:text-orange-200 shrink-0"
+                >
+                  {club.registered ? ct('club_open_btn') : ct('club_join_btn')}
+                </Button>
+              </div>
+
+              {club.registered && clubStatus?.settings?.loyalty_enabled !== false && (
+                <div className="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-orange-500 to-emerald-400 transition-all"
+                    style={{ width: `${Math.min(100, ((curPurchases % reqPurchases) / reqPurchases) * 100 || (curPurchases > 0 ? 100 : 8))}%` }}
+                  />
+                </div>
+              )}
+
+              {clubOpen && (
+                <form onSubmit={saveClub} className="pt-2 border-t border-slate-800/80 space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="relative">
+                      <User className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                      <Input
+                        value={clubName}
+                        onChange={(e) => setClubName(e.target.value)}
+                        placeholder={ct('club_name_ph')}
+                        maxLength={80}
+                        className="pl-9 bg-slate-950/90 border-slate-800 text-white placeholder:text-slate-500"
+                      />
+                    </div>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                      <Input
+                        type="email"
+                        value={clubEmail}
+                        onChange={(e) => setClubEmail(e.target.value)}
+                        placeholder={ct('club_email_ph')}
+                        maxLength={120}
+                        className="pl-9 bg-slate-950/90 border-slate-800 text-white placeholder:text-slate-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
+                    <Input
+                      type="tel"
+                      value={clubPhone}
+                      onChange={(e) => setClubPhone(e.target.value)}
+                      placeholder={ct('club_phone_ph')}
+                      maxLength={30}
+                      className="pl-9 bg-slate-950/90 border-slate-800 text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={clubConsent}
+                      onChange={(e) => setClubConsent(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 accent-orange-500 rounded shrink-0"
+                    />
+                    <span className="text-xs text-slate-200 leading-snug">
+                      {ct('club_consent_label')}
+                      <span className="block text-[11px] text-slate-400 mt-0.5">{ct('club_consent_hint')}</span>
+                    </span>
+                  </label>
+                  {clubErr && (
+                    <p className="text-xs text-rose-400 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />{clubErr}
+                    </p>
+                  )}
+                  <Button type="submit" disabled={clubSaving} className="w-full btn-3d-primary border-0 text-white rounded-xl">
+                    {clubSaving ? ct('club_saving') : ct('club_save_btn')}
+                  </Button>
+                  {earnedCoupons.length > 0 && (
+                    <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                      <p className="text-xs font-semibold text-emerald-300">{ct('club_earned_coupons')}:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {earnedCoupons.map((c) => (
+                          <span key={c.id} className="inline-flex items-center gap-1.5 text-xs font-mono px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-emerald-200">
+                            <Ticket className="w-3.5 h-3.5 text-emerald-400" />
+                            {c.code} ({c.discount_type === 'percent' ? `${c.discount_value}%` : money(c.discount_value)})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </form>
+              )}
+            </div>
+            )}
 
             {/* Category Selector Tabs */}
             {categories.length > 1 && (
@@ -432,13 +752,88 @@ const ClientView = ({ restaurantRef, table }) => {
                     </div>
                   );
                 })}
-                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3.5 flex justify-between items-center font-extrabold text-lg">
-                  <span>{ct('my_total')}</span>
-                  <span className="font-mono tabular-nums text-orange-400">{money(bill)}</span>
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3.5 space-y-1.5">
+                  {totalDiscount > 0 && (
+                    <div className="flex justify-between items-center text-xs text-emerald-400">
+                      <span className="flex items-center gap-1.5">
+                        <Ticket className="w-3.5 h-3.5" />
+                        {ct('coupon_discount_lbl')} {appliedCoupons.length ? `(${appliedCoupons.join(', ')})` : ''}
+                      </span>
+                      <span className="font-mono tabular-nums font-bold">-{money(totalDiscount)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between items-center font-extrabold text-lg">
+                    <span>{ct('my_total')}</span>
+                    <span className="font-mono tabular-nums text-orange-400">{money(bill)}</span>
+                  </div>
                 </div>
+
+                {/* Aplicar Cupón de Descuento en la Mesa: solo si hay cupones activos */}
+                {(tablePromo?.has_active_coupons === true || clubStatus?.has_active_coupons === true || earnedCoupons.length > 0) && (
+                <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-2.5 surface-satin-dark">
+                  <p className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                    <Ticket className="w-4 h-4 text-orange-400" />{ct('coupon_box_title')}
+                  </p>
+                  {earnedCoupons.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {earnedCoupons.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          disabled={couponBusy}
+                          onClick={() => applyCoupon(c.code)}
+                          className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg bg-emerald-950/70 hover:bg-emerald-900/70 border border-emerald-500/40 text-emerald-200 transition"
+                        >
+                          <span className="font-mono font-bold">{c.code}</span>
+                          <span className="text-emerald-400">
+                            {c.discount_type === 'percent' ? `${c.discount_value}%` : money(c.discount_value)}
+                          </span>
+                          <span className="underline ml-0.5">{ct('coupon_use_btn')}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="flex gap-2">
+                    <Input
+                      value={couponCode}
+                      onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponErr(''); }}
+                      placeholder={ct('coupon_ph')}
+                      maxLength={40}
+                      className="uppercase font-mono bg-slate-950/80 border-slate-800 text-white placeholder:text-slate-500"
+                    />
+                    <Button
+                      type="button"
+                      disabled={couponBusy || !couponCode.trim()}
+                      onClick={() => applyCoupon()}
+                      className="btn-3d-primary border-0 text-white shrink-0"
+                    >
+                      {couponBusy ? ct('coupon_applying') : ct('coupon_apply_btn')}
+                    </Button>
+                  </div>
+                  {couponErr && (
+                    <p className="text-xs text-rose-400 flex items-center gap-1.5">
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />{couponErr}
+                    </p>
+                  )}
+                  {couponOkMsg && (
+                    <p className="text-xs text-emerald-400 flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />{couponOkMsg}
+                    </p>
+                  )}
+                </div>
+                )}
               </div>
             )}
-            <ClientPay restaurantRef={restaurantRef} table={table} clientToken={client.token} ct={ct} money={money} errText={errText} active={tab === 'table'} />
+            <ClientPay
+              restaurantRef={restaurantRef}
+              table={table}
+              clientToken={client.token}
+              ct={ct}
+              money={money}
+              errText={errText}
+              active={tab === 'table'}
+              refreshTrigger={couponVersion}
+            />
             {notifyPerm === 'default' && (
               <Button variant="outline" onClick={askNotify} className="w-full bg-slate-900 border-slate-700 text-slate-200 hover:bg-slate-800">{ct('notify_me')}</Button>
             )}

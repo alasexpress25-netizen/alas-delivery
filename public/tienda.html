@@ -3036,10 +3036,11 @@
               <input class="form-input" id="f-phone" placeholder="${t('phonePh')}" type="tel" autocomplete="tel" value="${escapeHtml(prof.phone || '')}">
             </div>
 
+            ${state.loyaltyStatus?.promotions_active ? `
             <div class="form-group">
               <label class="form-label" for="f-email">${t('emailLabel')}</label>
               <input class="form-input" id="f-email" placeholder="${t('emailPh')}" type="email" autocomplete="email" value="${escapeHtml(prof.email || '')}">
-            </div>
+            </div>` : ''}
 
             <div class="form-group" id="address-group" style="${state.mode === 'takeaway' ? 'display:none' : ''}">
               <label class="form-label" for="f-address">${t('address')}</label>
@@ -3052,13 +3053,14 @@
               <div class="pickup-card-note">${t('pickupNote')}</div>
             </div>
 
+            ${state.loyaltyStatus?.promotions_active ? `
             <label class="consent-box" for="f-promo-consent">
               <input type="checkbox" id="f-promo-consent" ${prof.promoConsent ? 'checked' : ''}>
               <div>
                 <div class="consent-title">${t('consentLabel')}</div>
                 <div class="consent-sub">${t('consentSub')}</div>
               </div>
-            </label>
+            </label>` : ''}
 
             <div class="form-group">
               <label class="form-label" for="f-notes">${t('notes')}</label>
@@ -3096,6 +3098,7 @@
                 </div>`).join('')}
             </div>
 
+            ${(state.loyaltyStatus?.has_active_coupons || state.appliedCoupon || availCoupons.length > 0) ? `
             <div class="coupon-box">
               <label class="form-label" for="f-coupon-code" style="margin-bottom:6px;">${t('couponLabel')}</label>
               <div class="coupon-row">
@@ -3113,7 +3116,7 @@
                 <div class="club-coupons-row">
                   ${availCoupons.map(c => `<button type="button" class="coupon-chip" onclick="useLoyaltyCoupon('${escapeHtml(c.code)}')">🎟️ ${escapeHtml(c.code)} (${c.discount_type === 'percent' ? escapeHtml(c.discount_value) + '%' : fmt(c.discount_value)})</button>`).join('')}
                 </div>` : ''}
-            </div>
+            </div>` : ''}
 
             <div class="summary-row"><span>${t('productsN', { n: count })}</span><span class="tabular-nums">${fmt(subtotal)}</span></div>
             ${discountAmt > 0 ? `<div class="summary-row" style="color:var(--success);font-weight:600;"><span>${escapeHtml(t('couponDiscount', { code: state.appliedCoupon.code }))}</span><span class="tabular-nums">-${fmt(discountAmt)}</span></div>` : ''}
@@ -3261,7 +3264,7 @@
       const ls = state.loyaltyStatus;
       const prof = state.customerProfile;
       const settings = ls?.settings;
-      if (settings && settings.loyalty_enabled === false) return '';
+      if (!ls || ls.promotions_active !== true) return '';
 
       const isRegisteredWithConsent = Boolean(ls?.registered && (ls?.promo_consent || ls?.notify_consent));
       const count = Number(ls?.purchase_count || 0);

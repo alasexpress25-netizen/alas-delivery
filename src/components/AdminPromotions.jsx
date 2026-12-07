@@ -10,10 +10,10 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { usePromotionsT } from '@/lib/promotionsI18n';
 
 const DEFAULT_SETTINGS = {
-  loyalty_enabled: true,
+  loyalty_enabled: false,
   purchases_required: 5,
   reward_discount_type: 'percent',
-  reward_discount_value: 15,
+  reward_discount_value: 0,
   reward_min_order: 0,
   reward_valid_days: 30,
   reward_repeat: true,

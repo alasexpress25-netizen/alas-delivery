@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, UtensilsCrossed, Plus, Minus, Trash2, CreditCard, DollarSign, Search, Check, Printer, X } from 'lucide-react';
+import { ShoppingCart, UtensilsCrossed, Plus, Minus, Trash2, CreditCard, DollarSign, Search, Check, Printer, X, Gift, Ticket, AlertCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePrintT } from '@/lib/printI18n';
+import { usePromotionsT } from '@/lib/promotionsI18n';
 import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 const AdminQuickSale = ({ restaurant }) => {
   const { toast } = useToast();
   const { t } = useSettings();
   const pt = usePrintT();
+  const prt = usePromotionsT();
   const [menuItems, setMenuItems] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [cart, setCart] = useState([]);
@@ -21,11 +23,35 @@ const AdminQuickSale = ({ restaurant }) => {
   const [mobileView, setMobileView] = useState('products'); // 'products' or 'cart' - for mobile toggle
   const [lastSalePrint, setLastSalePrint] = useState(null);
   const [printDoc, setPrintDoc] = useState(null);
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [lookupQuery, setLookupQuery] = useState('');
+  const [lookingUp, setLookingUp] = useState(false);
+  const [clubCustomer, setClubCustomer] = useState(null); // { id, name, email, phone, is_registered, promo_consent, purchase_count }
+  const [clubCoupons, setClubCoupons] = useState([]);
+  const [clubEmail, setClubEmail] = useState('');
+  const [clubPhone, setClubPhone] = useState('');
+  // Casilla SIEMPRE destildada por defecto
+  const [registerConsent, setRegisterConsent] = useState(false);
+  const [couponInput, setCouponInput] = useState('');
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [promoErr, setPromoErr] = useState('');
+  const [promoCaps, setPromoCaps] = useState({ promotions_active: false, has_active_coupons: false });
 
   useEffect(() => {
     if (restaurant) {
       fetchMenuItems();
       fetchPaymentMethods();
+      supabase.rpc('get_promo_capabilities', { p_restaurant_id: restaurant.id })
+        .then(({ data }) => {
+          if (data?.ok) {
+            setPromoCaps({
+              promotions_active: Boolean(data.promotions_active),
+              has_active_coupons: Boolean(data.has_active_coupons),
+            });
+          }
+        })
+        .catch(() => {});
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [restaurant]);
@@ -102,19 +128,109 @@ const AdminQuickSale = ({ restaurant }) => {
     return cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
   };
 
+  const getMethodFactor = () => {
+    if (!selectedPaymentMethod) return 1;
+    const method = paymentMethods.find(m => m.id === selectedPaymentMethod);
+    if (!method) return 1;
+    if (method.modifier_type === 'discount') return 1 - ((method.modifier_value || 0) / 100);
+    if (method.modifier_type === 'tax') return 1 + ((method.modifier_value || 0) / 100);
+    return 1;
+  };
+
+  const computeCouponDiscount = (subtotal) => {
+    if (!appliedCoupon || subtotal <= 0) return 0;
+    const raw = appliedCoupon.discount_type === 'percent'
+      ? Math.round(subtotal * (Math.min(Number(appliedCoupon.discount_value || 0), 100) / 100) * 100) / 100
+      : Math.round(Number(appliedCoupon.discount_value || 0) * 100) / 100;
+    return Math.min(subtotal, Math.max(0, raw));
+  };
+
   const calculateFinalTotal = () => {
     const subtotal = calculateTotal();
-    if (!selectedPaymentMethod) return subtotal;
-    
-    const method = paymentMethods.find(m => m.id === selectedPaymentMethod);
-    if (!method) return subtotal;
+    const afterCoupon = Math.max(0, subtotal - computeCouponDiscount(subtotal));
+    return Math.round(afterCoupon * getMethodFactor() * 100) / 100;
+  };
 
-    if (method.modifier_type === 'discount') {
-      return subtotal * (1 - (method.modifier_value / 100));
-    } else if (method.modifier_type === 'tax') {
-      return subtotal * (1 + (method.modifier_value / 100));
+  const promoCodeToMsg = (code) => {
+    if (code === 'not_found') return prt('verify_coupon_invalid');
+    if (code === 'inactive') return prt('verify_coupon_inactive');
+    if (code === 'expired') return prt('verify_coupon_expired');
+    if (code === 'max_uses_reached' || code === 'already_used') return prt('qs_err_already_used');
+    if (code === 'min_order_not_met') return prt('qs_err_min_order');
+    if (code === 'min_purchases_not_met') return prt('qs_err_min_purchases');
+    if (code === 'customer_mismatch') return prt('qs_err_customer_mismatch');
+    if (code === 'invalid_email' || code === 'email_required_for_promos') return prt('qs_need_email_for_consent');
+    return t('error');
+  };
+
+  const lookupCustomer = async () => {
+    if (!restaurant?.id || lookingUp) return;
+    const q = lookupQuery.trim();
+    if (!q) return;
+    const isEmail = q.includes('@');
+    setLookingUp(true);
+    setPromoErr('');
+    const { data, error } = await supabase.rpc('lookup_counter_customer', {
+      p_restaurant_id: restaurant.id,
+      p_email: isEmail ? q : null,
+      p_phone: !isEmail ? q : null,
+    });
+    setLookingUp(false);
+    if (error || !data?.ok) {
+      setPromoErr(error?.message || t('error'));
+      return;
     }
-    return subtotal;
+    if (!data.found) {
+      setClubCustomer(null);
+      setClubCoupons([]);
+      if (isEmail) setClubEmail(q.toLowerCase());
+      else setClubPhone(q);
+      setPromoErr(prt('qs_customer_not_found'));
+      return;
+    }
+    const c = data.customer;
+    setClubCustomer(c);
+    setClubCoupons(Array.isArray(data.coupons) ? data.coupons : []);
+    if (c.name && !customerName.trim()) setCustomerName(c.name);
+    if (c.email) setClubEmail(c.email);
+    if (c.phone) setClubPhone(c.phone);
+    setRegisterConsent(false);
+  };
+
+  const verifyAndApplyCoupon = async (overrideCode) => {
+    if (!restaurant?.id || couponChecking) return;
+    const code = String(overrideCode ?? couponInput).trim().toUpperCase();
+    if (!code) return;
+    const subtotal = calculateTotal();
+    setPromoErr('');
+    setCouponChecking(true);
+    const { data, error } = await supabase.rpc('validate_promo_coupon', {
+      p_restaurant_id: restaurant.id,
+      p_code: code,
+      p_subtotal: subtotal,
+      p_email: clubEmail.trim() || clubCustomer?.email || null,
+      p_phone: clubPhone.trim() || clubCustomer?.phone || null,
+    });
+    setCouponChecking(false);
+    if (error) {
+      setPromoErr(error.message);
+      toast({ variant: 'destructive', title: t('error'), description: error.message });
+      return;
+    }
+    if (!data?.ok) {
+      const msg = promoCodeToMsg(data?.code);
+      setPromoErr(msg);
+      toast({ variant: 'destructive', title: t('error'), description: msg });
+      return;
+    }
+    setAppliedCoupon(data);
+    setCouponInput('');
+    toast({
+      title: prt('qs_coupon_applied', {
+        code: data.code,
+        amount: Number(data.discount_amount || 0).toFixed(2),
+      }),
+    });
   };
 
   const processQuickSale = async () => {
@@ -128,11 +244,50 @@ const AdminQuickSale = ({ restaurant }) => {
       return;
     }
 
+    if (registerConsent && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clubEmail.trim())) {
+      setPromoOpen(true);
+      setPromoErr(prt('qs_need_email_for_consent'));
+      toast({ variant: 'destructive', title: t('error'), description: prt('qs_need_email_for_consent') });
+      return;
+    }
+
     setIsProcessing(true);
+    setPromoErr('');
     try {
       const subtotal = calculateTotal();
-      const finalAmount = calculateFinalTotal();
+      const methodFactor = getMethodFactor();
+      let couponDiscount = computeCouponDiscount(subtotal);
+      let finalAmount = calculateFinalTotal();
+      let promoResult = null;
       const method = paymentMethods.find(m => m.id === selectedPaymentMethod);
+
+      const hasPromoPayload = Boolean(
+        appliedCoupon?.code || registerConsent || clubCustomer?.id || clubEmail.trim() || clubPhone.trim()
+      );
+
+      if (hasPromoPayload) {
+        const saleRef = crypto?.randomUUID?.() || `qs-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        const { data: pData, error: pErr } = await supabase.rpc('redeem_quick_sale_promo', {
+          p_restaurant_id: restaurant.id,
+          p_sale_ref: saleRef,
+          p_name: customerName.trim() || clubCustomer?.name || null,
+          p_email: clubEmail.trim() || clubCustomer?.email || null,
+          p_phone: clubPhone.trim() || clubCustomer?.phone || null,
+          p_register_consent: Boolean(registerConsent),
+          p_coupon_code: appliedCoupon?.code || null,
+          p_subtotal: subtotal,
+          p_method_factor: methodFactor,
+        });
+        if (pErr) throw pErr;
+        if (!pData?.ok) {
+          const msg = promoCodeToMsg(pData?.code);
+          setPromoErr(msg);
+          throw new Error(msg);
+        }
+        promoResult = pData;
+        couponDiscount = Number(pData.discount_amount || 0);
+        finalAmount = Number(pData.final_amount ?? finalAmount);
+      }
 
       // Create sale items
       const saleItems = cart.map(item => ({
@@ -155,8 +310,11 @@ const AdminQuickSale = ({ restaurant }) => {
           final_amount: finalAmount,
           payment_method_id: selectedPaymentMethod,
           payment_method_name: method?.name || 'Unknown',
-          customer_name: customerName || 'Mostrador',
-          sale_type: 'counter'
+          customer_name: customerName || clubCustomer?.name || 'Mostrador',
+          sale_type: 'counter',
+          ...(promoResult?.customer_id ? { customer_id: promoResult.customer_id } : {}),
+          ...(promoResult?.customer_email ? { customer_email: promoResult.customer_email } : {}),
+          ...(promoResult?.coupon_code ? { coupon_code: promoResult.coupon_code, discount_amount: couponDiscount } : {}),
         });
 
       if (saleError) throw saleError;
@@ -167,8 +325,8 @@ const AdminQuickSale = ({ restaurant }) => {
         .insert({
           restaurant_id: restaurant.id,
           table_number: 'MOSTRADOR',
-          group_name: customerName || 'Venta Rápida',
-          amount: subtotal,
+          group_name: customerName || clubCustomer?.name || 'Venta Rápida',
+          amount: Math.max(0, subtotal - couponDiscount),
           final_amount: finalAmount,
           method_id: selectedPaymentMethod,
           items: saleItems
@@ -192,7 +350,7 @@ const AdminQuickSale = ({ restaurant }) => {
         category: item.category || 'cocina'
       }));
 
-      const menuItemsTotal = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      const menuItemsTotal = Math.max(0, subtotal - couponDiscount);
 
       const { error: orderError } = await supabase
         .from('orders')
@@ -203,8 +361,11 @@ const AdminQuickSale = ({ restaurant }) => {
           total_amount: menuItemsTotal,
           status: requiresKitchen ? 'pending' : 'delivered',
           kitchen_status: initialStatus,
-          group_name: customerName || 'Mostrador',
-          source: 'quick_sale'
+          group_name: customerName || clubCustomer?.name || 'Mostrador',
+          source: 'quick_sale',
+          ...(promoResult?.customer_id ? { customer_id: promoResult.customer_id } : {}),
+          ...(promoResult?.customer_email ? { customer_email: promoResult.customer_email } : {}),
+          ...(promoResult?.coupon_code ? { coupon_code: promoResult.coupon_code, discount_amount: couponDiscount } : {}),
         });
 
       if (orderError) throw orderError;
@@ -215,10 +376,10 @@ const AdminQuickSale = ({ restaurant }) => {
         table_number: 'MOSTRADOR',
         type: initialStatus === 'ready' ? 'notif_order_ready' : 'new_order',
         message: initialStatus === 'ready' 
-          ? `Pedido Listo (Bar) Mostrador - ${customerName || 'Mostrador'}` 
-          : `Nueva orden Mostrador - ${customerName || 'Mostrador'}`,
+          ? `Pedido Listo (Bar) Mostrador - ${customerName || clubCustomer?.name || 'Mostrador'}` 
+          : `Nueva orden Mostrador - ${customerName || clubCustomer?.name || 'Mostrador'}`,
         status: 'sent',
-        group_name: customerName || 'Mostrador'
+        group_name: customerName || clubCustomer?.name || 'Mostrador'
       });
 
       if (notifError) throw notifError;
@@ -229,18 +390,34 @@ const AdminQuickSale = ({ restaurant }) => {
         className: "bg-green-600 text-white"
       });
 
+      if (promoResult?.awarded_coupon?.code) {
+        toast({
+          title: prt('qs_awarded_banner', { code: promoResult.awarded_coupon.code }),
+          duration: 7000,
+        });
+      }
+
       setLastSalePrint({
         items: saleItems,
-        subtotal,
+        subtotal: Math.max(0, subtotal - couponDiscount),
         finalAmount,
         methodName: method?.name || '—',
-        customerName: customerName.trim(),
+        customerName: (customerName || clubCustomer?.name || '').trim(),
         date: new Date().toISOString(),
       });
 
       // Reset
       setCart([]);
       setCustomerName('');
+      setLookupQuery('');
+      setClubCustomer(null);
+      setClubCoupons([]);
+      setClubEmail('');
+      setClubPhone('');
+      setRegisterConsent(false);
+      setAppliedCoupon(null);
+      setCouponInput('');
+      setPromoErr('');
     } catch (error) {
       toast({ variant: "destructive", title: t('error'), description: error.message });
     } finally {
@@ -333,7 +510,7 @@ const AdminQuickSale = ({ restaurant }) => {
       </h3>
 
       {/* Customer Name */}
-      <div className="mb-4">
+      <div className="mb-3 space-y-2">
         <input
           type="text"
           placeholder="Nombre del Cliente (Opcional)"
@@ -341,6 +518,152 @@ const AdminQuickSale = ({ restaurant }) => {
           onChange={(e) => setCustomerName(e.target.value)}
           className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
         />
+
+        {/* Club de Clientes / Cupón de descuento: solo si promociones o cupones están activos */}
+        {(promoCaps.promotions_active || promoCaps.has_active_coupons || appliedCoupon) && (
+        <div className="bg-slate-800/80 border border-slate-700 rounded-xl overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setPromoOpen((v) => !v)}
+            className="w-full px-3 py-2 flex items-center justify-between text-xs font-semibold text-orange-300 hover:bg-slate-800"
+          >
+            <span className="flex items-center gap-1.5">
+              <Gift className="w-3.5 h-3.5" />
+              {prt('qs_club_toggle')}
+              {appliedCoupon && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white font-mono text-[10px]">
+                  {appliedCoupon.code}
+                </span>
+              )}
+            </span>
+            {promoOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </button>
+
+          {promoOpen && (
+            <div className="p-3 pt-2 border-t border-slate-700/80 space-y-2.5 text-xs">
+              {promoCaps.promotions_active && (
+              <>
+              {/* Buscar cliente */}
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={lookupQuery}
+                  onChange={(e) => setLookupQuery(e.target.value)}
+                  placeholder={prt('qs_lookup_ph')}
+                  className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={lookingUp || !lookupQuery.trim()}
+                  onClick={lookupCustomer}
+                  className="h-8 bg-slate-700 border-slate-600 text-white hover:bg-slate-600"
+                >
+                  {prt('qs_lookup_btn')}
+                </Button>
+              </div>
+
+              {clubCustomer?.is_registered && (
+                <div className="p-2 rounded-lg bg-emerald-950/60 border border-emerald-700/50 text-emerald-200 space-y-1.5">
+                  <p className="font-semibold">
+                    {prt('qs_customer_found', { name: clubCustomer.name, count: clubCustomer.purchase_count })}
+                  </p>
+                  {clubCoupons.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {clubCoupons.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => verifyAndApplyCoupon(c.code)}
+                          className="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-mono text-[11px]"
+                        >
+                          {c.code} ({c.discount_type === 'percent' ? `${c.discount_value}%` : `$${c.discount_value}`})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(!clubCustomer || !clubCustomer.is_registered) && (
+                <div className="space-y-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      type="email"
+                      value={clubEmail}
+                      onChange={(e) => setClubEmail(e.target.value)}
+                      placeholder={prt('qs_email_ph')}
+                      className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
+                    />
+                    <input
+                      type="tel"
+                      value={clubPhone}
+                      onChange={(e) => setClubPhone(e.target.value)}
+                      placeholder={prt('qs_phone_ph')}
+                      className="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
+                    />
+                  </div>
+                  <label className="flex items-start gap-2 text-[11px] text-slate-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={registerConsent}
+                      onChange={(e) => setRegisterConsent(e.target.checked)}
+                      className="mt-0.5 accent-orange-500 rounded"
+                    />
+                    <span>{prt('qs_consent_label')}</span>
+                  </label>
+                </div>
+              )}
+
+              </>
+              )}
+
+              {/* Aplicar Cupón */}
+              {(promoCaps.has_active_coupons || appliedCoupon) && (
+              <div className="flex gap-1.5 pt-1 border-t border-slate-700/70">
+                <input
+                  type="text"
+                  value={couponInput}
+                  onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setPromoErr(''); }}
+                  placeholder={prt('qs_coupon_ph')}
+                  maxLength={40}
+                  className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder:text-slate-500 font-mono uppercase"
+                />
+                {appliedCoupon ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setAppliedCoupon(null)}
+                    className="h-8 border-rose-500/60 text-rose-300 hover:bg-rose-950/50"
+                  >
+                    {prt('qs_coupon_remove')}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={couponChecking || !couponInput.trim() || cart.length === 0}
+                    onClick={() => verifyAndApplyCoupon()}
+                    className="h-8 bg-orange-600 hover:bg-orange-700 text-white"
+                  >
+                    <Ticket className="w-3.5 h-3.5 mr-1" />
+                    {prt('qs_coupon_apply')}
+                  </Button>
+                )}
+              </div>
+              )}
+
+              {promoErr && (
+                <p className="text-[11px] text-rose-400 flex items-center gap-1">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />{promoErr}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        )}
       </div>
 
       {lastSalePrint && (
@@ -463,6 +786,12 @@ const AdminQuickSale = ({ restaurant }) => {
           <span className="text-slate-400">{t('subtotal')}</span>
           <span>${calculateTotal().toFixed(2)}</span>
         </div>
+        {appliedCoupon && computeCouponDiscount(calculateTotal()) > 0 && (
+          <div className="flex justify-between items-center text-sm text-emerald-400">
+            <span>{prt('qs_coupon_discount')} ({appliedCoupon.code})</span>
+            <span>-${computeCouponDiscount(calculateTotal()).toFixed(2)}</span>
+          </div>
+        )}
 
         {/* Payment Methods */}
         <div>

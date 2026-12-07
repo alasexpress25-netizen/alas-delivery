@@ -24,7 +24,7 @@ const methodIcon = (name) => {
 };
 
 // Pago desde la mesa: el cliente elige el medio y avisa; el CAJERO controla y acepta. Nada se marca pagado desde acá.
-const ClientPay = ({ restaurantRef, table, clientToken, ct, money, errText, active }) => {
+const ClientPay = ({ restaurantRef, table, clientToken, ct, money, errText, active, refreshTrigger }) => {
   const { toast } = useToast();
   const [st, setSt] = useState(null);
   const [picking, setPicking] = useState(false);
@@ -49,7 +49,7 @@ const ClientPay = ({ restaurantRef, table, clientToken, ct, money, errText, acti
     const onVis = () => { if (document.visibilityState === 'visible') load(); };
     document.addEventListener('visibilitychange', onVis);
     return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onVis); };
-  }, [load, active]);
+  }, [load, active, refreshTrigger]);
 
   if (!st) return null;
   const req = st.request;

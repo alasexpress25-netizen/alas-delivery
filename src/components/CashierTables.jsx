@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { RefreshCw, Receipt, BellRing, Check, X, Wallet, Printer } from 'lucide-react';
+import { RefreshCw, Receipt, BellRing, Check, X, Wallet, Printer, Ticket, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
@@ -33,6 +33,11 @@ const CashierTables = ({ restaurant }) => {
   const [offline, setOffline] = useState(false);
   const [printDoc, setPrintDoc] = useState(null);
   const [lastReceipt, setLastReceipt] = useState(null);
+  const [tablePromo, setTablePromo] = useState(null);
+  const [couponCode, setCouponCode] = useState('');
+  const [couponContact, setCouponContact] = useState('');
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponErr, setCouponErr] = useState('');
   const lastFetch = useRef(0);
 
   const load = useCallback(async () => {
@@ -68,15 +73,71 @@ const CashierTables = ({ restaurant }) => {
 
   const current = useMemo(() => tables.find((t) => t.table_number === openTable) || null, [tables, openTable]);
 
+  const loadTablePromo = useCallback(async (tableNum) => {
+    if (!restaurant?.id || !tableNum) { setTablePromo(null); return; }
+    const { data, error } = await supabase.rpc('get_table_promo_status', {
+      p_restaurant_id: restaurant.id,
+      p_table_number: tableNum,
+      p_client_token: null,
+    });
+    if (!error && data?.ok) setTablePromo(data);
+  }, [restaurant?.id]);
+
   // Si la mesa abierta ya no existe (la cobró otro cajero), se cierra el detalle.
   useEffect(() => {
-    if (openTable && !current) { setOpenTable(null); setPicked([]); }
-  }, [openTable, current]);
+    if (openTable && !current) { setOpenTable(null); setPicked([]); setTablePromo(null); }
+    else if (openTable && current) loadTablePromo(current.table_number);
+  }, [openTable, current, loadTablePromo]);
 
   const openDetail = (t) => {
     setOpenTable(t.table_number);
     setPicked((t.orders || []).map((o) => o.id));
     setDiscount('0');
+    setCouponCode('');
+    setCouponContact('');
+    setCouponErr('');
+    loadTablePromo(t.table_number);
+  };
+
+  const applyTableCoupon = async () => {
+    if (!restaurant?.id || !current || couponBusy) return;
+    const code = couponCode.trim().toUpperCase();
+    if (!code) { setCouponErr(st('coupon_err_empty_code')); return; }
+    if (!picked.length) {
+      toast({ variant: 'destructive', title: st('error'), description: st('pick_orders') });
+      return;
+    }
+    const contact = couponContact.trim();
+    const isEmail = contact.includes('@');
+    setCouponErr('');
+    setCouponBusy(true);
+    const { data, error } = await supabase.rpc('apply_table_promo_coupon', {
+      p_restaurant_id: restaurant.id,
+      p_table_number: current.table_number,
+      p_client_token: null,
+      p_order_ids: picked,
+      p_code: code,
+      p_email: isEmail ? contact : null,
+      p_phone: !isEmail && contact ? contact : null,
+    });
+    setCouponBusy(false);
+
+    if (error) {
+      setCouponErr(error.message);
+      toast({ variant: 'destructive', title: st('error'), description: error.message });
+      return;
+    }
+    if (!data?.ok) {
+      const k = `coupon_err_${data?.code || 'not_found'}`;
+      const msg = st(k) === k ? st('coupon_err_not_found') : st(k);
+      setCouponErr(msg);
+      toast({ variant: 'destructive', title: st('error'), description: msg });
+      return;
+    }
+
+    toast({ title: `${st('coupon_applied_ok')} (${data.code})`, description: `-${money(data.discount_amount)}` });
+    setCouponCode('');
+    await Promise.all([load(), loadTablePromo(current.table_number)]);
   };
 
   const method = methods.find((m) => m.id === methodId);
@@ -157,6 +218,12 @@ const CashierTables = ({ restaurant }) => {
           <div>
             <h2 className="text-xl font-bold text-slate-900">{st('table')} {current.table_number}</h2>
             {current.waiter_name && <p className="text-sm text-slate-500">{st('waiter')}: {current.waiter_name}</p>}
+            {tablePromo?.linked_customer && (
+              <p className="text-xs font-medium text-emerald-700 mt-0.5">
+                {st('linked_customer')}: {tablePromo.linked_customer.name}
+                {tablePromo.linked_customer.email ? ` (${tablePromo.linked_customer.email})` : ''} · {tablePromo.linked_customer.purchase_count} compras
+              </p>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -224,24 +291,34 @@ const CashierTables = ({ restaurant }) => {
             <input type="checkbox" checked={picked.length === orders.length} onChange={(e) => setPicked(e.target.checked ? orders.map((o) => o.id) : [])} />
             {st('select_all')}
           </label>
-          {orders.map((o) => (
-            <label key={o.id} className="flex items-start gap-3 p-3 cursor-pointer">
-              <input type="checkbox" className="mt-1" checked={picked.includes(o.id)} onChange={() => toggle(o.id)} />
-              <div className="flex-1 min-w-0">
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-500">
-                    {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr' ? ` · ${o.client_name || st('source_qr')}` : ''}
-                  </span>
-                  <span className="font-bold text-slate-900">{money(o.total_amount)}</span>
+          {orders.map((o) => {
+            const promoRow = (tablePromo?.applied_orders || []).find((x) => x.order_id === o.id);
+            return (
+              <label key={o.id} className="flex items-start gap-3 p-3 cursor-pointer">
+                <input type="checkbox" className="mt-1" checked={picked.includes(o.id)} onChange={() => toggle(o.id)} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex justify-between gap-2 text-sm">
+                    <span className="text-slate-500">
+                      {formatTime(o.created_at)}{o.waiter_name ? ` · ${o.waiter_name}` : ''}{o.helped_by_name ? ` · ${o.helped_by_name} ${st('helped')}` : ''}{o.source === 'qr' ? ` · ${o.client_name || st('source_qr')}` : ''}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {promoRow?.coupon_code && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          <Ticket className="w-3 h-3" />{promoRow.coupon_code} (-{money(promoRow.discount_amount)})
+                        </span>
+                      )}
+                      <span className="font-bold text-slate-900">{money(o.total_amount)}</span>
+                    </div>
+                  </div>
+                  <ul className="text-sm text-slate-700 mt-1">
+                    {(o.items || []).map((i, k) => (
+                      <li key={k}>{i.qty || i.quantity || 1} × {i.name}</li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className="text-sm text-slate-700 mt-1">
-                  {(o.items || []).map((i, k) => (
-                    <li key={k}>{i.qty || i.quantity || 1} × {i.name}</li>
-                  ))}
-                </ul>
-              </div>
-            </label>
-          ))}
+              </label>
+            );
+          })}
         </div>
 
         <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
@@ -257,11 +334,57 @@ const CashierTables = ({ restaurant }) => {
               ))}
             </div>
           </div>
+          {/* Cupón de descuento (solo si hay cupones activos cargados en Promociones) */}
+          {tablePromo?.has_active_coupons === true && (
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+            <p className="text-xs font-semibold text-slate-700 flex items-center gap-1.5">
+              <Ticket className="w-4 h-4 text-orange-600" />{st('coupon_title')}
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={couponCode}
+                onChange={(e) => { setCouponCode(e.target.value.toUpperCase()); setCouponErr(''); }}
+                placeholder={st('coupon_ph')}
+                maxLength={40}
+                className="px-3 py-2 border rounded-lg bg-white text-slate-900 text-sm font-mono uppercase"
+              />
+              <input
+                type="text"
+                value={couponContact}
+                onChange={(e) => setCouponContact(e.target.value)}
+                placeholder={st('coupon_email_ph')}
+                maxLength={120}
+                className="px-3 py-2 border rounded-lg bg-white text-slate-900 text-sm"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={couponBusy || !couponCode.trim() || !picked.length}
+                onClick={applyTableCoupon}
+                className="border-orange-500 text-orange-700 hover:bg-orange-50"
+              >
+                {couponBusy ? st('coupon_applying') : st('coupon_apply')}
+              </Button>
+            </div>
+            {couponErr && (
+              <p className="text-xs text-red-600 flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />{couponErr}
+              </p>
+            )}
+          </div>
+          )}
           <div className="flex items-center gap-3">
             <label className="text-sm font-medium text-slate-600">{st('extra_discount')}</label>
             <input type="number" min="0" max="100" value={discount} onChange={(e) => setDiscount(e.target.value)}
               className="w-24 px-3 py-2 border rounded-lg bg-slate-50 text-slate-900" />
           </div>
+          {Number(tablePromo?.total_discount || 0) > 0 && (
+            <div className="flex justify-between text-sm text-emerald-700 font-medium">
+              <span>{st('coupon_badge')}</span>
+              <span>-{money(tablePromo.total_discount)}</span>
+            </div>
+          )}
           <div className="flex justify-between text-sm text-slate-600"><span>{st('subtotal')}</span><span>{money(subtotal)}</span></div>
           <div className="flex justify-between text-xl font-bold text-slate-900"><span>{st('total_to_pay')}</span><span>{money(finalAmount)}</span></div>
           <Button className="w-full bg-green-600 hover:bg-green-700 text-white h-12 text-base" disabled={busy || !picked.length} onClick={collect}>
