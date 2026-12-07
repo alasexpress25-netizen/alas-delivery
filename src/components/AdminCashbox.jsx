@@ -9,6 +9,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import { useFinT } from '@/lib/financeI18n';
 import CashExpenses from '@/components/CashExpenses';
 import CashIncomes from '@/components/CashIncomes';
+import CashShiftPanel from '@/components/CashShiftPanel';
 
 // El canal sale del propio pago (una sola tabla, sin duplicados): MOSTRADOR = venta rapida, DELIVERY/RETIRO = pedidos a domicilio o para retirar, el resto = mesas del salon.
 const channelOf = (p) => {
@@ -190,6 +191,8 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
                 )}
             </div>
         </div>
+
+        <CashShiftPanel restaurant={restaurant} />
 
         <div className="grid grid-cols-2 gap-4">
              <div className="bg-green-600 text-white p-6 rounded-2xl shadow-lg overflow-hidden">

@@ -329,7 +329,7 @@ const AdminQuickSale = ({ restaurant }) => {
       </div>
 
       {/* Cart Items */}
-      <div className="flex-1 overflow-y-auto space-y-2 mb-4 pr-2 custom-scrollbar-dark">
+      <div className="flex-1 min-h-[96px] overflow-y-auto space-y-2 mb-4 pr-2 custom-scrollbar-dark">
         {cart.length === 0 ? (
           <div className="text-center py-10 text-slate-500">
             <ShoppingCart className="w-12 h-12 mx-auto mb-2 opacity-50" />
@@ -392,7 +392,7 @@ const AdminQuickSale = ({ restaurant }) => {
         {/* Payment Methods */}
         <div>
           <label className="text-xs text-slate-400 mb-2 block">{t('payment_method')}</label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {paymentMethods.map(method => (
               <button
                 key={method.id}
@@ -415,7 +415,8 @@ const AdminQuickSale = ({ restaurant }) => {
           </div>
         </div>
 
-        <div className="pt-4 border-t border-slate-700 flex justify-between items-center text-2xl font-bold">
+        <div className="sticky bottom-0 -mx-4 -mb-4 px-4 pb-4 pt-3 bg-slate-800 rounded-b-xl border-t border-slate-700 space-y-3 shadow-[0_-8px_12px_-6px_rgba(0,0,0,0.5)]">
+        <div className="flex justify-between items-center text-2xl font-bold">
           <span>{t('total')}</span>
           <span className="text-green-400">${calculateFinalTotal().toFixed(2)}</span>
         </div>
@@ -428,6 +429,7 @@ const AdminQuickSale = ({ restaurant }) => {
           <Check className="w-5 h-5 mr-2" />
           {isProcessing ? t('processing_sale') : t('process_sale')}
         </Button>
+        </div>
       </div>
     </>
   );
@@ -442,7 +444,7 @@ const AdminQuickSale = ({ restaurant }) => {
         </div>
 
         {/* Right: Cart & Payment */}
-        <div className="lg:col-span-5 bg-slate-900 rounded-2xl p-6 text-white flex flex-col overflow-hidden">
+        <div className="lg:col-span-5 bg-slate-900 rounded-2xl p-6 text-white flex flex-col overflow-y-auto">
           {renderCart()}
         </div>
       </div>
@@ -458,7 +460,7 @@ const AdminQuickSale = ({ restaurant }) => {
 
         {/* Cart View */}
         {mobileView === 'cart' && (
-          <div className="bg-slate-900 rounded-2xl p-6 text-white flex flex-col h-[calc(100vh-280px)] pb-20">
+          <div className="bg-slate-900 rounded-2xl p-6 text-white flex flex-col h-[calc(100vh-280px)] pb-20 overflow-y-auto">
             {renderCart()}
           </div>
         )}
