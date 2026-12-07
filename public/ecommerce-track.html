@@ -222,7 +222,8 @@
     "yourOrder": "Tu pedido",
     "total": "Total",
     "cancelBtn": "Cancelar pedido",
-    "cancelHint": "Podés cancelarlo hasta que salga de la cocina.",
+    "cancelHint": "Podés cancelarlo hasta que la cocina empiece a prepararlo.",
+    "cancelInKitchen": "Tu pedido ya entró a cocina y no puede cancelarse.",
     "cancelConfirm": "¿Seguro que querés cancelar tu pedido?\n\nLa cocina dejará de prepararlo.",
     "cancelling": "Cancelando...",
     "cancelFail": "No se pudo cancelar el pedido. Probá de nuevo.",
@@ -286,7 +287,8 @@
     "yourOrder": "Seu pedido",
     "total": "Total",
     "cancelBtn": "Cancelar pedido",
-    "cancelHint": "Você pode cancelar até ele sair da cozinha.",
+    "cancelHint": "Você pode cancelar até a cozinha começar a prepará-lo.",
+    "cancelInKitchen": "Seu pedido já entrou na cozinha e não pode ser cancelado.",
     "cancelConfirm": "Tem certeza que quer cancelar seu pedido?\n\nA cozinha vai parar de prepará-lo.",
     "cancelling": "Cancelando...",
     "cancelFail": "Não foi possível cancelar o pedido. Tente novamente.",
@@ -350,7 +352,8 @@
     "yourOrder": "Your order",
     "total": "Total",
     "cancelBtn": "Cancel order",
-    "cancelHint": "You can cancel until it leaves the kitchen.",
+    "cancelHint": "You can cancel until the kitchen starts preparing it.",
+    "cancelInKitchen": "Your order is already in the kitchen and can't be cancelled.",
     "cancelConfirm": "Are you sure you want to cancel your order?\n\nThe kitchen will stop preparing it.",
     "cancelling": "Cancelling...",
     "cancelFail": "The order could not be cancelled. Please try again.",
@@ -508,7 +511,7 @@
         }
 
         // El cliente solo puede cancelar mientras el pedido no salió de cocina (el servidor lo vuelve a validar)
-        const CANCELLABLE = ['pending', 'confirmed', 'preparing'];
+        const CANCELLABLE = ['pending', 'confirmed']; // 'preparing' = la cocina ya empezó: no se puede cancelar
 
         let currentOrder = null;
         let countdownInterval = null;
@@ -650,6 +653,9 @@
                     <button class="cancel-btn" id="cancelOrderBtn" onclick="cancelOrder()">✋ ${t('cancelBtn')}</button>
                     <div class="cancel-hint">${t('cancelHint')}</div>
                 </div>`;
+            } else if (order.status === 'preparing') {
+                // La cocina ya empezó: no hay botón, se avisa el motivo
+                html += `<div class="cancel-section"><div class="cancel-hint" style="font-size:13px;color:#b45309;font-weight:600">🔥 ${t('cancelInKitchen')}</div></div>`;
             }
 
             content.innerHTML = html;
@@ -669,7 +675,8 @@
                 const resp = await fetch(`${FN}/tienda/order/${orderId}/cancel`, { method: 'POST' });
                 const data = await resp.json().catch(() => ({}));
                 if (!resp.ok || !data.success) {
-                    alert(t('cancelFail'));
+                    // 409: la cocina ya empezó (o el pedido ya avanzó) -> se explica por qué no se puede
+                    alert(data.code === 'not_cancellable' ? t('cancelInKitchen') : t('cancelFail'));
                 }
             } catch (e) {
                 alert(t('cancelFailConn'));

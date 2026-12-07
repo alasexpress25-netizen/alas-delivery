@@ -475,7 +475,8 @@
                 errorNotFound: 'No se encontró el pedido',
                 errorLoad: 'Error al cargar el pedido',
                 cancelLabel: 'Cancelar pedido',
-                cancelHint: 'Podés cancelarlo hasta que salga de la cocina',
+                cancelHint: 'Podés cancelarlo hasta que la cocina empiece a prepararlo',
+                cancelInKitchen: 'Tu pedido ya entró a cocina y no puede cancelarse.',
                 cancelConfirm: '¿Seguro que querés cancelar tu pedido? La cocina dejará de prepararlo.',
                 cancelWorking: 'Cancelando...',
                 cancelError: 'No se pudo cancelar el pedido. Probá de nuevo.',
@@ -503,7 +504,8 @@
                 errorNotFound: 'Order not found',
                 errorLoad: 'Error loading order',
                 cancelLabel: 'Cancel order',
-                cancelHint: 'You can cancel until it leaves the kitchen',
+                cancelHint: 'You can cancel until the kitchen starts preparing it',
+                cancelInKitchen: 'Your order is already in the kitchen and can\'t be cancelled.',
                 cancelConfirm: 'Are you sure you want to cancel your order? The kitchen will stop preparing it.',
                 cancelWorking: 'Cancelling...',
                 cancelError: 'The order could not be cancelled. Please try again.',
@@ -531,7 +533,8 @@
                 errorNotFound: 'Pedido não encontrado',
                 errorLoad: 'Erro ao carregar o pedido',
                 cancelLabel: 'Cancelar pedido',
-                cancelHint: 'Você pode cancelar até ele sair da cozinha',
+                cancelHint: 'Você pode cancelar até a cozinha começar a prepará-lo',
+                cancelInKitchen: 'Seu pedido já entrou na cozinha e não pode ser cancelado.',
                 cancelConfirm: 'Tem certeza que quer cancelar seu pedido? A cozinha vai parar de prepará-lo.',
                 cancelWorking: 'Cancelando...',
                 cancelError: 'Não foi possível cancelar o pedido. Tente novamente.',
@@ -565,7 +568,7 @@
         const DELIVERY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery', 'delivered'];
         const TAKEAWAY_FLOW = ['pending', 'confirmed', 'preparing', 'ready_for_pickup', 'delivered'];
         // El cliente solo puede cancelar mientras el pedido no salió de cocina (el servidor lo vuelve a validar)
-        const CANCELLABLE = ['pending', 'confirmed', 'preparing'];
+        const CANCELLABLE = ['pending', 'confirmed']; // 'preparing' = la cocina ya empezó: no se puede cancelar
 
         const STATUS_EMOJIS = {
             pending: '⏳',
@@ -662,8 +665,11 @@
 
                 // Botón cancelar: solo antes de que el pedido salga de cocina
                 const canCancel = CANCELLABLE.includes(effectiveStatus);
+                const inKitchen = effectiveStatus === 'preparing';
                 document.getElementById('cancelBtn').style.display = canCancel ? 'flex' : 'none';
-                document.getElementById('cancelHint').style.display = canCancel ? 'block' : 'none';
+                const hintEl = document.getElementById('cancelHint');
+                hintEl.textContent = inKitchen ? t('cancelInKitchen') : t('cancelHint');
+                hintEl.style.display = (canCancel || inKitchen) ? 'block' : 'none';
 
                 // Announce status change
                 if (isFirst) {
@@ -757,7 +763,7 @@
             try {
                 const resp = await fetch(`${FN}/tienda/order/${orderId}/cancel`, { method: 'POST' });
                 const data = await resp.json().catch(() => ({}));
-                if (!resp.ok || !data.success) alert(data.error || t('cancelError'));
+                if (!resp.ok || !data.success) alert(data.code === 'not_cancellable' ? t('cancelInKitchen') : (data.error || t('cancelError')));
             } catch (e) {
                 alert(t('cancelError'));
             }
