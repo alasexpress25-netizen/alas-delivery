@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike, ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike, ChevronDown, ChevronRight, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -9,8 +9,10 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useShiftT } from '@/lib/cashShiftI18n';
 import { useFinT } from '@/lib/financeI18n';
+import { usePrintT } from '@/lib/printI18n';
 import { pinInputProps } from '@/lib/pinInput';
 import { useReconnectRefresh } from '@/hooks/useReconnectRefresh';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 const money = (n) => {
   const v = Number(n || 0);
@@ -20,6 +22,30 @@ const toNum = (v) => Number(String(v).replace(',', '.'));
 const cleanName = (n) => (n && !String(n).includes('@') ? n : '');
 const pinField = 'w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-slate-500 outline-none';
 const selectCls = 'w-full p-3 border border-slate-300 rounded-lg text-slate-900 bg-white';
+
+const buildShiftPrintDoc = (detail, restaurantName) => {
+  const { shift = {}, totals = {}, handover } = detail || {};
+  const isHandover = Boolean(handover || shift.handover_incoming);
+  const opened = cleanName(shift.opened_by_name);
+  const closed = cleanName(shift.closed_by_name);
+  const actorLabel = isHandover
+    ? `${opened || '—'} → ${closed || shift.handover_incoming || '—'}`
+    : (opened && closed && opened !== closed ? `${opened} → ${closed}` : (closed || opened || '—'));
+  return {
+    kind: 'shift',
+    restaurantName,
+    isHandover,
+    actorLabel,
+    openedAt: shift.opened_at,
+    closedAt: shift.closed_at,
+    totals,
+    expectedCash: shift.expected_cash,
+    countedCash: shift.counted_cash,
+    difference: shift.difference,
+    agreed: handover ? handover.agreed : shift.handover_agreed,
+    notes: handover?.comment || shift.close_notes,
+  };
+};
 
 const DiffIcon = ({ difference, st }) => {
   const d = Number(difference || 0);
@@ -102,6 +128,7 @@ const fetchFilteredShiftHistory = async (rid, range) => {
 const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => {
   const st = useShiftT();
   const ft = useFinT();
+  const pt = usePrintT();
   const { toast } = useToast();
   const { formatDateTime, getCurrentDateLocal, getDateRangeForDay } = useSettings();
   const { user } = useAuth();
@@ -128,6 +155,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(false);
   const [dlg, setDlg] = useState(null); // 'handover' | 'close' | 'history' | 'cashiers' | 'driver_settlement' | 'drivers'
+  const [printDoc, setPrintDoc] = useState(null);
 
   const loadRecent = useCallback(async (overrideFilter) => {
     if (!rid) return;
@@ -225,15 +253,27 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     setDlg('history');
   };
 
+  const printShiftById = useCallback(async (shiftId) => {
+    if (!shiftId) return;
+    const { data: det } = await supabase.rpc('cash_shift_detail', { p_shift_id: shiftId });
+    if (det?.ok) setPrintDoc(buildShiftPrintDoc(det, restaurant?.name));
+  }, [restaurant?.name]);
+
+  const handleShiftClosed = useCallback((closedShiftId) => {
+    load();
+    if (closedShiftId) printShiftById(closedShiftId);
+  }, [load, printShiftById]);
+
   const dlgs = (
     <>
       <HandoverDialog open={dlg === 'handover'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
-        shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={load} />
+        shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={handleShiftClosed} />
       <CloseShiftDialog open={dlg === 'close'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
-        shift={data?.shift} totals={data?.totals} onDone={load} />
+        shift={data?.shift} totals={data?.totals} onDone={handleShiftClosed} />
       <ShiftHistoryDialog open={dlg === 'history'} onClose={() => { setDlg(null); setHistoryShiftId(null); setHistoryInitFilter(null); }}
-        rid={rid} st={st} ft={ft} formatDateTime={formatDateTime} getCurrentDateLocal={getCurrentDateLocal}
-        getDateRangeForDay={getDateRangeForDay} initialShiftId={historyShiftId} initialFilter={historyInitFilter} />
+        rid={rid} st={st} ft={ft} pt={pt} formatDateTime={formatDateTime} getCurrentDateLocal={getCurrentDateLocal}
+        getDateRangeForDay={getDateRangeForDay} initialShiftId={historyShiftId} initialFilter={historyInitFilter}
+        onPrintDetail={(det) => setPrintDoc(buildShiftPrintDoc(det, restaurant?.name))} />
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
       <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
@@ -241,6 +281,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         onOpenDrivers={() => setDlg('drivers')} onDone={load} />
       <DriversDialog open={dlg === 'drivers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         drivers={drivers} onChanged={load} />
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </>
   );
 
@@ -300,8 +341,10 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
           filter={recentFilter}
           onFilterChange={handleRecentFilterChange}
           st={st}
+          pt={pt}
           formatDateTime={formatDateTime}
           onSelect={(id) => openHistory(id, recentFilter)}
+          onPrint={printShiftById}
           onViewAll={() => openHistory(null, recentFilter)}
         />
         {dlgs}
@@ -436,8 +479,10 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         filter={recentFilter}
         onFilterChange={handleRecentFilterChange}
         st={st}
+        pt={pt}
         formatDateTime={formatDateTime}
         onSelect={(id) => openHistory(id, recentFilter)}
+        onPrint={printShiftById}
         onViewAll={() => openHistory(null, recentFilter)}
       />
       {dlgs}
@@ -550,7 +595,7 @@ const TotalSummaryCard = ({ totals, expected, positive, drvNet, st, defaultOpen 
   );
 };
 
-const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st, formatDateTime, onSelect, onViewAll, defaultOpen = true }) => {
+const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st, pt, formatDateTime, onSelect, onPrint, onViewAll, defaultOpen = true }) => {
   const [open, setOpen] = useState(defaultOpen);
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -594,11 +639,13 @@ const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st,
                   : (opened && closed && opened !== closed ? `${opened} → ${closed}` : (closed || opened || '—'));
                 const note = s.handover_comment || s.close_notes;
                 return (
-                  <button
+                  <div
                     key={s.id}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => onSelect(s.id)}
-                    className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3"
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id); } }}
+                    className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3 cursor-pointer"
                   >
                     <DiffIcon difference={d} st={st} />
                     <div className="min-w-0 flex-1">
@@ -610,7 +657,20 @@ const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st,
                           </span>
                           <span className="font-medium text-slate-800 truncate">{actorLabel}</span>
                         </div>
-                        <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(s.closed_at)}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(s.closed_at)}</span>
+                          {onPrint && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); onPrint(s.id); }}
+                              title={pt('print_shift')}
+                              aria-label={pt('print_shift')}
+                              className="p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors"
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">
                         {money(s.expected_cash)} / {money(s.counted_cash)} · {st('ho_diff')}:{' '}
@@ -623,7 +683,7 @@ const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st,
                       </p>
                       {note && <p className="text-xs text-slate-500 italic mt-0.5">“{note}”</p>}
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -801,7 +861,7 @@ const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers
     if (!data?.ok) { if (data?.code === 'no_open_shift') onDone(); return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) }); }
     notifyCashDiffPush(data.notification_id);
     toast({ title: Number(data.difference || 0) === 0 ? st('ho_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
-    onClose(); onDone();
+    onClose(); onDone(shift.id);
   };
 
   return (
@@ -886,7 +946,7 @@ const CloseShiftDialog = ({ open, onClose, rid, st, toast, shift, totals, onDone
     if (!data?.ok) { if (data?.code === 'no_open_shift') onDone(); return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) }); }
     notifyCashDiffPush(data.notification_id);
     toast({ title: Number(data.difference || 0) === 0 ? st('close_done') : `${st('ho_done_diff')}: ${money(data.difference)}` });
-    onClose(); onDone();
+    onClose(); onDone(shift.id);
   };
 
   return (
@@ -940,11 +1000,13 @@ const ShiftHistoryDialog = ({
   rid,
   st,
   ft,
+  pt,
   formatDateTime,
   getCurrentDateLocal,
   getDateRangeForDay,
   initialShiftId = null,
   initialFilter = null,
+  onPrintDetail,
 }) => {
   const [shifts, setShifts] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
@@ -1001,7 +1063,7 @@ const ShiftHistoryDialog = ({
         {loadingDetail ? (
           <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
         ) : detail ? (
-          <ShiftDetailView detail={detail} st={st} ft={ft} formatDateTime={formatDateTime} />
+          <ShiftDetailView detail={detail} st={st} ft={ft} pt={pt} formatDateTime={formatDateTime} onPrint={onPrintDetail} />
         ) : loadingList ? (
           <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
         ) : shifts.length === 0 ? (
@@ -1055,7 +1117,7 @@ const ShiftHistoryDialog = ({
   );
 };
 
-const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
+const ShiftDetailView = ({ detail, st, ft, pt, formatDateTime, onPrint }) => {
   const { shift, totals = {}, movements = [], cash_expenses: cashExpenses = [], driver_settlements: driverSettlements = [], handover } = detail;
   const d = Number(shift.difference || 0);
   const drvNet = Number(totals.driver_settlement_net || 0);
@@ -1069,7 +1131,7 @@ const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
         <div className="flex items-start gap-3">
           <DiffIcon difference={d} st={st} />
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <p className="font-bold text-slate-900">
               {cleanName(shift.opened_by_name) || '—'} → {cleanName(shift.closed_by_name) || '—'}
             </p>
@@ -1077,6 +1139,17 @@ const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
               {st('history_opened')}: {formatDateTime(shift.opened_at)} · {st('history_closed')}: {formatDateTime(shift.closed_at)}
             </p>
           </div>
+          {onPrint && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => onPrint(detail)}
+              className="shrink-0 bg-white text-slate-700"
+            >
+              <Printer className="w-4 h-4 mr-1.5" />{pt('print_shift')}
+            </Button>
+          )}
         </div>
         <div className="grid grid-cols-3 gap-2 pt-2 text-center">
           <div className="bg-white rounded-lg p-2 border border-slate-200">

@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, UtensilsCrossed, Plus, Minus, Trash2, CreditCard, DollarSign, Search, Check } from 'lucide-react';
+import { ShoppingCart, UtensilsCrossed, Plus, Minus, Trash2, CreditCard, DollarSign, Search, Check, Printer, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
+import { usePrintT } from '@/lib/printI18n';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 const AdminQuickSale = ({ restaurant }) => {
   const { toast } = useToast();
   const { t } = useSettings();
+  const pt = usePrintT();
   const [menuItems, setMenuItems] = useState([]);
   const [paymentMethods, setPaymentMethods] = useState([]);
   const [cart, setCart] = useState([]);
@@ -16,6 +19,8 @@ const AdminQuickSale = ({ restaurant }) => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [mobileView, setMobileView] = useState('products'); // 'products' or 'cart' - for mobile toggle
+  const [lastSalePrint, setLastSalePrint] = useState(null);
+  const [printDoc, setPrintDoc] = useState(null);
 
   useEffect(() => {
     if (restaurant) {
@@ -223,6 +228,15 @@ const AdminQuickSale = ({ restaurant }) => {
         className: "bg-green-600 text-white"
       });
 
+      setLastSalePrint({
+        items: saleItems,
+        subtotal,
+        finalAmount,
+        methodName: method?.name || '—',
+        customerName: customerName.trim(),
+        date: new Date().toISOString(),
+      });
+
       // Reset
       setCart([]);
       setCustomerName('');
@@ -327,6 +341,66 @@ const AdminQuickSale = ({ restaurant }) => {
           className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
         />
       </div>
+
+      {lastSalePrint && (
+        <div className="mb-4 bg-emerald-950/70 border border-emerald-700/60 rounded-xl p-3 flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold text-emerald-300 truncate">
+              {t('sale_success')} · ${Number(lastSalePrint.finalAmount || 0).toFixed(2)}
+            </p>
+            {lastSalePrint.customerName && (
+              <p className="text-[11px] text-slate-300 truncate">{lastSalePrint.customerName}</p>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPrintDoc({
+                kind: 'kitchen',
+                restaurantName: restaurant?.name,
+                channelLabel: pt('counter_lbl'),
+                customerName: lastSalePrint.customerName,
+                date: lastSalePrint.date,
+                items: lastSalePrint.items,
+              })}
+              className="h-7 px-2 text-xs bg-slate-800 border-slate-600 text-white hover:bg-slate-700"
+            >
+              <Printer className="w-3.5 h-3.5 mr-1" />{pt('print_kitchen')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPrintDoc({
+                kind: 'receipt',
+                restaurantName: restaurant?.name,
+                restaurantPhone: restaurant?.phone,
+                restaurantAddress: restaurant?.address,
+                channelLabel: pt('counter_lbl'),
+                customerName: lastSalePrint.customerName,
+                date: lastSalePrint.date,
+                items: lastSalePrint.items,
+                subtotal: lastSalePrint.subtotal,
+                finalAmount: lastSalePrint.finalAmount,
+                methodName: lastSalePrint.methodName,
+              })}
+              className="h-7 px-2 text-xs bg-emerald-700 border-emerald-600 text-white hover:bg-emerald-600"
+            >
+              <Printer className="w-3.5 h-3.5 mr-1" />{pt('print_receipt')}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setLastSalePrint(null)}
+              className="p-1 text-slate-400 hover:text-white"
+              aria-label={pt('close_btn')}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Cart Items */}
       <div className="flex-1 min-h-[96px] overflow-y-auto space-y-2 mb-4 pr-2 custom-scrollbar-dark">
@@ -513,6 +587,7 @@ const AdminQuickSale = ({ restaurant }) => {
         .custom-scrollbar-dark::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar-dark::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
       `}</style>
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };

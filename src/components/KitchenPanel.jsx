@@ -7,10 +7,13 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
-import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Volume2, VolumeX, XCircle, RefreshCw } from 'lucide-react';
+import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Volume2, VolumeX, XCircle, RefreshCw, Printer } from 'lucide-react';
 import { useKitchenVoice } from '@/hooks/useKitchenVoice';
 import { useToast } from '@/components/ui/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+import PrintTicketDialog, { PrintWidthToggle } from '@/components/PrintTicketDialog';
+import { usePrintT } from '@/lib/printI18n';
+import { getSavedPrintWidth } from '@/lib/printThermal';
 
 const KITCHEN_EXTRA_I18N = {
   es: {
@@ -60,9 +63,12 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
   const { t, lang, setScope, getBusinessDayStart, formatTime } = useSettings();
   const kt = KITCHEN_EXTRA_I18N[lang] || KITCHEN_EXTRA_I18N.es;
+  const pt = usePrintT();
   const { toast } = useToast();
   const [orders, setOrders] = useState([]);
   const [view, setView] = useState('todo'); // todo, done
+  const [printDoc, setPrintDoc] = useState(null);
+  const [printWidth, setPrintWidth] = useState(getSavedPrintWidth);
   const { voiceEnabled, toggleVoice, announceNewOrder, dictateOrder } = useKitchenVoice();
   const lastFetchRef = useRef(Date.now());
   // Para avisar a cocina cuando un pedido se cancela (la primera carga no avisa)
@@ -389,6 +395,25 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
   );
   const cancelledOrders = onlyKitchenOrders(orders.filter(isCancelledOrder));
 
+  const openKitchenPrint = (order, cocinaItems) => {
+    const isDeliv = order.source === 'delivery' && order.delivery_id;
+    const isTake = order.order_mode?.includes('takeaway');
+    const channelLabel = isDeliv
+      ? `${isTake ? pt('pickup_lbl') : pt('delivery_lbl')} #${order.table_number}`
+      : String(order.table_number || '').toUpperCase() === 'MOSTRADOR'
+        ? pt('counter_lbl')
+        : `${pt('table_lbl')} #${order.table_number}`;
+    setPrintDoc({
+      kind: 'kitchen',
+      restaurantName: restaurant?.name,
+      channelLabel,
+      date: order.created_at,
+      customerName: order.customer_name || order.group_name,
+      waiterName: order.waiter_name,
+      items: cocinaItems,
+    });
+  };
+
   return (
     <div className={embedded
       ? 'bg-slate-900 text-slate-100 rounded-3xl p-4 sm:p-6 shadow-xl border border-slate-800 space-y-4'
@@ -411,6 +436,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <PrintWidthToggle value={printWidth} onChange={setPrintWidth} />
             <Button
               variant="ghost"
               size="sm"
@@ -449,6 +475,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
           </div>
 
           <div className="flex items-center gap-2">
+            <PrintWidthToggle value={printWidth} onChange={setPrintWidth} />
             <Button
               variant="ghost"
               onClick={toggleVoice}
@@ -500,7 +527,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
               </div>
             ) : (
               todoOrders.map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} onPrint={openKitchenPrint} pt={pt} t={t} kt={kt} formatTime={formatTime} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
               ))
             )
           ) : view === 'cancelled' ? (
@@ -508,7 +535,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
               <div className="col-span-full text-center py-20 text-slate-600">{kt.no_cancelled}</div>
             ) : (
               cancelledOrders.slice().reverse().map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} readonly cancelled restaurant={restaurant} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} onPrint={openKitchenPrint} pt={pt} t={t} kt={kt} formatTime={formatTime} readonly cancelled restaurant={restaurant} />
               ))
             )
           ) : (
@@ -516,17 +543,18 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
               <div className="col-span-full text-center py-20 text-slate-600">{t('no_deliveries')}</div>
             ) : (
               doneOrders.slice().reverse().map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} readonly restaurant={restaurant} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} onPrint={openKitchenPrint} pt={pt} t={t} kt={kt} formatTime={formatTime} readonly restaurant={restaurant} />
               ))
             )
           )}
         </AnimatePresence>
       </div>
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };
 
-const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, kt, formatTime, readonly, cancelled, restaurant, dictateOrder, voiceEnabled }) => {
+const OrderCard = ({ order, onUpdateStatus, onStartPreparing, onPrint, pt, t, kt, formatTime, readonly, cancelled, restaurant, dictateOrder, voiceEnabled }) => {
   const elapsedMinutes = Math.floor((new Date() - new Date(order.created_at)) / 60000);
   const isLate = elapsedMinutes > 15;
   const isDelivery = order.source === 'delivery' && order.delivery_id;
@@ -565,16 +593,26 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, kt, formatTime,
             <p className="text-xs text-slate-300 mt-0.5">👤 {order.customer_name}</p>
           )}
         </div>
-        {!readonly && (
-          <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          {!cancelled && onPrint && (
+            <button
+              type="button"
+              onClick={() => onPrint(order, cocinaItems)}
+              title={pt?.('print_kitchen') || 'Comanda'}
+              className="bg-slate-700 hover:bg-slate-600 text-slate-100 p-2.5 rounded-lg transition-all hover:scale-105 active:scale-95"
+            >
+              <Printer className="w-5 h-5" />
+            </button>
+          )}
+          {!readonly && (
             <button
               onClick={() => onUpdateStatus(order.id, 'ready')}
               className="bg-green-600 hover:bg-green-500 text-white p-3 rounded-lg shadow-lg shadow-green-900/20 transition-all hover:scale-105 active:scale-95"
             >
               <CheckCircle2 className="w-6 h-6" />
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="space-y-3">

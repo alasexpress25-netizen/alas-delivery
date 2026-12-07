@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote, MessageCircle, Mic } from 'lucide-react';
+import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote, MessageCircle, Mic, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
+import { usePrintT } from '@/lib/printI18n';
 
 
 
@@ -28,6 +30,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const { toast } = useToast();
   const { t, formatTime } = useSettings();
+  const pt = usePrintT();
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -39,6 +42,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const [botLinks, setBotLinks] = useState({ chat: '', voice: '' });
   const [botCopied, setBotCopied] = useState(null);
   const [drivers, setDrivers] = useState([]);
+  const [printDoc, setPrintDoc] = useState(null);
   const lastFetchRef = useRef(Date.now());
 
   // Check if share is supported
@@ -1034,12 +1038,59 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                       ))}
                     </select>
                   )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const isTakeaway = order.order_mode?.includes('takeaway');
+                    setPrintDoc({
+                      kind: 'kitchen',
+                      restaurantName: restaurant?.name,
+                      channelLabel: `${isTakeaway ? pt('pickup_lbl') : pt('delivery_lbl')} #${order.id?.slice(0, 6).toUpperCase()}`,
+                      date: order.created_at,
+                      customerName: customer?.name || order._customer_name,
+                      items: order.items || [],
+                      notes: order.delivery_notes,
+                    });
+                  }}
+                  className="h-11 border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  {pt('print_kitchen')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    const isTakeaway = order.order_mode?.includes('takeaway');
+                    setPrintDoc({
+                      kind: 'receipt',
+                      restaurantName: restaurant?.name,
+                      restaurantPhone: restaurant?.phone,
+                      restaurantAddress: restaurant?.address,
+                      channelLabel: `${isTakeaway ? pt('pickup_lbl') : pt('delivery_lbl')} #${order.id?.slice(0, 6).toUpperCase()}`,
+                      date: order.created_at,
+                      customerName: customer?.name || order._customer_name,
+                      address: !isTakeaway ? (order.delivery_address || customer?.address) : '',
+                      items: order.items || [],
+                      subtotal: order.total_amount,
+                      finalAmount: order.total_amount,
+                      methodName: order.payment_method === 'transfer' ? 'Transferencia' : 'Efectivo',
+                      notes: order.delivery_notes,
+                    });
+                  }}
+                  className="h-11 border-slate-200 text-slate-700 hover:bg-slate-50 gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  {pt('print_receipt')}
+                </Button>
               </div>
             </div>
             );
           })
         )}
       </div>
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };

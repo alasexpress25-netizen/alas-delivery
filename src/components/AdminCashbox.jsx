@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { Calendar as CalendarIcon, CalendarClock, ChevronDown, ChevronRight } from 'lucide-react';
+import { Calendar as CalendarIcon, CalendarClock, ChevronDown, ChevronRight, Printer } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useSalonT } from '@/lib/salonI18n';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { useFinT } from '@/lib/financeI18n';
+import { usePrintT } from '@/lib/printI18n';
 import { evaluateSchedules } from '@/lib/fixedExpenses';
 import CashExpenses from '@/components/CashExpenses';
 import CashIncomes from '@/components/CashIncomes';
 import CashShiftPanel from '@/components/CashShiftPanel';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 // El canal sale del propio pago (una sola tabla, sin duplicados): MOSTRADOR = venta rapida, DELIVERY/RETIRO = pedidos a domicilio o para retirar, el resto = mesas del salon.
 const channelOf = (p) => {
@@ -49,6 +51,7 @@ const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
   const [draft, setDraft] = useState({ status: 'paid', reason: '' });
   const [saving, setSaving] = useState(false);
   const ft = useFinT();
+  const pt = usePrintT();
   const [section, setSection] = useState('payments');   // payments | expenses | incomes
   const [period, setPeriod] = useState('day');          // day | month
   const [expenses, setExpenses] = useState([]);
@@ -59,6 +62,7 @@ const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
   const [fixedPaidRows, setFixedPaidRows] = useState([]);
   const [hasOpenShift, setHasOpenShift] = useState(false);
   const [shiftTick, setShiftTick] = useState(0);
+  const [printDoc, setPrintDoc] = useState(null);
 
   useEffect(() => {
     if (openExpensesTick > 0) setSection('expenses');
@@ -354,6 +358,33 @@ const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
                           {/* Expandable Items Detail */}
                           {expandedPayment === pay.id && (
                             <div className="bg-slate-50 px-4 py-3 border-t border-slate-200">
+                              <div className="flex justify-end mb-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setPrintDoc({
+                                    kind: 'receipt',
+                                    restaurantName: restaurant?.name,
+                                    restaurantPhone: restaurant?.phone,
+                                    restaurantAddress: restaurant?.address,
+                                    date: pay.created_at,
+                                    channelLabel: channelOf(pay) === 'salon'
+                                      ? `${pt('table_lbl')} ${pay.table_number}`
+                                      : st(`ch_${channelOf(pay)}`),
+                                    customerName: pay.group_name,
+                                    items: Array.isArray(pay.items) ? pay.items : [],
+                                    subtotal: Number(pay.amount ?? pay.final_amount ?? 0),
+                                    finalAmount: Number(pay.final_amount ?? pay.amount ?? 0),
+                                    methodName: pay.payment_methods?.name,
+                                    statusLabel: !isPaid(pay) ? st(`pay_status_${statusOf(pay)}`) : undefined,
+                                    notes: pay.status_reason || undefined,
+                                  })}
+                                  className="text-slate-700 bg-white"
+                                >
+                                  <Printer className="w-3.5 h-3.5 mr-1.5" />{pt('print_receipt')}
+                                </Button>
+                              </div>
                               {pay.items && pay.items.length > 0 && (<>
                               <h4 className="font-bold text-slate-700 mb-2 text-sm">{t('sold_items')}</h4>
                               <div className="space-y-1">
@@ -435,6 +466,7 @@ const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
             </div>
         </div>
         </>)}
+        <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };

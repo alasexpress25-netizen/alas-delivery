@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { RefreshCw, Receipt, BellRing, Check, X, Wallet } from 'lucide-react';
+import { RefreshCw, Receipt, BellRing, Check, X, Wallet, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useCashierT } from '@/lib/cashierI18n';
+import { usePrintT } from '@/lib/printI18n';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 import WaitTimer from '@/components/ui/WaitTimer';
 // Una mesa puede tener varios pedidos de pago a la vez (uno por cliente). Compatible con el formato viejo (pay_request).
@@ -17,6 +19,7 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 // cashier_open_tables (lee) y cashier_collect_table (cobra, marca pagadas las comandas y libera la mesa).
 const CashierTables = ({ restaurant }) => {
   const st = useCashierT();
+  const pt = usePrintT();
   const { toast } = useToast();
   const { formatTime } = useSettings();
   const [tables, setTables] = useState([]);
@@ -28,6 +31,8 @@ const CashierTables = ({ restaurant }) => {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [offline, setOffline] = useState(false);
+  const [printDoc, setPrintDoc] = useState(null);
+  const [lastReceipt, setLastReceipt] = useState(null);
   const lastFetch = useRef(0);
 
   const load = useCallback(async () => {
@@ -82,6 +87,15 @@ const CashierTables = ({ restaurant }) => {
     : method?.modifier_type === 'tax' ? 1 + (method.modifier_value || 0) / 100 : 1;
   const finalAmount = Math.round(subtotal * (1 - pct / 100) * modFactor * 100) / 100;
 
+  const pickedItems = useMemo(
+    () => pickedOrders.flatMap((o) => (o.items || []).map((it) => ({
+      name: it.name,
+      qty: Number(it.qty || it.quantity || 1),
+      price: Number(it.price || 0),
+    }))),
+    [pickedOrders]
+  );
+
   const collect = async () => {
     if (!picked.length) return toast({ variant: 'destructive', title: st('error'), description: st('pick_orders') });
     if (!methodId) return toast({ variant: 'destructive', title: st('error'), description: st('pick_method') });
@@ -98,6 +112,18 @@ const CashierTables = ({ restaurant }) => {
       return;
     }
     toast({ title: st('collected'), description: `${money(data?.final)} · ${data?.table_freed ? st('table_freed') : st('table_open')}` });
+    setLastReceipt({
+      kind: 'receipt',
+      restaurantName: restaurant?.name,
+      restaurantPhone: restaurant?.phone,
+      restaurantAddress: restaurant?.address,
+      channelLabel: `${pt('table_lbl')} ${current.table_number}`,
+      date: new Date().toISOString(),
+      items: pickedItems,
+      subtotal,
+      finalAmount: Number(data?.final ?? finalAmount),
+      methodName: method?.name,
+    });
     setOpenTable(null);
     setPicked([]);
     load();
@@ -119,16 +145,61 @@ const CashierTables = ({ restaurant }) => {
 
   const toggle = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
+  const printDlg = (
+    <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
+  );
+
   if (current) {
     const orders = current.orders || [];
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-4 rounded-2xl shadow-sm">
           <div>
             <h2 className="text-xl font-bold text-slate-900">{st('table')} {current.table_number}</h2>
             {current.waiter_name && <p className="text-sm text-slate-500">{st('waiter')}: {current.waiter_name}</p>}
           </div>
-          <Button variant="outline" onClick={() => { setOpenTable(null); setPicked([]); }}>{st('cancel')}</Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!picked.length}
+              onClick={() => setPrintDoc({
+                kind: 'kitchen',
+                restaurantName: restaurant?.name,
+                channelLabel: `${pt('table_lbl')} ${current.table_number}`,
+                waiterName: current.waiter_name,
+                date: new Date().toISOString(),
+                items: pickedItems,
+              })}
+              className="text-slate-700"
+            >
+              <Printer className="w-4 h-4 mr-1.5" />{pt('print_kitchen')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!picked.length}
+              onClick={() => setPrintDoc({
+                kind: 'receipt',
+                isPreCheck: true,
+                restaurantName: restaurant?.name,
+                restaurantPhone: restaurant?.phone,
+                restaurantAddress: restaurant?.address,
+                channelLabel: `${pt('table_lbl')} ${current.table_number}`,
+                date: new Date().toISOString(),
+                items: pickedItems,
+                subtotal,
+                finalAmount,
+                methodName: method?.name,
+              })}
+              className="text-slate-700"
+            >
+              <Printer className="w-4 h-4 mr-1.5" />{pt('print_precheck')}
+            </Button>
+            <Button variant="outline" onClick={() => { setOpenTable(null); setPicked([]); }}>{st('cancel')}</Button>
+          </div>
         </div>
 
         {requestsOf(current).map((pr) => (
@@ -197,6 +268,7 @@ const CashierTables = ({ restaurant }) => {
             <Check className="w-5 h-5 mr-2" />{busy ? st('collecting') : st('collect')}
           </Button>
         </div>
+        {printDlg}
       </div>
     );
   }
@@ -207,6 +279,32 @@ const CashierTables = ({ restaurant }) => {
         <h2 className="text-xl font-bold text-slate-900">{st('title')}</h2>
         <Button variant="outline" size="sm" onClick={load}><RefreshCw className="w-4 h-4 mr-2" />{st('refresh')}</Button>
       </div>
+      {lastReceipt && (
+        <div className="bg-emerald-50 border border-emerald-300 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-sm">
+          <span className="font-medium text-emerald-900 truncate">
+            {lastReceipt.channelLabel} · {money(lastReceipt.finalAmount)}
+          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPrintDoc(lastReceipt)}
+              className="h-8 bg-white border-emerald-400 text-emerald-900 hover:bg-emerald-100"
+            >
+              <Printer className="w-3.5 h-3.5 mr-1.5" />{pt('last_receipt')}
+            </Button>
+            <button
+              type="button"
+              onClick={() => setLastReceipt(null)}
+              className="p-1 text-emerald-700 hover:text-emerald-900"
+              aria-label={pt('close_btn')}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
       {offline && <p className="text-sm text-amber-600 px-2">{st('offline')}</p>}
       {tables.length === 0 ? (
         <div className="bg-white rounded-2xl shadow-sm p-8 text-center text-slate-400">{st('none')}</div>
@@ -236,6 +334,7 @@ const CashierTables = ({ restaurant }) => {
           })}
         </div>
       )}
+      {printDlg}
     </div>
   );
 };
