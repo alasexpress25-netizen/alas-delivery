@@ -1,15 +1,16 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { Loader2, ShieldAlert, RefreshCw, LogOut, SearchCheck, Check, CreditCard, Clock } from 'lucide-react';
+import { Loader2, ShieldAlert, RefreshCw, LogOut, SearchCheck, Check, CreditCard, Clock, Sparkles, Mail } from 'lucide-react';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import SubscriptionPanel from './SubscriptionPanel';
+import ChangeAccountEmailDialog from './ChangeAccountEmailDialog';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useToast } from '@/components/ui/use-toast';
 import { motion } from 'framer-motion';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, fetchPlansWithFull, isFullPackage, planCheckoutId } from '@/lib/subscription';
 
 const TRIAL_TXT = {
     es: { left: (n) => `Prueba gratis: te quedan ${n} ${n === 1 ? 'día' : 'días'}`, cta: 'Suscribirme' },
@@ -18,12 +19,15 @@ const TRIAL_TXT = {
 };
 
 const SubscriptionBlocker = ({ children }) => {
-    const { restaurant, loading: authLoading, signOut } = useAuth();
+    const { restaurant, user, loading: authLoading, signOut } = useAuth();
     const { lang } = useSettings();
     const { toast } = useToast();
     const [status, setStatus] = useState('loading');
     const [subscription, setSubscription] = useState(null);
     const [access, setAccess] = useState(null); // { state: 'paid' | 'trial' | 'expired', trialEndsAt }
+    const [plans, setPlans] = useState([]);
+    const [fullPendingMsg, setFullPendingMsg] = useState(false);
+    const [emailDialogOpen, setEmailDialogOpen] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [paymentSuccess, setPaymentSuccess] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
@@ -31,6 +35,12 @@ const SubscriptionBlocker = ({ children }) => {
     const returnHandledRef = useRef(false);
     const t = translations[lang] || translations.es;
     const mpConfig = getMpConfig(restaurant, lang);
+    const country = restaurant?.country || (lang === 'pt' ? 'BR' : 'AR');
+    const fullPlan = plans.find((p) => isFullPackage(p)) || null;
+    const basePlan = plans.find((p) => !p.is_addon && !isFullPackage(p) && planCheckoutId(p, country)) || null;
+    const commonCheckoutId = basePlan ? planCheckoutId(basePlan, country) : mpConfig.PLAN_ID;
+    const fullCheckoutId = fullPlan ? planCheckoutId(fullPlan, country) : null;
+    const fullPrice = fullPlan ? (mpConfig.CURRENCY === 'BRL' ? fullPlan.price_brl : fullPlan.price_ars) : null;
 
     // Una sola fuente de verdad: la función restaurant_access_state de la base
     // (la misma que usan tienda y bot). Devuelve { ok, state }.
@@ -93,6 +103,23 @@ const SubscriptionBlocker = ({ children }) => {
     const handleLogout = async () => {
         await signOut();
         navigate('/');
+    };
+
+    useEffect(() => {
+        if (!restaurant?.id) return;
+        let alive = true;
+        fetchPlansWithFull(supabase)
+            .then((rows) => { if (alive) setPlans(rows || []); })
+            .catch(() => {});
+        return () => { alive = false; };
+    }, [restaurant?.id]);
+
+    const handleSubscribeFull = () => {
+        if (fullCheckoutId) {
+            window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id, fullCheckoutId);
+            return;
+        }
+        setFullPendingMsg(true);
     };
 
     useEffect(() => {
@@ -165,11 +192,20 @@ const SubscriptionBlocker = ({ children }) => {
                         <span className="inline-flex items-center gap-2"><Clock className="w-4 h-4" />{tt.left(days)}</span>
                         <Button
                             size="sm"
-                            onClick={() => { window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id); }}
+                            onClick={() => { window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id, commonCheckoutId); }}
                             className="h-7 bg-blue-600 hover:bg-blue-700 text-white"
                         >
                             {tt.cta}
                         </Button>
+                        {fullCheckoutId && (
+                            <Button
+                                size="sm"
+                                onClick={handleSubscribeFull}
+                                className="h-7 bg-orange-600 hover:bg-orange-700 text-white"
+                            >
+                                <Sparkles className="w-3.5 h-3.5 mr-1" /> {t.full_plan_btn}
+                            </Button>
+                        )}
                     </div>
                     {children}
                 </>
@@ -201,13 +237,70 @@ const SubscriptionBlocker = ({ children }) => {
                             {t.subscription_expired_msg}
                         </p>
 
-                        {/* Botón principal: Suscribirme con Mercado Pago */}
-                        <Button 
-                            onClick={() => { window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id); }}
-                            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold h-12 text-base mb-6 shadow-lg"
-                        >
-                            <CreditCard className="w-5 h-5 mr-2" /> {t.subscribe_with_mp || 'Suscribirme con'} {mpConfig.LABEL}
-                        </Button>
+                        {/* Suscripción Mensual Común */}
+                        <div className="space-y-3 mb-5 text-left">
+                            <Button 
+                                onClick={() => { window.location.href = buildCheckoutUrl(mpConfig, restaurant?.id, commonCheckoutId); }}
+                                className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold h-12 text-base shadow-lg"
+                            >
+                                <CreditCard className="w-5 h-5 mr-2 shrink-0" />
+                                <span className="truncate">{t.common_plan_title} · {mpConfig.LABEL}</span>
+                            </Button>
+
+                            {/* Suscripción Full (toda la app) */}
+                            <div className="rounded-xl border-2 border-orange-500 bg-orange-50/70 p-3.5 space-y-2 shadow-sm">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-xs font-extrabold text-orange-700 tracking-wide uppercase flex items-center gap-1">
+                                        <Sparkles className="w-3.5 h-3.5" /> {t.full_plan_badge}
+                                    </span>
+                                    {fullPrice != null && Number(fullPrice) > 0 && (
+                                        <span className="text-xs font-extrabold text-slate-900">
+                                            ${Number(fullPrice).toLocaleString()} {mpConfig.CURRENCY}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-xs text-slate-700">{t.full_plan_desc}</p>
+                                <Button
+                                    onClick={handleSubscribeFull}
+                                    className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold h-11 text-sm shadow"
+                                >
+                                    <Sparkles className="w-4 h-4 mr-2 shrink-0" /> {t.full_plan_btn}
+                                </Button>
+                                {fullPendingMsg && !fullCheckoutId && (
+                                    <p className="text-xs text-amber-800 bg-amber-100/90 border border-amber-200 rounded-lg p-2">
+                                        {lang === 'en'
+                                          ? 'The Full plan checkout is not enabled yet. You will be able to subscribe soon.'
+                                          : lang === 'pt'
+                                            ? 'O plano completo ainda não está disponível para pagamento. Em breve você poderá assiná-lo.'
+                                            : 'El plan full todavía no está disponible para pagar en Mercado Pago. Pronto vas a poder contratarlo.'}
+                                    </p>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Email de la cuenta / Mercado Pago + cambio seguro */}
+                        <div className="bg-blue-50/80 border border-blue-200 rounded-xl p-3.5 mb-5 text-left space-y-2">
+                            <div className="flex items-start gap-2 text-xs text-blue-900">
+                                <Mail className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-bold text-blue-900">{t.blocker_email_mismatch_title}</p>
+                                    <p className="text-[11px] text-blue-700 mt-0.5 leading-snug">{t.blocker_email_mismatch_desc}</p>
+                                    <p className="text-[11px] text-blue-700 mt-1.5">{t.pay_with_email}</p>
+                                    <p className="font-bold text-blue-950 truncate">{restaurant?.email || user?.email}</p>
+                                </div>
+                            </div>
+                            {!user?.app_metadata?.staff && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => setEmailDialogOpen(true)}
+                                    className="w-full h-8 text-xs border-blue-200 bg-white text-blue-700 hover:bg-blue-100"
+                                >
+                                    {t.change_email_btn}
+                                </Button>
+                            )}
+                        </div>
 
                         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm text-left">
                             <div className="flex items-start gap-3 mb-4">
@@ -259,6 +352,7 @@ const SubscriptionBlocker = ({ children }) => {
                      </div>
                 </div>
             </motion.div>
+            <ChangeAccountEmailDialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen} />
         </div>
     );
 };

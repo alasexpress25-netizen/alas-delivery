@@ -54,7 +54,7 @@ const LoadingFallback = () => {
 };
 
 const AppContent = () => {
-  const { restaurant, setClientRestaurant, loading, user, signOut } = useAuth();
+  const { restaurant, setClientRestaurant, loading, user, signOut, accountEditMode } = useAuth();
   const [activeRole, setActiveRole] = useState(null);
   const [pendingRole, setPendingRole] = useState(null);
   const [ownerToken, setOwnerTokenState] = useState(() => getOwnerToken());
@@ -137,7 +137,7 @@ const AppContent = () => {
       <div className="min-h-screen bg-app-canvas text-slate-900 font-sans">
         <div className="container mx-auto px-2 sm:px-4 py-6">
           <Suspense fallback={<LoadingFallback />}>
-            {!activeRole ? (
+            {(!activeRole || (accountEditMode && !isStaffSession)) ? (
               <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} onOwnerAccess={setOwnerTokenState} />
             ) : (
               <>
@@ -169,10 +169,10 @@ const AppContent = () => {
       </div>
   );
 
-  // Staff roles accessed via QR skip subscription check
+  // Staff roles accessed via QR skip subscription check; owner editing account from Login bypasses blocker until finished
   const isStaffRole = activeRole && ['kitchen', 'cashier', 'delivery', 'driver', 'waiter'].includes(activeRole.role);
 
-  return restaurant && !isStaffRole ? (
+  return restaurant && !isStaffRole && !(accountEditMode && !isStaffSession) ? (
       <SubscriptionBlocker>
           {content}
       </SubscriptionBlocker>

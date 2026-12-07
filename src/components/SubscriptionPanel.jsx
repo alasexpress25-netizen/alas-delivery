@@ -7,7 +7,7 @@ import { Loader2, CalendarX, Clock } from 'lucide-react';
 import { motion } from 'framer-motion';
 import ModuleSummary from '@/components/ModuleSummary';
 import { translations } from '@/lib/translations';
-import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, offerablePlans, isFullPackage } from '@/lib/subscription';
+import { getMpConfig, buildCheckoutUrl, isSubscriptionCurrent, fetchLatestSubscription, fetchAccessInfo, trialDaysLeft, planCheckoutId, MODULE_LABELS, fetchActiveSubscriptions, offerablePlans, isFullPackage, fetchPlansWithFull } from '@/lib/subscription';
 
 const CANCELLED_TXT = {
   es: 'Suscripción cancelada: tu acceso sigue activo hasta el',
@@ -29,7 +29,8 @@ const FULL_TXT = {
         blocked: (d) => `You already have an active subscription${d ? ` (until ${d})` : ''}. Wait for it to expire and renew with the full plan.`,
         pending: 'The full plan is not available for payment yet. You will be able to subscribe soon.' },
   pt: { badge: '20% OFF', promo: 'Aproveite o benefício de 20% de desconto por tempo ilimitado, desbloqueie seu app e deixe-o completo.',
-        blocked: (d) => `Você já tem uma assinatura em dia${d ? ` (até ${d})` : ''}. Aguarde o vencimento e renove com o plano completo.` },
+        blocked: (d) => `Você já tem uma assinatura em dia${d ? ` (até ${d})` : ''}. Aguarde o vencimento e renove com o plano completo.`,
+        pending: 'O plano completo ainda não está disponível para pagamento. Em breve você poderá assiná-lo.' },
 };
 
 const TRIAL_TXT = {
@@ -112,12 +113,7 @@ const SubscriptionPanel = ({ restaurant, subscription: subscriptionProp = null, 
     let alive = true;
     (async () => {
       try {
-        const { data } = await supabase
-          .from('subscription_plans')
-          .select('*')
-          .eq('active', true)
-          .order('sort_order')
-          .order('price_mensual');
+        const data = await fetchPlansWithFull(supabase);
         if (alive) setPlans(data || []);
       } catch (error) {
         console.error('Error fetching plans:', error);

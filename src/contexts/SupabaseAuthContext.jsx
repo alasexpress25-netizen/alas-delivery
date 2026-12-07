@@ -12,6 +12,18 @@ export const AuthProvider = ({ children }) => {
   const [session, setSession] = useState(null);
   const [restaurant, setRestaurant] = useState(null); // Active Restaurant Context
   const [loading, setLoading] = useState(true);
+  const [accountEditMode, setAccountEditModeState] = useState(() => {
+    try { return sessionStorage.getItem('alas_account_edit_mode') === '1'; } catch { return false; }
+  });
+
+  const setAccountEditMode = useCallback((next) => {
+    const enabled = Boolean(next);
+    setAccountEditModeState(enabled);
+    try {
+      if (enabled) sessionStorage.setItem('alas_account_edit_mode', '1');
+      else sessionStorage.removeItem('alas_account_edit_mode');
+    } catch { /* ignore */ }
+  }, []);
 
   // Helper to get current language and translation
   const getTranslation = (key) => {
@@ -42,7 +54,40 @@ export const AuthProvider = ({ children }) => {
         .maybeSingle();
       
       if (profile && profile.restaurant_id && profile.restaurants) {
-        setRestaurant(profile.restaurants);
+        let restData = profile.restaurants;
+        const metaCountry = userObj?.user_metadata?.country;
+        if (!restData.country && metaCountry && ['AR', 'BR'].includes(metaCountry)) {
+          const { data: withCountry, error: countryErr } = await supabase
+            .from('restaurants')
+            .update({
+              country: metaCountry,
+              currency: metaCountry === 'BR' ? 'BRL' : 'ARS',
+              idioma: metaCountry === 'BR' ? 'pt' : 'es',
+              country_configured: true,
+            })
+            .eq('id', restData.id)
+            .select('*')
+            .maybeSingle();
+          if (!countryErr && withCountry) restData = withCountry;
+        }
+        const pendingSync = userObj?.user_metadata?.pending_email_sync;
+        if (
+          pendingSync &&
+          userObj?.email &&
+          userObj.email.toLowerCase() === String(pendingSync).toLowerCase()
+        ) {
+          if (String(restData.email || '').toLowerCase() !== userObj.email.toLowerCase()) {
+            const { data: synced, error: syncErr } = await supabase
+              .from('restaurants')
+              .update({ email: userObj.email })
+              .eq('id', restData.id)
+              .select('*')
+              .maybeSingle();
+            if (!syncErr && synced) restData = synced;
+          }
+          supabase.auth.updateUser({ data: { pending_email_sync: null } }).catch(() => {});
+        }
+        setRestaurant(restData);
         return;
       }
 
@@ -62,7 +107,22 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (rpcRestaurant) {
-        setRestaurant(rpcRestaurant);
+        let finalRest = rpcRestaurant;
+        if (!finalRest.country && meta?.country && ['AR', 'BR'].includes(meta.country)) {
+          const { data: withCountry, error: countryErr } = await supabase
+            .from('restaurants')
+            .update({
+              country: meta.country,
+              currency: meta.country === 'BR' ? 'BRL' : 'ARS',
+              idioma: meta.country === 'BR' ? 'pt' : 'es',
+              country_configured: true,
+            })
+            .eq('id', finalRest.id)
+            .select('*')
+            .maybeSingle();
+          if (!countryErr && withCountry) finalRest = withCountry;
+        }
+        setRestaurant(finalRest);
       } else {
         setRestaurant(null);
       }
@@ -197,14 +257,14 @@ export const AuthProvider = ({ children }) => {
   // createUser=false (login): un correo inexistente NO crea cuenta.
   // createUser=true (registro): crea el usuario y guarda el nombre del local en los metadatos;
   // el local se crea solo en el primer login (auto_setup_restaurant).
-  const sendOtp = useCallback(async ({ email, restaurantName, createUser }) => {
+  const sendOtp = useCallback(async ({ email, restaurantName, country, createUser }) => {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: !!createUser,
           emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}`,
-          ...(createUser ? { data: { restaurant_name: restaurantName, restaurant_email: email } } : {}),
+          ...(createUser ? { data: { restaurant_name: restaurantName, restaurant_email: email, ...(country ? { country } : {}) } } : {}),
         },
       });
       if (error) {
@@ -235,6 +295,102 @@ export const AuthProvider = ({ children }) => {
     }
   }, [toast]);
 
+  const requestEmailChange = useCallback(async (newEmail) => {
+    const clean = String(newEmail || '').trim().toLowerCase();
+    if (!clean || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+      return { error: new Error(getTranslation('change_email_invalid_error')) };
+    }
+    if (user?.email && user.email.toLowerCase() === clean) {
+      return { error: new Error(getTranslation('change_email_same_error')) };
+    }
+    try {
+      const { error } = await supabase.auth.updateUser(
+        {
+          email: clean,
+          data: { ...(user?.user_metadata || {}), pending_email_sync: clean },
+        },
+        { emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}` }
+      );
+      if (error) return { error };
+      return { success: true };
+    } catch (err) {
+      return { error: err };
+    }
+  }, [user]);
+
+  const confirmEmailChangeOtp = useCallback(async (newEmail, token) => {
+    const clean = String(newEmail || '').trim().toLowerCase();
+    const code = String(token || '').trim();
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: clean,
+        token: code,
+        type: 'email_change',
+      });
+      if (error) return { error };
+      const confirmedEmail = data?.user?.email || clean;
+      if (restaurant?.id && !user?.app_metadata?.staff) {
+        const { data: updatedRest, error: restErr } = await supabase
+          .from('restaurants')
+          .update({ email: confirmedEmail })
+          .eq('id', restaurant.id)
+          .select('*')
+          .maybeSingle();
+        if (!restErr && updatedRest) setRestaurant(updatedRest);
+        supabase.auth.updateUser({ data: { pending_email_sync: null } }).catch(() => {});
+      }
+      return { success: true, email: confirmedEmail };
+    } catch (err) {
+      return { error: err };
+    }
+  }, [restaurant?.id, user?.app_metadata?.staff]);
+
+  const syncRestaurantEmail = useCallback(async () => {
+    if (!restaurant?.id || !user?.email || user?.app_metadata?.staff) return { error: new Error('unauthorized') };
+    try {
+      const { data: updatedRest, error } = await supabase
+        .from('restaurants')
+        .update({ email: user.email })
+        .eq('id', restaurant.id)
+        .select('*')
+        .maybeSingle();
+      if (error) return { error };
+      if (updatedRest) setRestaurant(updatedRest);
+      return { success: true, email: user.email };
+    } catch (err) {
+      return { error: err };
+    }
+  }, [restaurant?.id, user?.email, user?.app_metadata?.staff]);
+
+  const updateRestaurantProfile = useCallback(async ({ name, country }) => {
+    if (!restaurant?.id || user?.app_metadata?.staff) {
+      return { error: new Error('unauthorized') };
+    }
+    const cleanName = String(name || '').trim();
+    const cleanCountry = String(country || '').trim().toUpperCase();
+    if (!cleanName) return { error: new Error(getTranslation('name_required')) };
+    if (!['AR', 'BR'].includes(cleanCountry)) return { error: new Error(getTranslation('country_required')) };
+    try {
+      const { data: updatedRest, error } = await supabase
+        .from('restaurants')
+        .update({
+          name: cleanName,
+          country: cleanCountry,
+          currency: cleanCountry === 'BR' ? 'BRL' : 'ARS',
+          idioma: cleanCountry === 'BR' ? 'pt' : 'es',
+          country_configured: true,
+        })
+        .eq('id', restaurant.id)
+        .select('*')
+        .maybeSingle();
+      if (error) return { error };
+      if (updatedRest) setRestaurant(updatedRest);
+      return { success: true, restaurant: updatedRest };
+    } catch (err) {
+      return { error: err };
+    }
+  }, [restaurant?.id, user?.app_metadata?.staff]);
+
   const signOut = useCallback(async () => {
     try {
       const { error } = await supabase.auth.signOut();
@@ -250,25 +406,32 @@ export const AuthProvider = ({ children }) => {
       console.error("Error signing out:", error);
     } finally {
       // Always clear local state
+      setAccountEditMode(false);
       setRestaurant(null);
       setUser(null);
       setSession(null);
     }
-  }, []);
+  }, [setAccountEditMode]);
 
   const value = useMemo(() => ({
     user,
     session,
     restaurant,
     loading,
+    accountEditMode,
+    setAccountEditMode,
     registerRestaurant,
     setClientRestaurant,
     refreshRestaurant,
     signIn,
     sendOtp,
     verifyOtp,
+    requestEmailChange,
+    confirmEmailChangeOtp,
+    syncRestaurantEmail,
+    updateRestaurantProfile,
     signOut
-  }), [user, session, restaurant, loading, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, signOut]);
+  }), [user, session, restaurant, loading, accountEditMode, setAccountEditMode, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, requestEmailChange, confirmEmailChangeOtp, syncRestaurantEmail, updateRestaurantProfile, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

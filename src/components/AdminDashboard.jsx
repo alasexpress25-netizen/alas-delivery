@@ -10,11 +10,13 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
+import ChangeAccountEmailDialog from '@/components/ChangeAccountEmailDialog';
 
 const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitlements, onEntitlementsReload, onGoSubscribe }) => {
   const { toast } = useToast();
   const { t, formatTime } = useSettings();
-  const { refreshRestaurant } = useAuth();
+  const { refreshRestaurant, user } = useAuth();
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [deliveryCounts, setDeliveryCounts] = useState({
     pending: 0,
     preparing: 0,
@@ -115,7 +117,6 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
         .from('restaurants')
         .update({
           name: settings.name,
-          email: settings.email,
           phone: settings.phone,
           address: settings.address,
           transfer_alias: settings.transfer_alias,
@@ -269,23 +270,31 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                             </div>
                         </div>
 
-                        {/* Email */}
+                        {/* Email (sincronizado con cuenta de acceso y Mercado Pago) */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Email</label>
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="text-xs font-semibold text-slate-500 uppercase">Email (Acceso y Mercado Pago)</label>
+                                {!user?.app_metadata?.staff && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setEmailDialogOpen(true)}
+                                        className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline"
+                                    >
+                                        {t('change_email_btn') || 'Cambiar email'}
+                                    </button>
+                                )}
+                            </div>
                             <div className="relative group">
                                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                 <input
-                                    type={(!showEmail && !isEditing) ? "password" : "email"}
-                                    value={settings.email}
-                                    readOnly={!isEditing}
-                                    onChange={(e) => setSettings(prev => ({...prev, email: e.target.value}))}
-                                    className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
+                                    type={!showEmail ? "password" : "email"}
+                                    value={restaurant?.email || settings.email}
+                                    readOnly
+                                    className="w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border bg-slate-50 border-transparent cursor-default text-slate-700"
                                 />
-                                {!isEditing && (
-                                    <button onClick={() => setShowEmail(!showEmail)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
-                                        {showEmail ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                                    </button>
-                                )}
+                                <button type="button" onClick={() => setShowEmail(!showEmail)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
+                                    {showEmail ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                                </button>
                             </div>
                         </div>
 
@@ -393,6 +402,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
 
       {/* Estado de avisos en dispositivos por puesto */}
       <PushDevicesCard restaurantId={restaurant?.id} />
+      <ChangeAccountEmailDialog open={emailDialogOpen} onOpenChange={setEmailDialogOpen} />
     </div>
   );
 };

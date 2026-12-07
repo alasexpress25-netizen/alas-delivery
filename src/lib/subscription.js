@@ -152,3 +152,32 @@ export function offerablePlans(plans, activeSubs) {
     return !hasBase;
   });
 }
+
+export const FALLBACK_FULL_PLAN = {
+  id: 'full_package_preview',
+  name: 'Paquete completo',
+  is_addon: false,
+  active: false,
+  modules: ['delivery', 'salon', 'inventory'],
+  mp_plan_id_ar: null,
+  mp_plan_id_br: null,
+  price_ars: null,
+  price_brl: null,
+};
+
+// Carga planes activos y asegura que el Paquete completo (Full) se incluya incluso si aún está inactivo en DB.
+export async function fetchPlansWithFull(supabase) {
+  const { data, error } = await supabase
+    .from('subscription_plans')
+    .select('*')
+    .order('sort_order')
+    .order('price_mensual');
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : [];
+  const visible = rows.filter((p) => p.active || isFullPackage(p));
+  if (!visible.some((p) => isFullPackage(p))) {
+    visible.push(FALLBACK_FULL_PLAN);
+  }
+  return visible;
+}
+

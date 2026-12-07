@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { pinInputProps } from '@/lib/pinInput';
 import { motion } from 'framer-motion';
-import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store, UtensilsCrossed } from 'lucide-react';
+import { User, ArrowRight, LogOut, Mail, Wallet, Truck, Flame, Bike, Store, UtensilsCrossed, Pencil, CheckCircle2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -16,7 +16,18 @@ import RestaurantLogo from '@/components/RestaurantLogo';
 const OWNER_MASK_OK = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
 
 const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAccess }) => {
-  const { restaurant, sendOtp, verifyOtp, signOut, user } = useAuth();
+  const {
+    restaurant,
+    sendOtp,
+    verifyOtp,
+    signOut,
+    user,
+    accountEditMode,
+    setAccountEditMode,
+    updateRestaurantProfile,
+    requestEmailChange,
+    confirmEmailChangeOtp,
+  } = useAuth();
   const { toast } = useToast();
   const { t, setLang, lang } = useSettings();
   
@@ -26,8 +37,18 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   const [country, setCountry] = useState('');
   const [loading, setLoading] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
+  const [otpForEdit, setOtpForEdit] = useState(false);
   const [code, setCode] = useState('');
   const [cooldown, setCooldown] = useState(0);
+  const [trialBanner, setTrialBanner] = useState(null);
+
+  const [editName, setEditName] = useState('');
+  const [editCountry, setEditCountry] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editEmailPending, setEditEmailPending] = useState('');
+  const [editEmailCode, setEditEmailCode] = useState('');
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState('');
   
   const [roleMode, setRoleMode] = useState(initialRole);
   const [pin, setPin] = useState('');
@@ -60,12 +81,35 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   }, [restaurant?.delivery_enabled, roleMode]);
 
   useEffect(() => {
-    if (restaurant) {
+    let alive = true;
+    supabase.rpc('get_public_trial_banner')
+      .then(({ data, error }) => {
+        if (!alive || error) return;
+        if (data?.active && Number(data?.days) > 0) {
+          setTrialBanner({ active: true, days: Number(data.days) });
+        } else {
+          setTrialBanner(null);
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (accountEditMode && restaurant) {
+       setMode('edit_profile');
+       setEditName(restaurant.name || '');
+       setEditCountry(restaurant.country || '');
+       setEditEmail(restaurant.email || user?.email || '');
+       setEditEmailPending('');
+       setEditEmailCode('');
+       setEditError('');
+    } else if (restaurant) {
        setMode('role_select');
     } else if (!user) {
-       setMode('login');
+       setMode((prev) => (['login', 'register', 'edit'].includes(prev) ? prev : 'login'));
     }
-  }, [restaurant, user]);
+  }, [restaurant, user, accountEditMode]);
 
   // Cuenta regresiva para reenviar el código (Supabase limita el reenvío por correo)
   useEffect(() => {
@@ -75,11 +119,12 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   }, [cooldown]);
 
   const requestCode = async () => {
+    const isReg = mode === 'register';
     const { error, noAccount } = await sendOtp({
       email: email.trim().toLowerCase(),
-      restaurantName: restName.trim(),
-      country: mode === 'register' ? country : '',
-      createUser: mode === 'register',
+      restaurantName: isReg ? restName.trim() : '',
+      country: isReg ? country : '',
+      createUser: isReg,
     });
     if (error) {
       if (noAccount) toast({ variant: 'destructive', title: t('login_error'), description: t('otp_no_account') });
@@ -93,7 +138,12 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     e.preventDefault();
     setLoading(true);
     try {
-      if (await requestCode()) { setCode(''); setOtpStep(true); }
+      const fromEdit = mode === 'edit';
+      if (await requestCode()) {
+        setOtpForEdit(fromEdit);
+        setCode('');
+        setOtpStep(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -110,11 +160,82 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     if (code.length !== 6) return;
     setLoading(true);
     try {
+      if (otpForEdit) setAccountEditMode(true);
       const { error } = await verifyOtp({ email: email.trim().toLowerCase(), token: code });
-      if (error) setCode('');
-      // Si sale bien, onAuthStateChange abre la sesión y el local se crea solo
+      if (error) {
+        if (otpForEdit) setAccountEditMode(false);
+        setCode('');
+      } else {
+        setOtpStep(false);
+      }
+      // Si sale bien, onAuthStateChange abre la sesión y muestra role_select o edit_profile
     } finally {
       setLoading(false);
+    }
+  };
+
+  const finishEditToLogin = async (toastMsg) => {
+    await signOut();
+    setOtpStep(false);
+    setOtpForEdit(false);
+    setCode('');
+    setEditEmailPending('');
+    setEditEmailCode('');
+    setEditError('');
+    setEmail('');
+    setMode('login');
+    if (toastMsg) toast({ title: toastMsg });
+  };
+
+  const handleSaveEditProfile = async (e) => {
+    e.preventDefault();
+    setEditError('');
+    const currentEmail = String(restaurant?.email || user?.email || '').trim().toLowerCase();
+    const targetEmail = editEmail.trim().toLowerCase();
+    const emailChanged = targetEmail && targetEmail !== currentEmail;
+
+    setEditBusy(true);
+    try {
+      const { error: profErr } = await updateRestaurantProfile({
+        name: editName,
+        country: editCountry,
+      });
+      if (profErr) {
+        setEditError(profErr.message || t('error_saving'));
+        return;
+      }
+
+      if (emailChanged) {
+        const { error: mailErr } = await requestEmailChange(targetEmail);
+        if (mailErr) {
+          setEditError(mailErr.message || t('unexpected_error'));
+          return;
+        }
+        setEditEmailPending(targetEmail);
+        toast({ title: t('change_email_title'), description: t('change_email_sent') });
+        return;
+      }
+
+      await finishEditToLogin(t('edit_saved_toast'));
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const handleConfirmEditEmailCode = async (e) => {
+    e.preventDefault();
+    if (!editEmailPending || editEmailCode.trim().length < 6) return;
+    setEditError('');
+    setEditBusy(true);
+    try {
+      const { error } = await confirmEmailChangeOtp(editEmailPending, editEmailCode.trim());
+      if (error) {
+        setEditError(error.message || t('otp_invalid'));
+        return;
+      }
+      await finishEditToLogin(t('change_email_success'));
+    } finally {
+      setEditBusy(false);
     }
   };
 
@@ -254,7 +375,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                           </button>
                           <button
                               type="button"
-                              onClick={() => { setOtpStep(false); setCode(''); setCooldown(0); }}
+                              onClick={() => { setOtpStep(false); setOtpForEdit(false); setAccountEditMode(false); setCode(''); setCooldown(0); }}
                               className="text-slate-500 hover:text-slate-900 flex items-center gap-1"
                           >
                               <ArrowRight className="w-4 h-4 rotate-180" /> {t('otp_change_email')}
@@ -270,12 +391,137 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
       );
   }
 
-  // 3. Login/Register Screen with 2 Tabs
-  if (mode === 'login' || mode === 'register') {
+  // 2. Formulario Editar cuenta (luego de validar OTP en pestaña Editar)
+  if (mode === 'edit_profile' && accountEditMode && restaurant) {
+      return (
+          <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
+              <motion.div
+                initial={{ opacity: 0, y: 18, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                className="w-full max-w-md bg-white rounded-3xl border border-white/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.65)] p-6 sm:p-8"
+              >
+                  <div className="mb-5">
+                      <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+                          <Pencil className="w-5 h-5 text-orange-600" />
+                          {t('edit_form_title')}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-1 leading-relaxed">{t('edit_form_desc')}</p>
+                  </div>
+
+                  {!editEmailPending ? (
+                      <form onSubmit={handleSaveEditProfile} className="space-y-4">
+                          <div>
+                              <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('business_name')}</label>
+                              <input
+                                type="text"
+                                value={editName}
+                                onChange={(e) => setEditName(e.target.value)}
+                                className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
+                                required
+                              />
+                          </div>
+
+                          <div>
+                              <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('country_label')}</label>
+                              <select
+                                value={editCountry}
+                                onChange={(e) => setEditCountry(e.target.value)}
+                                required
+                                className="w-full px-4 py-2.5 border border-slate-200 rounded-xl bg-slate-50/70 text-slate-900 focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
+                              >
+                                <option value="">{t('select_country')}</option>
+                                <option value="AR">🇦🇷 {t('country_argentina')}</option>
+                                <option value="BR">🇧🇷 {t('country_brazil')}</option>
+                              </select>
+                          </div>
+
+                          <div>
+                              <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('email')}</label>
+                              <input
+                                type="email"
+                                value={editEmail}
+                                onChange={(e) => setEditEmail(e.target.value)}
+                                className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all"
+                                required
+                              />
+                              <div className="mt-2 rounded-xl bg-sky-50 border border-sky-200/80 p-2.5 text-left flex items-start gap-2">
+                                <Mail className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                                <div className="text-[11px] leading-snug text-sky-900">
+                                  <p className="font-bold">{t('mp_email_notice_title')}</p>
+                                  <p className="text-sky-800/90 mt-0.5">{t('mp_email_notice_desc')}</p>
+                                  <p className="text-sky-700 mt-1">{t('edit_email_confirm_hint')}</p>
+                                </div>
+                              </div>
+                          </div>
+
+                          {editError && <p className="text-xs text-red-600 font-medium">{editError}</p>}
+
+                          <div className="space-y-2 pt-1">
+                              <Button type="submit" disabled={editBusy} className="w-full btn-3d-primary border-0 text-white h-11 text-sm font-bold rounded-xl">
+                                  {editBusy ? t('saving') : t('edit_save_btn')}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                disabled={editBusy}
+                                onClick={() => finishEditToLogin()}
+                                className="w-full text-slate-500 hover:text-slate-800"
+                              >
+                                  {t('edit_cancel_btn')}
+                              </Button>
+                          </div>
+                      </form>
+                  ) : (
+                      <form onSubmit={handleConfirmEditEmailCode} className="space-y-4">
+                          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 flex items-start gap-2">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                              <div>
+                                  <p className="font-bold break-all">{editEmailPending}</p>
+                                  <p className="mt-1 leading-relaxed">{t('change_email_sent')}</p>
+                              </div>
+                          </div>
+
+                          <div>
+                              <label className="text-xs font-semibold text-slate-700 mb-1.5 block">{t('change_email_code_label')}</label>
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={editEmailCode}
+                                onChange={(e) => setEditEmailCode(e.target.value.replace(/[^0-9]/g, ''))}
+                                placeholder="······"
+                                className="w-full p-3 border border-slate-200 bg-slate-50 rounded-xl text-center font-mono tabular-nums text-2xl tracking-[0.45em] text-slate-900 focus:bg-white focus:border-orange-500 outline-none"
+                              />
+                          </div>
+
+                          {editError && <p className="text-xs text-red-600 font-medium">{editError}</p>}
+
+                          <Button type="submit" disabled={editBusy || editEmailCode.length < 6} className="w-full btn-3d-primary border-0 text-white h-11 text-sm font-bold rounded-xl">
+                              {t('change_email_verify_btn')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            disabled={editBusy}
+                            onClick={() => finishEditToLogin()}
+                            className="w-full text-slate-700"
+                          >
+                              {t('edit_finish_to_login')}
+                          </Button>
+                      </form>
+                  )}
+              </motion.div>
+          </div>
+      );
+  }
+
+  // 3. Login / Register / Edit Screen
+  if (mode === 'login' || mode === 'register' || mode === 'edit') {
       return (
           <div className="min-h-screen flex flex-col items-center justify-center p-4 bg-app-canvas">
               {/* Logo and Title */}
-              <div className="mb-7 text-center">
+              <div className="mb-5 text-center">
                   <div className="w-24 h-24 bg-white rounded-[1.5rem] p-1.5 flex items-center justify-center mx-auto mb-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_0_#cbd5e1,0_20px_40px_-10px_rgba(0,0,0,0.65)] border border-white/90">
                       <img
                         src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`}
@@ -287,7 +533,17 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                   <p className="text-slate-400 text-sm mt-1.5">{t('app_tagline')}</p>
               </div>
 
-              {/* Card with Tabs */}
+              {/* Dynamic Free Trial Banner (synced from Supabase app_config) */}
+              {trialBanner?.active && trialBanner.days > 0 && (
+                  <div className="w-full max-w-md mb-4 rounded-2xl bg-emerald-950/75 border border-emerald-500/35 px-4 py-3 text-center">
+                      <p className="text-sm font-bold text-emerald-200">{t('trial_banner_title')}</p>
+                      <p className="text-xs text-emerald-300/90 mt-0.5 font-semibold tabular-nums">
+                          {trialBanner.days} {t('trial_banner_days')}
+                      </p>
+                  </div>
+              )}
+
+              {/* Card with 3 Tabs */}
               <motion.div
                 initial={{ opacity: 0, y: 18, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -313,30 +569,44 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                       </div>
                   </div>
 
-                  {/* Tabs */}
+                  {/* Tabs: Entrar | Registrar | Editar */}
                   <div className="px-5 pt-3">
-                    <div className="grid grid-cols-2 gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] border border-slate-200/70">
+                    <div className="grid grid-cols-3 gap-1.5 bg-slate-100/90 p-1.5 rounded-2xl shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] border border-slate-200/70">
                         <button
+                            type="button"
                             onClick={() => setMode('login')}
-                            className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 ${
+                            className={`flex items-center justify-center gap-1.5 px-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap shrink-0 min-w-0 transition-all duration-150 ${
                                 mode === 'login' 
                                     ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_6px_12px_-4px_rgba(15,23,42,0.14)]' 
                                     : 'text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <User className="w-4 h-4" />
-                            {t('login_title')}
+                            <User className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{t('login_tab')}</span>
                         </button>
                         <button
+                            type="button"
                             onClick={() => setMode('register')}
-                            className={`flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold rounded-xl transition-all duration-150 ${
+                            className={`flex items-center justify-center gap-1.5 px-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap shrink-0 min-w-0 transition-all duration-150 ${
                                 mode === 'register' 
                                     ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_6px_12px_-4px_rgba(15,23,42,0.14)]' 
                                     : 'text-slate-500 hover:text-slate-800'
                             }`}
                         >
-                            <Store className="w-4 h-4" />
-                            {t('register_tab')}
+                            <Store className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{t('register_tab')}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setMode('edit')}
+                            className={`flex items-center justify-center gap-1.5 px-1.5 py-2.5 text-xs sm:text-sm font-semibold rounded-xl whitespace-nowrap shrink-0 min-w-0 transition-all duration-150 ${
+                                mode === 'edit' 
+                                    ? 'bg-white text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_0_#cbd5e1,0_6px_12px_-4px_rgba(15,23,42,0.14)]' 
+                                    : 'text-slate-500 hover:text-slate-800'
+                            }`}
+                        >
+                            <Pencil className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{t('edit_tab')}</span>
                         </button>
                     </div>
                   </div>
@@ -344,6 +614,12 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                   {/* Form Content */}
                   <div className="p-6">
                       <form onSubmit={handleAuth} className="space-y-4">
+                          {mode === 'edit' && (
+                              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-left">
+                                  <p className="text-xs font-bold text-slate-800">{t('edit_intro_title')}</p>
+                                  <p className="text-[11px] text-slate-600 mt-0.5 leading-snug">{t('edit_intro_desc')}</p>
+                              </div>
+                          )}
                           {mode === 'register' && (
                               <div>
                                   <label className="text-xs font-semibold text-slate-600 mb-1.5 block">{t('business_name')}</label>
@@ -375,6 +651,11 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                                 className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all" 
                                 placeholder={t('email_placeholder')} required 
                               />
+                              {mode === 'register' && (
+                                <p className="mt-2 text-[11px] leading-snug text-slate-500">
+                                  {t('mp_email_register_optional')}
+                                </p>
+                              )}
                           </div>
 
                           <Button type="submit" disabled={loading} className="w-full btn-3d-primary border-0 text-white h-12 text-base font-bold rounded-xl">
