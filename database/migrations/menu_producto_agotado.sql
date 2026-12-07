@@ -1,0 +1,2 @@
+-- Aplicada en Supabase (migración menu_producto_agotado): columnas menu_items.sold_out/sold_out_flags,
+-- función set_menu_item_sold_out y triggers trg_menu_sold_out / trg_block_sold_out. El SQL completo está en el historial de migraciones.

@@ -1409,6 +1409,7 @@
       .panel { padding: 18px; }
     }
   </style>
+<script src="/store-status.js"></script>
 </head>
 <body>
   <!-- Inactivity Timer Bar (bot session) -->
@@ -2140,7 +2141,7 @@
 
         state.restaurant = data.restaurant;
         state.categories = data.categories || {};
-        state.isOpen = data.isOpen;
+        state.isOpen = window.__storeOpen ?? data.isOpen;
 
         state.productsById.clear();
         for (const [catName, items] of Object.entries(state.categories)) {
