@@ -2,6 +2,7 @@ import PinSettings from '@/components/PinSettings';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import LogoUploader from '@/components/LogoUploader';
 import AdminModules from '@/components/AdminModules';
+import PushDevicesCard from '@/components/PushDevicesCard';
 import React, { useState, useEffect, useRef } from 'react';
 import { Bell, Check, Clock, TrendingUp, Utensils, FileText, Truck, Settings, Save, Lock, RefreshCw, User, Mail, Phone, Eye, EyeOff, Pencil, ShieldCheck, X, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -389,6 +390,9 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
             </div>
         </div>
       </div>
+
+      {/* Estado de avisos en dispositivos por puesto */}
+      <PushDevicesCard restaurantId={restaurant?.id} />
     </div>
   );
 };

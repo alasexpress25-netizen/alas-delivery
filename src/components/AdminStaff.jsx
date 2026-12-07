@@ -7,7 +7,6 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSalonT } from '@/lib/salonI18n';
-import PushDevicesCard from '@/components/PushDevicesCard';
 
 // Personal del salón: mozos (alta, baja, PIN individual) y mozo asignado a cada mesa.
 const AdminStaff = ({ restaurant }) => {
@@ -99,7 +98,6 @@ const AdminStaff = ({ restaurant }) => {
 
   return (
     <div className="space-y-6">
-      <PushDevicesCard restaurantId={rid} />
       <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
         <div className="flex items-center gap-2"><Users className="w-5 h-5 text-orange-600" /><h3 className="font-bold text-slate-900">{st('staff')} ({activeWaiters.length})</h3></div>
         <div className="flex gap-2">

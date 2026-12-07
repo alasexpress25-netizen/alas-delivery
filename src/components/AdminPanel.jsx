@@ -49,6 +49,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   const [selectedCountry, setSelectedCountry] = useState(restaurant?.country || '');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [showLangSelector, setShowLangSelector] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
   const lastFetchRef = useRef(Date.now());
@@ -230,12 +231,43 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                     <p className="text-slate-500 text-xs sm:text-sm">{t('dashboard_title')}</p>
                 </div>
             </div>
-            <Button variant="ghost" size="icon" className="sm:hidden" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
-                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </Button>
+            <div className="flex items-center gap-1 sm:hidden">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative text-slate-700 hover:text-orange-600 hover:bg-orange-50"
+                onClick={() => setShowNotifications((s) => !s)}
+                title={t('notifications_center')}
+              >
+                <Bell className="w-5 h-5" />
+                {notifications.length > 0 && (
+                  <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center tabular-nums">
+                    {notifications.length}
+                  </span>
+                )}
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+                  {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              </Button>
+            </div>
         </div>
         
         <div className={`${isMobileMenuOpen ? 'flex' : 'hidden'} sm:flex flex-col sm:flex-row w-full sm:w-auto items-stretch sm:items-center gap-2 mt-4 sm:mt-0 border-t sm:border-0 pt-4 sm:pt-0`}>
+            {/* Notification Bell (Desktop) */}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="hidden sm:inline-flex relative text-slate-700 hover:text-orange-600 hover:bg-orange-50"
+              onClick={() => setShowNotifications((s) => !s)}
+              title={t('notifications_center')}
+            >
+              <Bell className="w-5 h-5" />
+              {notifications.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center tabular-nums">
+                  {notifications.length}
+                </span>
+              )}
+            </Button>
             {/* Language Selector */}
             <div className="relative">
                 <Button variant="ghost" onClick={() => setShowLangSelector(!showLangSelector)} className="w-full sm:w-auto justify-start">
@@ -343,6 +375,54 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                 <LogOut className="w-5 h-5 mr-2 sm:mr-0" /> <span className="sm:hidden">{t('logout')}</span>
             </Button>
         </div>
+
+        {showNotifications && (
+          <div className="absolute top-full right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 z-50 max-h-96 overflow-y-auto">
+            <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <Bell className="w-4 h-4 text-orange-500" />
+                {t('notifications_center')}
+                {notifications.length > 0 && (
+                  <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length}</span>
+                )}
+              </h3>
+              <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => setShowNotifications(false)}>
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+            {notifications.length === 0 ? (
+              <div className="p-6 text-center text-sm text-slate-400">{t('no_alerts')}</div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {notifications.map(notif => (
+                  <div key={notif.id} className={`p-3.5 hover:bg-slate-50 ${notif.type === 'alert' ? 'bg-red-50/60' : ''}`}>
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="mt-0.5 shrink-0">
+                          {notif.type === 'request_bill' ? <DollarSign className="w-4 h-4 text-green-600" /> :
+                           notif.type === 'call_waiter' ? <Bell className="w-4 h-4 text-orange-500" /> :
+                           notif.type === 'alert' ? <AlertTriangle className="w-4 h-4 text-red-600" /> :
+                           <UtensilsCrossed className="w-4 h-4 text-orange-500" />}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-slate-800">{notif.group_name || 'Pedido'}</p>
+                          {notif.message && <p className="text-sm text-slate-700 break-words">{notif.message}</p>}
+                          <p className="text-[11px] text-slate-400 mt-1 flex items-center gap-1">
+                            <Clock className="w-3 h-3" />
+                            {formatTime(notif.created_at)}
+                          </p>
+                        </div>
+                      </div>
+                      <Button size="sm" variant="ghost" className="shrink-0 text-slate-600 hover:text-slate-900" onClick={() => handleMarkAsRead(notif.id)} title={t('seen')}>
+                        <Check className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
