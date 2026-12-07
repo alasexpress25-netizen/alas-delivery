@@ -38,6 +38,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const [tiendaLink, setTiendaLink] = useState('');
   const [botLinks, setBotLinks] = useState({ chat: '', voice: '' });
   const [botCopied, setBotCopied] = useState(null);
+  const [drivers, setDrivers] = useState([]);
   const lastFetchRef = useRef(Date.now());
 
   // Check if share is supported
@@ -253,6 +254,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
     if (restaurant) {
       fetchOrders();
       fetchCustomers();
+      fetchDrivers();
 
       // Subscribe to realtime updates for delivery orders
       const channel = supabase
@@ -313,6 +315,29 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
       .order('name');
 
     if (data) setCustomers(data);
+  };
+
+  const fetchDrivers = async () => {
+    const { data } = await supabase
+      .from('delivery_drivers')
+      .select('id,name,is_active')
+      .eq('restaurant_id', restaurant.id)
+      .eq('is_active', true)
+      .order('name');
+    if (data) setDrivers(data);
+  };
+
+  const assignDriver = async (orderId, driverName) => {
+    const clean = driverName?.trim() || null;
+    const { error } = await supabase
+      .from('delivery_orders')
+      .update({ driver_name: clean })
+      .eq('id', orderId);
+    if (error) {
+      toast({ variant: 'destructive', title: t('error'), description: error.message });
+      return;
+    }
+    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, driver_name: clean } : o)));
   };
 
   const updateOrderStatus = async (orderId, newStatus) => {
@@ -508,7 +533,8 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                 amount: order.total_amount,
                 final_amount: order.total_amount,
                 method_id: targetMethod.id,
-                items: paymentItems
+                items: paymentItems,
+                delivery_order_id: orderId
               });
 
               if (paymentError) throw paymentError;
@@ -851,6 +877,11 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                         🛵 Delivery
                       </span>
                     )}
+                    {order.driver_name && (
+                      <span className="px-2 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-700 border border-purple-200">
+                        🏍️ {order.driver_name}
+                      </span>
+                    )}
                   </div>
                   
                   {customer && (
@@ -988,6 +1019,21 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
                     <Check className="w-4 h-4 mr-2" /> {t('mark_delivered')}
                   </Button>
                 )}
+                {drivers.length > 0 &&
+                  !order.order_mode?.includes('takeaway') &&
+                  ['confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery'].includes(order.status) && (
+                    <select
+                      value={order.driver_name || ''}
+                      onChange={(e) => assignDriver(order.id, e.target.value)}
+                      aria-label={t('assign_driver')}
+                      className="h-11 px-3 border border-slate-200 rounded-lg text-sm text-slate-800 bg-white"
+                    >
+                      <option value="">{t('no_driver')}</option>
+                      {drivers.map((d) => (
+                        <option key={d.id} value={d.name}>{d.name}</option>
+                      ))}
+                    </select>
+                  )}
               </div>
             </div>
             );

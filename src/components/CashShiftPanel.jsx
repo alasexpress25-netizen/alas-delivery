@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -58,8 +58,10 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const rid = restaurant?.id;
 
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null); // { shift, payments, movements, cash_expenses, totals }
+  const [data, setData] = useState(null); // { shift, payments, movements, cash_expenses, driver_settlements, totals }
   const [cashiers, setCashiers] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [unsettled, setUnsettled] = useState([]);
   const [pinSet, setPinSet] = useState([]);
   const [handovers, setHandovers] = useState([]);
   const [openingAmount, setOpeningAmount] = useState('');
@@ -68,15 +70,17 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [form, setForm] = useState(null); // { kind, amount, reason }
   const [saving, setSaving] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [dlg, setDlg] = useState(null); // 'handover' | 'close' | 'history' | 'cashiers'
+  const [dlg, setDlg] = useState(null); // 'handover' | 'close' | 'history' | 'cashiers' | 'driver_settlement' | 'drivers'
 
   const load = useCallback(async () => {
     if (!rid) return;
-    const [sum, cs, ps, hs] = await Promise.all([
+    const [sum, cs, ps, hs, drvs, un] = await Promise.all([
       supabase.rpc('cash_shift_summary', { p_restaurant_id: rid }),
       supabase.from('cashiers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
       supabase.from('cash_handovers').select('*').eq('restaurant_id', rid).order('created_at', { ascending: false }).limit(5),
+      supabase.from('delivery_drivers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
+      supabase.rpc('cash_unsettled_deliveries', { p_restaurant_id: rid }),
     ]);
     if (sum.data?.ok) {
       const hasShift = Boolean(sum.data.shift);
@@ -86,6 +90,8 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     setCashiers(cs.data || []);
     setPinSet(Array.isArray(ps.data) ? ps.data : []);
     setHandovers(hs.data || []);
+    setDrivers(drvs.data || []);
+    setUnsettled(un.data?.ok && Array.isArray(un.data.orders) ? un.data.orders : []);
     setLoading(false);
   }, [rid, onShiftStateChange]);
 
@@ -151,6 +157,11 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         formatDateTime={formatDateTime} />
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
+      <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
+        drivers={drivers.filter((d) => d.is_active)} unsettled={unsettled} formatDateTime={formatDateTime}
+        onOpenDrivers={() => setDlg('drivers')} onDone={load} />
+      <DriversDialog open={dlg === 'drivers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
+        drivers={drivers} onChanged={load} />
     </>
   );
 
@@ -167,6 +178,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
           <div className="flex items-center gap-1 shrink-0">
             <Button size="sm" variant="ghost" onClick={() => setDlg('history')} title={st('history_btn')} className="text-amber-900 hover:bg-amber-100">
               <History className="w-4 h-4 mr-1" /><span className="hidden sm:inline">{st('history_btn')}</span>
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setDlg('drivers')} title={st('drv_manage_btn')} className="text-amber-900 hover:bg-amber-100">
+              <Bike className="w-4 h-4" />
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDlg('cashiers')} title={st('cashiers_btn')} className="text-amber-900 hover:bg-amber-100">
               <Users className="w-4 h-4" />
@@ -205,7 +219,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   }
 
   // ---------- Turno abierto ----------
-  const { shift, payments = [], movements = [], cash_expenses: cashExpenses = [], totals = {} } = data;
+  const { shift, payments = [], movements = [], cash_expenses: cashExpenses = [], driver_settlements: driverSettlements = [], totals = {} } = data;
   const expected = Number(totals.expected || 0);
   const positive = expected > 0;
   const bySection = (ch) => payments.filter((p) => p.channel === ch);
@@ -213,7 +227,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const withdrawals = movements.filter((m) => m.kind === 'withdrawal');
   const cashSub = (rows) => rows.filter((p) => p.is_cash).reduce((a, p) => a + Number(p.amount || 0), 0);
   const sumMov = (rows) => rows.reduce((a, m) => a + Number(m.amount || 0), 0);
+  const sumHanded = (rows) => rows.reduce((a, d) => a + Number(d.handed_amount || 0), 0);
   const by = cleanName(shift.opened_by_name);
+  const drvNet = Number(totals.driver_settlement_net || 0);
 
   return (
     <div className="space-y-4">
@@ -241,6 +257,8 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
                   onClick={() => { setMenu(false); setDlg('history'); }}><History className="w-4 h-4" />{st('history_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
+                  onClick={() => { setMenu(false); setDlg('drivers'); }}><Bike className="w-4 h-4" />{st('drv_manage_btn')}</button>
+                <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
                   onClick={() => { setMenu(false); setDlg('cashiers'); }}><Users className="w-4 h-4" />{st('cashiers_btn')}</button>
               </div>
             )}
@@ -252,14 +270,39 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       </div>
 
       {/* Botones grandes */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <Button className="h-14 text-base bg-slate-800 hover:bg-slate-900 text-white" onClick={() => setForm({ kind: 'withdrawal', amount: '', reason: '' })}>
-          <ArrowUpCircle className="w-5 h-5 mr-2" />{st('mov_new_withdrawal')}
+          <ArrowUpCircle className="w-5 h-5 mr-2 shrink-0" /><span className="truncate">{st('mov_new_withdrawal')}</span>
         </Button>
         <Button className="h-14 text-base bg-slate-800 hover:bg-slate-900 text-white" onClick={() => setForm({ kind: 'deposit', amount: '', reason: '' })}>
-          <ArrowDownCircle className="w-5 h-5 mr-2" />{st('mov_new_deposit')}
+          <ArrowDownCircle className="w-5 h-5 mr-2 shrink-0" /><span className="truncate">{st('mov_new_deposit')}</span>
+        </Button>
+        <Button className="col-span-2 sm:col-span-1 h-14 text-base bg-indigo-700 hover:bg-indigo-800 text-white relative" onClick={() => setDlg('driver_settlement')}>
+          <Bike className="w-5 h-5 mr-2 shrink-0" />
+          <span className="truncate">{st('drv_settle_btn')}</span>
+          {unsettled.length > 0 && (
+            <span className="ml-2 px-2 py-0.5 text-xs font-extrabold rounded-full bg-amber-300 text-slate-900 shrink-0">
+              {unsettled.length}
+            </span>
+          )}
         </Button>
       </div>
+
+      {unsettled.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setDlg('driver_settlement')}
+          className="w-full text-left bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-sm text-amber-900 transition-colors"
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            <Bike className="w-4 h-4 text-amber-700 shrink-0" />
+            {unsettled.length} {st('drv_pending_hint')}
+          </span>
+          <span className="font-bold tabular-nums">
+            {money(unsettled.reduce((a, o) => a + Number(o.total_amount || 0), 0))}
+          </span>
+        </button>
+      )}
 
       {form && (
         <div className="border border-slate-300 rounded-xl p-4 space-y-3 bg-white">
@@ -290,6 +333,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       <MovSection title={st('sec_deposits')} rows={deposits} sub={sumMov(deposits)} sign="+" st={st} formatDateTime={formatDateTime} />
       <MovSection title={st('sec_withdrawals')} rows={withdrawals} sub={sumMov(withdrawals)} sign="-" st={st} formatDateTime={formatDateTime} />
       <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumMov(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
+      <DriverSettlementSection title={st('sec_driver_settlements')} rows={driverSettlements} sub={sumHanded(driverSettlements)} st={st} formatDateTime={formatDateTime} />
 
       {/* Total general */}
       <div className="bg-white border border-slate-300 rounded-2xl p-4">
@@ -302,6 +346,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
           <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
           <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
           <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
+          {drvNet !== 0 && (
+            <Line label={st('sum_driver_adj')} value={`${drvNet > 0 ? '+' : '-'}${money(Math.abs(drvNet))}`} />
+          )}
         </div>
         <div className={`mt-3 rounded-xl px-4 py-3 flex justify-between items-center text-white ${positive ? 'bg-emerald-600' : 'bg-red-600'}`}>
           <span className="font-semibold">{st('total_title')}</span>
@@ -434,6 +481,43 @@ const ExpSection = ({ title, rows, sub, st, ft, formatDateTime }) => (
             <span className="font-semibold tabular-nums whitespace-nowrap text-red-600">-{money(e.amount)}</span>
           </div>
         ))}
+      </div>
+    )}
+  </SectionShell>
+);
+
+const DriverSettlementSection = ({ title, rows, sub, st, formatDateTime }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('drv_handed_short'), value: money(sub) }}>
+    {rows.length === 0 ? (
+      <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
+    ) : (
+      <div className="divide-y divide-slate-100 text-sm">
+        {rows.map((d) => {
+          const diff = Number(d.difference || 0);
+          return (
+            <div key={d.id} className="px-4 py-2.5 flex items-start gap-3">
+              <DiffIcon difference={diff} st={st} />
+              <div className="min-w-0 flex-1">
+                <div className="flex justify-between gap-3">
+                  <span className="font-semibold text-slate-800 truncate">
+                    {d.driver_name}{d.orders_count > 0 ? ` (${d.orders_count} ${st('drv_orders_word')})` : ''}
+                  </span>
+                  <span className="font-semibold tabular-nums whitespace-nowrap text-slate-900">{money(d.handed_amount)}</span>
+                </div>
+                <p className="text-xs text-slate-500">
+                  {st('drv_expected_short')}: {money(d.expected_amount)} · {st('drv_handed_short')}: {money(d.handed_amount)} · {st('ho_diff')}:{' '}
+                  <span className={diff < 0 ? 'font-bold text-red-600' : diff > 0 ? 'font-bold text-blue-600' : 'font-bold text-emerald-600'}>
+                    {diff > 0 ? '+' : ''}{money(diff)}
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {formatDateTime(d.created_at)}{cleanName(d.created_by_name) ? ` · ${st('mov_by')}: ${cleanName(d.created_by_name)}` : ''}
+                </p>
+                {d.notes && <p className="text-xs text-slate-500 italic">“{d.notes}”</p>}
+              </div>
+            </div>
+          );
+        })}
       </div>
     )}
   </SectionShell>
@@ -695,11 +779,13 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime }) => {
 };
 
 const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
-  const { shift, totals = {}, movements = [], cash_expenses: cashExpenses = [], handover } = detail;
+  const { shift, totals = {}, movements = [], cash_expenses: cashExpenses = [], driver_settlements: driverSettlements = [], handover } = detail;
   const d = Number(shift.difference || 0);
+  const drvNet = Number(totals.driver_settlement_net || 0);
   const deposits = movements.filter((m) => m.kind === 'deposit');
   const withdrawals = movements.filter((m) => m.kind === 'withdrawal');
   const sumAmt = (rows) => rows.reduce((a, r) => a + Number(r.amount || 0), 0);
+  const sumHanded = (rows) => rows.reduce((a, r) => a + Number(r.handed_amount || 0), 0);
 
   return (
     <div className="space-y-4 text-sm">
@@ -745,6 +831,9 @@ const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
         <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
         <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
         <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
+        {drvNet !== 0 && (
+          <Line label={st('sum_driver_adj')} value={`${drvNet > 0 ? '+' : '-'}${money(Math.abs(drvNet))}`} />
+        )}
       </div>
 
       {deposits.length > 0 && (
@@ -755,6 +844,9 @@ const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
       )}
       {cashExpenses.length > 0 && (
         <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumAmt(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
+      )}
+      {driverSettlements.length > 0 && (
+        <DriverSettlementSection title={st('sec_driver_settlements')} rows={driverSettlements} sub={sumHanded(driverSettlements)} st={st} formatDateTime={formatDateTime} />
       )}
     </div>
   );
@@ -835,6 +927,253 @@ const CashiersDialog = ({ open, onClose, rid, st, toast, cashiers, pinSet, isOwn
               <Button disabled={busy || !name.trim()} onClick={add} className="bg-slate-800 hover:bg-slate-900 text-white h-11">{st('csh_add')}</Button>
             </div>
           )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ---------- Rendición de repartidores ----------
+const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsettled, formatDateTime, onOpenDrivers, onDone }) => {
+  const [picked, setPicked] = useState('');
+  const [customName, setCustomName] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [manualExpected, setManualExpected] = useState('');
+  const [handed, setHanded] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const driverNames = useMemo(() => {
+    const names = new Set(drivers.map((d) => d.name));
+    unsettled.forEach((o) => { if (o.driver_name) names.add(o.driver_name); });
+    return Array.from(names).sort((a, b) => a.localeCompare(b));
+  }, [drivers, unsettled]);
+
+  useEffect(() => {
+    if (!open) return;
+    const first = driverNames[0] || '__custom__';
+    setPicked(first);
+    setCustomName('');
+    setManualExpected('');
+    setHanded('');
+    setNotes('');
+  }, [open, driverNames]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (picked && picked !== '__custom__') {
+      const match = unsettled
+        .filter((o) => (o.driver_name || '').toLowerCase() === picked.toLowerCase())
+        .map((o) => o.id);
+      setSelectedIds(match);
+    } else {
+      setSelectedIds([]);
+    }
+  }, [open, picked, unsettled]);
+
+  const effectiveDriver = picked === '__custom__' ? customName.trim() : picked;
+
+  const visibleOrders = useMemo(() => {
+    if (!picked || picked === '__custom__') return unsettled;
+    return [...unsettled].sort((a, b) => {
+      const aMatch = (a.driver_name || '').toLowerCase() === picked.toLowerCase() ? 0 : 1;
+      const bMatch = (b.driver_name || '').toLowerCase() === picked.toLowerCase() ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }, [unsettled, picked]);
+
+  const selectedSum = useMemo(() => {
+    const set = new Set(selectedIds);
+    return Math.round(unsettled.filter((o) => set.has(o.id)).reduce((a, o) => a + Number(o.total_amount || 0), 0) * 100) / 100;
+  }, [unsettled, selectedIds]);
+
+  const expectedVal = selectedIds.length > 0 ? selectedSum : toNum(manualExpected === '' ? 0 : manualExpected);
+  const hasHanded = handed !== '' && Number.isFinite(toNum(handed)) && toNum(handed) >= 0;
+  const diff = hasHanded && Number.isFinite(expectedVal) ? Math.round((toNum(handed) - expectedVal) * 100) / 100 : null;
+
+  const toggleOrder = (id) => {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const submit = async () => {
+    if (!effectiveDriver) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_driver') });
+    if (selectedIds.length === 0 && !(expectedVal > 0)) {
+      return toast({ variant: 'destructive', title: st('err_generic'), description: st('drv_need_orders_or_amount') });
+    }
+    if (!hasHanded) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_amount') });
+
+    setBusy(true);
+    const { data, error } = await supabase.rpc('cash_driver_settlement', {
+      p_restaurant_id: rid,
+      p_driver_name: effectiveDriver,
+      p_order_ids: selectedIds,
+      p_expected: selectedIds.length > 0 ? null : expectedVal,
+      p_handed: toNum(handed),
+      p_notes: notes.trim() || null,
+    });
+    setBusy(false);
+
+    if (error) return toast({ variant: 'destructive', title: st('err_generic'), description: error.message });
+    if (!data?.ok) {
+      if (data?.code === 'orders_already_settled' || data?.code === 'no_open_shift') onDone();
+      return toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${data?.code || 'generic'}`) });
+    }
+    notifyCashDiffPush(data.notification_id);
+    toast({ title: st('drv_saved') });
+    onClose();
+    onDone();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-lg bg-white max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-slate-900 flex items-center justify-between gap-2 pr-6">
+            <span>{st('drv_title')}</span>
+            <Button type="button" size="sm" variant="ghost" onClick={onOpenDrivers} className="text-xs text-slate-600">
+              <Bike className="w-3.5 h-3.5 mr-1" />{st('drv_manage_btn')}
+            </Button>
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600">{st('drv_hint')}</p>
+
+          <div className="space-y-2">
+            <label className="text-xs font-semibold text-slate-700">{st('drv_pick')}</label>
+            <select value={picked} onChange={(e) => setPicked(e.target.value)} className={selectCls}>
+              {driverNames.map((n) => <option key={n} value={n}>{n}</option>)}
+              <option value="__custom__">{st('drv_custom_ph')}…</option>
+            </select>
+            {picked === '__custom__' && (
+              <Input value={customName} maxLength={60} placeholder={st('drv_custom_ph')}
+                onChange={(e) => setCustomName(e.target.value)} className="bg-white text-slate-900 h-11" />
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-slate-700">{st('drv_orders_title')} ({visibleOrders.length})</p>
+            {visibleOrders.length === 0 ? (
+              <p className="text-xs text-slate-400 border border-slate-200 rounded-xl p-3">{st('drv_no_orders')}</p>
+            ) : (
+              <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100">
+                {visibleOrders.map((o) => {
+                  const checked = selectedIds.includes(o.id);
+                  return (
+                    <label key={o.id} className={`flex items-center justify-between gap-3 px-3 py-2.5 cursor-pointer text-sm ${checked ? 'bg-indigo-50/70' : 'hover:bg-slate-50'}`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <input type="checkbox" checked={checked} onChange={() => toggleOrder(o.id)} className="w-4 h-4 accent-indigo-600 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-medium text-slate-900 truncate">
+                            {o.customer_name} {o.driver_name ? <span className="text-xs text-indigo-700">· {o.driver_name}</span> : ''}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {formatDateTime(o.delivered_at)}{o.address ? ` · ${o.address}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-bold text-slate-900 tabular-nums shrink-0">{money(o.total_amount)}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            {selectedIds.length > 0 ? (
+              <div className="bg-slate-100 rounded-xl p-3">
+                <p className="text-xs text-slate-600">{st('drv_expected')} ({selectedIds.length})</p>
+                <p className="text-2xl font-extrabold text-slate-900 tabular-nums">{money(selectedSum)}</p>
+              </div>
+            ) : (
+              <div>
+                <label className="text-xs font-semibold text-slate-700">{st('drv_manual_expected')}</label>
+                <Input type="text" inputMode="decimal" value={manualExpected} placeholder="0.00"
+                  onChange={(e) => setManualExpected(e.target.value)} className="bg-white text-slate-900 h-14 text-xl font-bold" />
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-semibold text-slate-700">{st('drv_handed')}</label>
+              <Input type="text" inputMode="decimal" value={handed} placeholder="0.00" autoFocus
+                onChange={(e) => setHanded(e.target.value)} className="bg-white text-slate-900 h-14 text-xl font-bold" />
+            </div>
+          </div>
+
+          {diff !== null && (
+            <div className={`rounded-xl px-4 py-3 flex justify-between items-center ${diff === 0 ? 'bg-emerald-100 text-emerald-900' : diff < 0 ? 'bg-red-100 text-red-900' : 'bg-blue-100 text-blue-900'}`}>
+              <span className="text-sm font-semibold">
+                {st('ho_diff')}: {diff === 0 ? st('ho_diff_zero') : diff > 0 ? st('ho_diff_pos') : st('ho_diff_neg')}
+              </span>
+              <span className="text-xl font-extrabold tabular-nums">{diff > 0 ? '+' : ''}{money(diff)}</span>
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs font-semibold text-slate-700">{st('drv_notes')}</label>
+            <textarea value={notes} maxLength={300} rows={2} onChange={(e) => setNotes(e.target.value)}
+              placeholder={st('drv_notes_ph')} className="w-full p-3 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white" />
+          </div>
+
+          <div className="flex gap-2 justify-end">
+            <Button variant="outline" disabled={busy} onClick={onClose} className="text-slate-900">{st('mov_cancel')}</Button>
+            <Button disabled={busy} onClick={submit} className="bg-indigo-700 hover:bg-indigo-800 text-white">
+              <Check className="w-4 h-4 mr-1.5" />{st('drv_confirm')}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+};
+
+// ---------- Lista de repartidores ----------
+const DriversDialog = ({ open, onClose, rid, st, toast, drivers, onChanged }) => {
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { if (open) setName(''); }, [open]);
+
+  const errToast = (err) => toast({ variant: 'destructive', title: st('err_generic'), description: err?.message || String(err) });
+
+  const add = async () => {
+    const n = name.trim();
+    if (!n) return;
+    setBusy(true);
+    const { error } = await supabase.from('delivery_drivers').insert({ restaurant_id: rid, name: n });
+    setBusy(false);
+    if (error) return errToast(error);
+    setName('');
+    toast({ title: st('drv_added') });
+    onChanged();
+  };
+
+  const toggle = async (d) => {
+    const { error } = await supabase.from('delivery_drivers').update({ is_active: !d.is_active }).eq('id', d.id);
+    if (error) return errToast(error);
+    onChanged();
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="sm:max-w-md bg-white max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle className="text-slate-900">{st('drv_manage_title')}</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          {drivers.length === 0 && <p className="text-sm text-slate-400">{st('drv_none')}</p>}
+          {drivers.map((d) => (
+            <div key={d.id} className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">
+              <p className={`font-semibold truncate ${d.is_active ? 'text-slate-900' : 'text-slate-400'}`}>
+                {d.name}{!d.is_active ? ` (${st('csh_inactive')})` : ''}
+              </p>
+              <Button size="sm" variant="ghost" className="text-slate-700 shrink-0" onClick={() => toggle(d)}>
+                {d.is_active ? st('csh_deactivate') : st('csh_activate')}
+              </Button>
+            </div>
+          ))}
+          <div className="flex gap-2 pt-1">
+            <Input value={name} maxLength={60} placeholder={st('drv_name_ph')} onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') add(); }} className="bg-white text-slate-900 h-11" />
+            <Button disabled={busy || !name.trim()} onClick={add} className="bg-slate-800 hover:bg-slate-900 text-white h-11">{st('drv_add')}</Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

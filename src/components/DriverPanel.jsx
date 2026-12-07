@@ -12,11 +12,37 @@ import { useSettings } from '@/contexts/SettingsContext';
 const DriverPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
   const { toast } = useToast();
-  const { t, formatTime } = useSettings();
+  const { t, lang, formatTime } = useSettings();
   const [orders, setOrders] = useState([]);
+  const [unsettledCashOrders, setUnsettledCashOrders] = useState([]);
+  const [drivers, setDrivers] = useState([]);
+  const [driverName, setDriverName] = useState('');
   const [customers, setCustomers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const lastFetchRef = useRef(Date.now());
+
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    try {
+      setDriverName(localStorage.getItem(`alas_driver_name_${restaurant.id}`) || '');
+    } catch { /* ignore */ }
+    supabase
+      .from('delivery_drivers')
+      .select('id,name,is_active')
+      .eq('restaurant_id', restaurant.id)
+      .eq('is_active', true)
+      .order('name')
+      .then(({ data }) => { if (data) setDrivers(data); });
+  }, [restaurant?.id]);
+
+  const updateDriverName = (val) => {
+    setDriverName(val);
+    if (!restaurant?.id) return;
+    try {
+      if (val) localStorage.setItem(`alas_driver_name_${restaurant.id}`, val);
+      else localStorage.removeItem(`alas_driver_name_${restaurant.id}`);
+    } catch { /* ignore */ }
+  };
 
   // Fetch customers
   const fetchCustomers = useCallback(async () => {
@@ -39,19 +65,31 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     setIsLoading(true);
     try {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await supabase
-        .from('delivery_orders')
-        .select('*')
-        .eq('restaurant_id', restaurant.id)
-        .in('status', ['ready_for_packing', 'out_for_delivery'])
-        .gte('created_at', since)
-        .order('created_at', { ascending: false });
+      const [{ data, error }, { data: deliveredData }] = await Promise.all([
+        supabase
+          .from('delivery_orders')
+          .select('*')
+          .eq('restaurant_id', restaurant.id)
+          .in('status', ['ready_for_packing', 'out_for_delivery'])
+          .gte('created_at', since)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('delivery_orders')
+          .select('id,total_amount,driver_name,payment_method,order_mode,driver_settlement_id')
+          .eq('restaurant_id', restaurant.id)
+          .eq('status', 'delivered')
+          .is('driver_settlement_id', null)
+          .gte('created_at', since),
+      ]);
       if (error) throw error;
       // Solo mostrar pedidos de delivery, NO retiro en local (takeaway)
-      const deliveryOnly = (data || []).filter(o => 
+      const deliveryOnly = (data || []).filter(o =>
         !o.order_mode?.includes('takeaway')
       );
       setOrders(deliveryOnly);
+      setUnsettledCashOrders((deliveredData || []).filter(o =>
+        !o.order_mode?.includes('takeaway') && (o.payment_method || 'cash') === 'cash'
+      ));
     } catch (err) {
       console.error('Error fetching orders:', err);
     } finally {
@@ -141,14 +179,17 @@ const DriverPanel = ({ onLogout, restaurant }) => {
   // Mark order as picked up from restaurant (ready_for_packing -> out_for_delivery)
   const markAsPickedUp = async (order) => {
     try {
+      const cleanDrv = driverName.trim();
+      const patch = { status: 'out_for_delivery' };
+      if (cleanDrv) patch.driver_name = cleanDrv;
       const { error } = await supabase
         .from('delivery_orders')
-        .update({ status: 'out_for_delivery' })
+        .update(patch)
         .eq('id', order.id);
 
       if (error) throw error;
 
-      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, status: 'out_for_delivery' } : o));
+      setOrders(prev => prev.map(o => o.id === order.id ? { ...o, ...patch } : o));
       toast({ title: '🚀', description: t('driver_picked_up') || 'Pedido recogido, en camino' });
     } catch (err) {
       console.error('Error marking picked up:', err);
@@ -158,13 +199,17 @@ const DriverPanel = ({ onLogout, restaurant }) => {
 
   const markAsDelivered = async (order) => {
     try {
+      const cleanDrv = driverName.trim();
+      const patch = { status: 'delivered', delivered_at: new Date().toISOString() };
+      if (cleanDrv && !order.driver_name) patch.driver_name = cleanDrv;
       const { error } = await supabase
         .from('delivery_orders')
-        .update({ status: 'delivered' })
+        .update(patch)
         .eq('id', order.id);
       if (error) throw error;
 
       toast({ title: '✅ ' + t('driver_marked_delivered') });
+      fetchOrders();
 
       // El aviso push al cliente lo envia la base de datos (trigger) al cambiar el estado.
     } catch (err) {
@@ -172,6 +217,12 @@ const DriverPanel = ({ onLogout, restaurant }) => {
       toast({ variant: 'destructive', title: t('error'), description: err.message });
     }
   };
+
+  const cleanDrv = driverName.trim().toLowerCase();
+  const myCashOrders = cleanDrv
+    ? unsettledCashOrders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
+    : unsettledCashOrders;
+  const myCashTotal = myCashOrders.reduce((a, o) => a + Number(o.total_amount || 0), 0);
 
   const readyOrders = orders.filter(o => o.status === 'ready_for_packing');
   const onWayOrders = orders.filter(o => o.status === 'out_for_delivery');
@@ -233,21 +284,65 @@ const DriverPanel = ({ onLogout, restaurant }) => {
         </Button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="bg-white p-5 rounded-2xl surface-satin border border-amber-200/80">
-          <div className="flex items-center gap-2 text-amber-600 mb-1.5">
-            <Package className="w-5 h-5" />
-            <span className="text-sm font-semibold">{t('driver_ready_pickup')}</span>
-          </div>
-          <p className="text-3xl font-extrabold text-slate-900 tabular-nums">{readyOrders.length}</p>
+      {/* Selector de repartidor */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="text-sm font-semibold text-slate-700">
+          {lang === 'pt' ? 'Quem está entregando?' : lang === 'en' ? 'Who is delivering?' : '¿Quién reparte?'}
         </div>
-        <div className="bg-white p-5 rounded-2xl surface-satin border border-sky-200/80">
-          <div className="flex items-center gap-2 text-sky-600 mb-1.5">
-            <Clock className="w-5 h-5" />
-            <span className="text-sm font-semibold">{t('driver_on_way')}</span>
+        {drivers.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {drivers.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => updateDriverName(driverName === d.name ? '' : d.name)}
+                className={`px-3 py-1.5 rounded-full text-sm font-semibold border transition-colors ${
+                  driverName === d.name
+                    ? 'bg-slate-900 text-white border-slate-900'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {d.name}
+              </button>
+            ))}
           </div>
-          <p className="text-3xl font-extrabold text-slate-900 tabular-nums">{onWayOrders.length}</p>
+        ) : (
+          <input
+            type="text"
+            value={driverName}
+            maxLength={60}
+            onChange={(e) => updateDriverName(e.target.value)}
+            placeholder={lang === 'pt' ? 'Seu nome (opcional)' : lang === 'en' ? 'Your name (optional)' : 'Tu nombre (opcional)'}
+            className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white sm:w-64"
+          />
+        )}
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl surface-satin border border-amber-200/80">
+          <div className="flex items-center gap-2 text-amber-600 mb-1.5">
+            <Package className="w-5 h-5 shrink-0" />
+            <span className="text-xs sm:text-sm font-semibold truncate">{t('driver_ready_pickup')}</span>
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">{readyOrders.length}</p>
+        </div>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl surface-satin border border-sky-200/80">
+          <div className="flex items-center gap-2 text-sky-600 mb-1.5">
+            <Clock className="w-5 h-5 shrink-0" />
+            <span className="text-xs sm:text-sm font-semibold truncate">{t('driver_on_way')}</span>
+          </div>
+          <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 tabular-nums">{onWayOrders.length}</p>
+        </div>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl surface-satin border border-emerald-200/80">
+          <div className="flex items-center gap-2 text-emerald-600 mb-1.5">
+            <Banknote className="w-5 h-5 shrink-0" />
+            <span className="text-xs sm:text-sm font-semibold truncate">
+              {lang === 'pt' ? 'Dinheiro p/ acertar' : lang === 'en' ? 'Cash to settle' : 'Efectivo a rendir'}
+            </span>
+          </div>
+          <p className="text-xl sm:text-3xl font-extrabold text-emerald-700 tabular-nums">${myCashTotal.toFixed(2)}</p>
+          <p className="text-[11px] text-slate-400">{myCashOrders.length} {lang === 'en' ? 'orders' : 'pedidos'}</p>
         </div>
       </div>
 
@@ -276,6 +371,11 @@ const DriverPanel = ({ onLogout, restaurant }) => {
                   <div className="flex items-center gap-2">
                     <span className="text-sm font-bold text-slate-900">#{order.id?.slice(-6)}</span>
                     {getStatusBadge(order.status)}
+                    {order.driver_name && (
+                      <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-700">
+                        {order.driver_name}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     {getPaymentBadge(order.payment_method)}
