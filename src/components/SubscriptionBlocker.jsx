@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { supabase } from '@/lib/customSupabaseClient';
+import { supabase, withTimeout } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import { Loader2, ShieldAlert, RefreshCw, LogOut, SearchCheck, Check, CreditCard, Clock, Sparkles, Mail } from 'lucide-react';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
@@ -19,7 +19,7 @@ const TRIAL_TXT = {
 };
 
 const SubscriptionBlocker = ({ children }) => {
-    const { restaurant, user, loading: authLoading, signOut } = useAuth();
+    const { restaurant, user, loading: authLoading, signOut, retryAuthRecovery } = useAuth();
     const { lang } = useSettings();
     const { toast } = useToast();
     const [status, setStatus] = useState('loading');
@@ -30,9 +30,14 @@ const SubscriptionBlocker = ({ children }) => {
     const [emailDialogOpen, setEmailDialogOpen] = useState(false);
     const [verifying, setVerifying] = useState(false);
     const [paymentSuccess, setPaymentSuccess] = useState(false);
+    const [slowLoading, setSlowLoading] = useState(false);
     const [searchParams, setSearchParams] = useSearchParams();
     const navigate = useNavigate();
     const returnHandledRef = useRef(false);
+    const statusRef = useRef('loading');
+    const checkedRestaurantIdRef = useRef(null);
+    const checkInFlightRef = useRef(null);
+    statusRef.current = status;
     const t = translations[lang] || translations.es;
     const mpConfig = getMpConfig(restaurant, lang);
     const country = restaurant?.country || (lang === 'pt' ? 'BR' : 'AR');
@@ -44,30 +49,62 @@ const SubscriptionBlocker = ({ children }) => {
 
     // Una sola fuente de verdad: la función restaurant_access_state de la base
     // (la misma que usan tienda y bot). Devuelve { ok, state }.
-    // ok = tiene acceso (paid o trial). Si la consulta de estado falla, se usa la regla local
-    // de suscripción paga para no cortar a quien ya pagó; la prueba no se concede a ciegas.
-    const checkLocalSubscription = useCallback(async () => {
-        if (!restaurant) return { ok: false, state: 'expired' };
-        try {
-            const sub = await fetchLatestSubscription(supabase, restaurant.id);
-            setSubscription(sub);
-            let info;
-            try {
-                info = await fetchAccessInfo(supabase, restaurant.id);
-            } catch (e) {
-                console.error('Access state failed', e);
-                info = { state: isSubscriptionCurrent(sub) ? 'paid' : 'expired', trialEndsAt: null };
-            }
-            setAccess(info);
-            const ok = info.state === 'paid' || info.state === 'trial';
-            setStatus(ok ? 'active' : 'inactive');
-            return { ok, state: info.state };
-        } catch (err) {
-            console.error('Check failed', err);
-            setStatus((prev) => (prev === 'active' ? prev : 'inactive'));
-            return { ok: false, state: 'expired' };
+    // ok = tiene acceso (paid o trial). Si ya estaba activo para este local, revalida en segundo plano
+    // sin volver a bloquear la pantalla; si falla por red/timeout en el arranque, reintenta y muestra recuperación.
+    const checkLocalSubscription = useCallback(async ({ silent = false } = {}) => {
+        if (!restaurant?.id) return { ok: false, state: 'expired' };
+        if (checkInFlightRef.current) return checkInFlightRef.current;
+
+        const sameRestAlreadyActive = statusRef.current === 'active' && checkedRestaurantIdRef.current === restaurant.id;
+        if (!silent && !sameRestAlreadyActive) {
+            setStatus('loading');
         }
-    }, [restaurant]);
+
+        const run = async () => {
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+                try {
+                    const sub = await withTimeout(
+                        fetchLatestSubscription(supabase, restaurant.id),
+                        12000,
+                        'fetchLatestSubscription'
+                    );
+                    setSubscription(sub);
+                    let info;
+                    try {
+                        info = await withTimeout(
+                            fetchAccessInfo(supabase, restaurant.id),
+                            12000,
+                            'fetchAccessInfo'
+                        );
+                    } catch (e) {
+                        console.error('Access state failed', e);
+                        info = { state: isSubscriptionCurrent(sub) ? 'paid' : 'expired', trialEndsAt: null };
+                    }
+                    setAccess(info);
+                    const ok = info.state === 'paid' || info.state === 'trial';
+                    checkedRestaurantIdRef.current = restaurant.id;
+                    setStatus(ok ? 'active' : 'inactive');
+                    return { ok, state: info.state };
+                } catch (err) {
+                    console.error(`Subscription check attempt ${attempt + 1} failed`, err);
+                    if (attempt === 0) {
+                        await new Promise((r) => setTimeout(r, 500));
+                    }
+                }
+            }
+
+            if (sameRestAlreadyActive) {
+                return { ok: true, state: access?.state || 'paid' };
+            }
+            setStatus('error');
+            return { ok: false, state: 'error' };
+        };
+
+        checkInFlightRef.current = run().finally(() => {
+            checkInFlightRef.current = null;
+        });
+        return checkInFlightRef.current;
+    }, [restaurant, access?.state]);
 
     // Verificación remota: verify-subscription consulta a Mercado Pago y el
     // servidor registra el pago. El navegador NUNCA escribe la suscripción.
@@ -125,8 +162,9 @@ const SubscriptionBlocker = ({ children }) => {
     useEffect(() => {
         if (authLoading) return;
         if (!restaurant) { setStatus('active'); return; }
+        const silent = statusRef.current === 'active' && checkedRestaurantIdRef.current === restaurant.id;
         (async () => {
-            const { state } = await checkLocalSubscription();
+            const { state } = await checkLocalSubscription({ silent });
             const preId = searchParams.get('preapproval_id');
             if (preId) sessionStorage.setItem('mp_preapproval_id', preId);
             const fromMP = searchParams.get('from') === 'mp' || preId;
@@ -144,7 +182,32 @@ const SubscriptionBlocker = ({ children }) => {
             }
         })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [restaurant, authLoading]);
+    }, [restaurant?.id, authLoading]);
+
+    // Si la carga inicial tarda más de 6s, mostrar botón de reintento; y al recuperar red/foco reintentar automático si falló.
+    useEffect(() => {
+        if (!authLoading && status !== 'loading') {
+            setSlowLoading(false);
+            return;
+        }
+        const timer = setTimeout(() => setSlowLoading(true), 6000);
+        return () => clearTimeout(timer);
+    }, [authLoading, status]);
+
+    useEffect(() => {
+        if (status !== 'error') return;
+        const retry = () => {
+            if (document.visibilityState === 'visible') {
+                checkLocalSubscription();
+            }
+        };
+        window.addEventListener('online', retry);
+        document.addEventListener('visibilitychange', retry);
+        return () => {
+            window.removeEventListener('online', retry);
+            document.removeEventListener('visibilitychange', retry);
+        };
+    }, [status, checkLocalSubscription]);
 
     // Show payment success screen FIRST (before loading check to avoid getting stuck)
     if (paymentSuccess) {
@@ -174,9 +237,50 @@ const SubscriptionBlocker = ({ children }) => {
     // Loading state (only if not processing a payment)
     if (authLoading || status === 'loading') {
         return (
-            <div className="h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-400">
-                <Loader2 className="w-10 h-10 animate-spin mb-4 text-blue-600" />
-                <p className="animate-pulse">{t.loading_status}</p>
+            <div className="h-screen flex flex-col items-center justify-center bg-slate-50 text-slate-600 p-6 text-center">
+                <Loader2 className="w-10 h-10 animate-spin mb-4 text-orange-600" />
+                <p className="animate-pulse font-medium">{t.loading_status}</p>
+                {slowLoading && (
+                    <div className="mt-5 flex flex-col sm:flex-row gap-2">
+                        <Button
+                            onClick={() => { setSlowLoading(false); authLoading ? retryAuthRecovery?.() : checkLocalSubscription(); }}
+                            className="bg-orange-600 hover:bg-orange-700 text-white"
+                        >
+                            <RefreshCw className="w-4 h-4 mr-2" />
+                            {lang === 'en' ? 'Retry' : lang === 'pt' ? 'Tentar novamente' : 'Reintentar'}
+                        </Button>
+                        <Button variant="outline" onClick={() => window.location.reload()}>
+                            {lang === 'en' ? 'Reload' : lang === 'pt' ? 'Recarregar' : 'Recargar página'}
+                        </Button>
+                    </div>
+                )}
+            </div>
+        );
+    }
+
+    if (status === 'error') {
+        return (
+            <div className="h-screen flex flex-col items-center justify-center bg-slate-900 text-white p-6 text-center">
+                <div className="max-w-sm w-full bg-white text-slate-900 rounded-2xl p-6 shadow-2xl space-y-4">
+                    <RefreshCw className="w-10 h-10 text-orange-600 mx-auto" />
+                    <h2 className="text-lg font-bold">
+                        {lang === 'en' ? 'Connection interrupted' : lang === 'pt' ? 'Conexão interrompida' : 'Conexión interrumpida'}
+                    </h2>
+                    <p className="text-sm text-slate-500">
+                        {lang === 'en'
+                            ? 'Could not verify your account right now. Check your internet and try again.'
+                            : lang === 'pt'
+                                ? 'Não foi possível verificar sua conta agora. Verifique a internet e tente novamente.'
+                                : 'No pudimos verificar tu conexión en este momento. Revisá tu internet y reintentá.'}
+                    </p>
+                    <Button
+                        onClick={() => checkLocalSubscription()}
+                        className="w-full bg-orange-600 hover:bg-orange-700 text-white"
+                    >
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                        {lang === 'en' ? 'Retry' : lang === 'pt' ? 'Tentar novamente' : 'Reintentar'}
+                    </Button>
+                </div>
             </div>
         );
     }

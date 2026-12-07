@@ -59,10 +59,12 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
+  const hasLoadedOnceRef = useRef(false);
+
   // Fetch orders (only ready_for_pickup and out_for_delivery from last 24h)
   const fetchOrders = useCallback(async () => {
     if (!restaurant) return;
-    setIsLoading(true);
+    if (!hasLoadedOnceRef.current) setIsLoading(true);
     try {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
       const [{ data, error }, { data: deliveredData }] = await Promise.all([
@@ -93,6 +95,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     } catch (err) {
       console.error('Error fetching orders:', err);
     } finally {
+      hasLoadedOnceRef.current = true;
       setIsLoading(false);
       lastFetchRef.current = Date.now();
     }

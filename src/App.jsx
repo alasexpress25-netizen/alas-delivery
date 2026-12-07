@@ -1,32 +1,73 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, Suspense, lazy, Component } from 'react';
 import { Helmet } from 'react-helmet';
-import { useSearchParams, Routes, Route, useNavigate } from 'react-router-dom';
+import { useSearchParams, Routes, Route } from 'react-router-dom';
 import { AuthProvider, useAuth } from '@/contexts/SupabaseAuthContext';
 import { SettingsProvider } from '@/contexts/SettingsContext';
 import { Toaster } from '@/components/ui/toaster';
 import Login from '@/components/Login';
 import { Loader2 } from 'lucide-react';
 import SubscriptionBlocker from '@/components/SubscriptionBlocker';
-import { supabase } from '@/lib/customSupabaseClient';
 import { getOwnerToken } from '@/lib/ownerApi';
 
-// Lazy load heavy components for better initial load performance
-const PrivacyPolicy = lazy(() => import('@/components/PrivacyPolicy'));
-const AdminPanel = lazy(() => import('@/components/AdminPanel'));
-const AdminOwner = lazy(() => import('@/components/AdminOwner'));
-const KitchenPanel = lazy(() => import('@/components/KitchenPanel'));
-const CashierPanel = lazy(() => import('@/components/CashierPanel'));
-const DeliveryPanel = lazy(() => import('@/components/DeliveryPanel'));
-const DriverPanel = lazy(() => import('@/components/DriverPanel'));
-const WaiterPanel = lazy(() => import('@/components/WaiterPanel'));
-const ClientView = lazy(() => import('@/components/ClientView'));
+// Reintenta una vez la descarga de chunks lazy si la red móvil recién está despertando
+const lazyWithRetry = (importer) =>
+  lazy(async () => {
+    try {
+      return await importer();
+    } catch (firstErr) {
+      await new Promise((r) => setTimeout(r, 450));
+      try {
+        return await importer();
+      } catch {
+        throw firstErr;
+      }
+    }
+  });
 
-const LoadingFallback = () => {
+class ChunkErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="h-screen flex items-center justify-center bg-app-canvas text-white p-6 text-center">
+          <div className="max-w-xs space-y-4">
+            <p className="text-base font-semibold">No se pudo cargar la pantalla</p>
+            <p className="text-xs text-slate-400">Revisá tu conexión e intentá de nuevo.</p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-5 py-2.5 rounded-xl bg-orange-500 text-white text-sm font-semibold"
+            >
+              Reintentar
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+// Lazy load heavy components for better initial load performance
+const PrivacyPolicy = lazyWithRetry(() => import('@/components/PrivacyPolicy'));
+const AdminPanel = lazyWithRetry(() => import('@/components/AdminPanel'));
+const AdminOwner = lazyWithRetry(() => import('@/components/AdminOwner'));
+const KitchenPanel = lazyWithRetry(() => import('@/components/KitchenPanel'));
+const CashierPanel = lazyWithRetry(() => import('@/components/CashierPanel'));
+const DeliveryPanel = lazyWithRetry(() => import('@/components/DeliveryPanel'));
+const DriverPanel = lazyWithRetry(() => import('@/components/DriverPanel'));
+const WaiterPanel = lazyWithRetry(() => import('@/components/WaiterPanel'));
+const ClientView = lazyWithRetry(() => import('@/components/ClientView'));
+
+const LoadingFallback = ({ onRetry }) => {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
-    // Si la carga se cuelga (red lenta, token por renovar, archivo viejo tras una actualización), se ofrece
-    // recargar y, si sigue colgada, se recarga sola una vez (lo mismo que hacés a mano con F5).
-    const t1 = setTimeout(() => setSlow(true), 8000);
+    const t1 = setTimeout(() => setSlow(true), 6000);
     const t2 = setTimeout(() => {
       try {
         const last = Number(sessionStorage.getItem('alas_autoreload') || 0);
@@ -35,18 +76,25 @@ const LoadingFallback = () => {
           window.location.reload();
         }
       } catch { /* sin sessionStorage: solo queda el botón */ }
-    }, 20000);
+    }, 18000);
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, []);
   return (
-    <div className="h-screen flex items-center justify-center bg-app-canvas text-white">
-      <div className="flex flex-col items-center gap-4">
+    <div className="h-screen flex items-center justify-center bg-app-canvas text-white p-6">
+      <div className="flex flex-col items-center gap-4 text-center">
         <Loader2 className="w-10 h-10 animate-spin text-orange-500"/>
         <p className="text-sm text-slate-400 animate-pulse">Cargando...</p>
         {slow && (
-          <button onClick={() => window.location.reload()} className="mt-2 px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-semibold">
-            Tarda demasiado · Recargar
-          </button>
+          <div className="flex gap-2 mt-2">
+            {onRetry && (
+              <button onClick={() => { setSlow(false); onRetry(); }} className="px-4 py-2 rounded-xl bg-orange-500 text-white text-sm font-semibold">
+                Reintentar
+              </button>
+            )}
+            <button onClick={() => window.location.reload()} className={`px-4 py-2 rounded-xl text-white text-sm font-semibold ${onRetry ? 'bg-slate-700' : 'bg-orange-500'}`}>
+              Recargar
+            </button>
+          </div>
         )}
       </div>
     </div>
@@ -54,7 +102,7 @@ const LoadingFallback = () => {
 };
 
 const AppContent = () => {
-  const { restaurant, setClientRestaurant, loading, user, signOut, accountEditMode } = useAuth();
+  const { restaurant, setClientRestaurant, loading, user, signOut, accountEditMode, retryAuthRecovery } = useAuth();
   const [activeRole, setActiveRole] = useState(null);
   const [pendingRole, setPendingRole] = useState(null);
   const [ownerToken, setOwnerTokenState] = useState(() => getOwnerToken());
@@ -112,59 +160,65 @@ const AppContent = () => {
     return (
       <div className="min-h-screen bg-app-canvas font-sans">
         <div className="container mx-auto px-2 sm:px-4 py-6">
-          <Suspense fallback={<LoadingFallback />}>
-            <AdminOwner onLogout={() => setOwnerTokenState(null)} />
-          </Suspense>
+          <ChunkErrorBoundary>
+            <Suspense fallback={<LoadingFallback />}>
+              <AdminOwner onLogout={() => setOwnerTokenState(null)} />
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       </div>
     );
   }
 
-  if (loading) return <LoadingFallback />;
+  if (loading) return <LoadingFallback onRetry={retryAuthRecovery} />;
 
   // Cliente sentado en una mesa (QR ?mesa=N&r=...): pantalla publica, sin login. El personal con sesion abre su panel.
   const clientTable = searchParams.get('mesa');
   const clientRestaurant = searchParams.get('r') || searchParams.get('restaurantId');
   if (clientTable && clientRestaurant && !isStaffSession) {
     return (
-      <Suspense fallback={<LoadingFallback />}>
-        <ClientView restaurantRef={clientRestaurant} table={clientTable} />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={<LoadingFallback />}>
+          <ClientView restaurantRef={clientRestaurant} table={clientTable} />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
   const content = (
       <div className="min-h-screen bg-app-canvas text-slate-900 font-sans">
         <div className="container mx-auto px-2 sm:px-4 py-6">
-          <Suspense fallback={<LoadingFallback />}>
-            {(!activeRole || (accountEditMode && !isStaffSession)) ? (
-              <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} onOwnerAccess={setOwnerTokenState} />
-            ) : (
-              <>
-                {activeRole.role === 'owner' && <AdminPanel onLogout={handleLogoutRole} restaurant={restaurant} />}
-                
-                {activeRole.role === 'kitchen' && (
-                    restaurant ? <KitchenPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
-                )}
-                
-                {activeRole.role === 'cashier' && (
-                    restaurant ? <CashierPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
-                )}
-                
-                {activeRole.role === 'delivery' && (
-                    restaurant ? <DeliveryPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
-                )}
-                
-                {activeRole.role === 'driver' && (
-                    restaurant ? <DriverPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
-                )}
+          <ChunkErrorBoundary>
+            <Suspense fallback={<LoadingFallback onRetry={retryAuthRecovery} />}>
+              {(!activeRole || (accountEditMode && !isStaffSession)) ? (
+                <Login key={pendingRole || 'none'} initialRole={pendingRole} onRoleSelect={handleRoleSelect} onOwnerAccess={setOwnerTokenState} />
+              ) : (
+                <>
+                  {activeRole.role === 'owner' && <AdminPanel onLogout={handleLogoutRole} restaurant={restaurant} />}
+                  
+                  {activeRole.role === 'kitchen' && (
+                      restaurant ? <KitchenPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback onRetry={retryAuthRecovery} />
+                  )}
+                  
+                  {activeRole.role === 'cashier' && (
+                      restaurant ? <CashierPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback onRetry={retryAuthRecovery} />
+                  )}
+                  
+                  {activeRole.role === 'delivery' && (
+                      restaurant ? <DeliveryPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback onRetry={retryAuthRecovery} />
+                  )}
+                  
+                  {activeRole.role === 'driver' && (
+                      restaurant ? <DriverPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback onRetry={retryAuthRecovery} />
+                  )}
 
-                {activeRole.role === 'waiter' && (
-                    restaurant ? <WaiterPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback />
-                )}
-              </>
-            )}
-          </Suspense>
+                  {activeRole.role === 'waiter' && (
+                      restaurant ? <WaiterPanel onLogout={handleLogoutRole} restaurant={restaurant} /> : <LoadingFallback onRetry={retryAuthRecovery} />
+                  )}
+                </>
+              )}
+            </Suspense>
+          </ChunkErrorBoundary>
         </div>
       </div>
   );
@@ -193,7 +247,7 @@ function App() {
         
         
         <Routes>
-          <Route path="/privacidad" element={<Suspense fallback={<LoadingFallback />}><PrivacyPolicy /></Suspense>} />
+          <Route path="/privacidad" element={<ChunkErrorBoundary><Suspense fallback={<LoadingFallback />}><PrivacyPolicy /></Suspense></ChunkErrorBoundary>} />
           <Route path="*" element={<AppContent />} />
         </Routes>
         

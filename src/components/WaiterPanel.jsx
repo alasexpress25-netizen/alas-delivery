@@ -67,33 +67,38 @@ const WaiterPanel = ({ onLogout, restaurant }) => {
 
   const load = useCallback(async () => {
     if (!rid) return;
-    const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    const [w, tb, a, o, n] = await Promise.all([
-      supabase.from('waiters').select('id,name').eq('restaurant_id', rid),
-      supabase.from('tables').select('*').eq('restaurant_id', rid),
-      supabase.from('table_assignments').select('table_number,waiter_id').eq('restaurant_id', rid),
-      supabase.from('orders').select('*').eq('restaurant_id', rid).gte('created_at', since).not('status', 'in', `(${CLOSED.join(',')})`).order('created_at'),
-      supabase.from('notifications').select('*').eq('restaurant_id', rid).eq('status', 'sent').in('type', ALERT_TYPES).gte('created_at', since).order('created_at', { ascending: false }),
-    ]);
-    if ([w, tb, a, o, n].some((r) => r.error)) { setOffline(true); setLoading(false); return; }
-    setOffline(false);
-    setWaiters(w.data || []);
-    setTables((tb.data || []).filter((x) => x.is_active !== false).sort(byNumber));
-    const map = Object.fromEntries((a.data || []).filter((x) => x.waiter_id).map((x) => [x.table_number, x.waiter_id]));
-    setAssign(map);
-    setOrders((o.data || []).filter((x) => Array.isArray(x.items)));
-    // Avisos míos: dirigidos a mí o de una mesa que tengo asignada (los de mesas sin mozo los ve cualquiera)
-    const mine = (n.data || []).filter((x) => (x.waiter_id ? x.waiter_id === waiterId : !map[x.table_number] || map[x.table_number] === waiterId));
-    if (seenAlerts.current) {
-      const fresh = mine.filter((x) => !seenAlerts.current.has(x.id));
-      if (fresh.length) {
-        if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-        fresh.slice(0, 3).forEach((x) => toast({ title: `🔔 ${wt(ALERT_KEY[x.type])} · ${wt('table')} ${x.table_number}` }));
+    try {
+      const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+      const [w, tb, a, o, n] = await Promise.all([
+        supabase.from('waiters').select('id,name').eq('restaurant_id', rid),
+        supabase.from('tables').select('*').eq('restaurant_id', rid),
+        supabase.from('table_assignments').select('table_number,waiter_id').eq('restaurant_id', rid),
+        supabase.from('orders').select('*').eq('restaurant_id', rid).gte('created_at', since).not('status', 'in', `(${CLOSED.join(',')})`).order('created_at'),
+        supabase.from('notifications').select('*').eq('restaurant_id', rid).eq('status', 'sent').in('type', ALERT_TYPES).gte('created_at', since).order('created_at', { ascending: false }),
+      ]);
+      if ([w, tb, a, o, n].some((r) => r.error)) { setOffline(true); return; }
+      setOffline(false);
+      setWaiters(w.data || []);
+      setTables((tb.data || []).filter((x) => x.is_active !== false).sort(byNumber));
+      const map = Object.fromEntries((a.data || []).filter((x) => x.waiter_id).map((x) => [x.table_number, x.waiter_id]));
+      setAssign(map);
+      setOrders((o.data || []).filter((x) => Array.isArray(x.items)));
+      // Avisos míos: dirigidos a mí o de una mesa que tengo asignada (los de mesas sin mozo los ve cualquiera)
+      const mine = (n.data || []).filter((x) => (x.waiter_id ? x.waiter_id === waiterId : !map[x.table_number] || map[x.table_number] === waiterId));
+      if (seenAlerts.current) {
+        const fresh = mine.filter((x) => !seenAlerts.current.has(x.id));
+        if (fresh.length) {
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+          fresh.slice(0, 3).forEach((x) => toast({ title: `🔔 ${wt(ALERT_KEY[x.type])} · ${wt('table')} ${x.table_number}` }));
+        }
       }
+      seenAlerts.current = new Set(mine.map((x) => x.id));
+      setAlerts(mine);
+    } catch {
+      setOffline(true);
+    } finally {
+      setLoading(false);
     }
-    seenAlerts.current = new Set(mine.map((x) => x.id));
-    setAlerts(mine);
-    setLoading(false);
   }, [rid, waiterId, toast, wt]);
 
   const loadMenu = useCallback(async () => {

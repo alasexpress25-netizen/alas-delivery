@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
-import { supabase } from '@/lib/customSupabaseClient';
+import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { supabase, withTimeout, recoverSupabaseConnection } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
 import { translations } from '@/lib/translations';
 import { recordAccess } from '@/lib/recordAccess';
@@ -15,6 +15,15 @@ export const AuthProvider = ({ children }) => {
   const [accountEditMode, setAccountEditModeState] = useState(() => {
     try { return sessionStorage.getItem('alas_account_edit_mode') === '1'; } catch { return false; }
   });
+
+  const userRef = useRef(null);
+  const restaurantRef = useRef(null);
+  const loadingRef = useRef(true);
+  const lastBootUserRef = useRef(null);
+
+  useEffect(() => { userRef.current = user; }, [user]);
+  useEffect(() => { restaurantRef.current = restaurant; }, [restaurant]);
+  useEffect(() => { loadingRef.current = loading; }, [loading]);
 
   const setAccountEditMode = useCallback((next) => {
     const enabled = Boolean(next);
@@ -32,42 +41,61 @@ export const AuthProvider = ({ children }) => {
     return dict[key] || key;
   };
 
-  // Helper to load restaurant details based on user profile
-  const loadRestaurantContext = async (userId, userObj) => {
+  // Helper to load restaurant details based on user profile (bounded with timeout)
+  const loadRestaurantContext = useCallback(async (userId, userObj) => {
     try {
       // Sesion de staff (PIN): el restaurante viene en los claims, no en un perfil
       if (userObj?.app_metadata?.staff) {
-        const { data: staffRest } = await supabase
-          .from('restaurants')
-          .select('*')
-          .eq('id', userObj.app_metadata.restaurant_id)
-          .maybeSingle();
-        setRestaurant(staffRest || null);
+        const { data: staffRest, error: staffErr } = await withTimeout(
+          supabase
+            .from('restaurants')
+            .select('*')
+            .eq('id', userObj.app_metadata.restaurant_id)
+            .maybeSingle(),
+          12000,
+          'loadStaffRestaurant'
+        );
+        if (staffErr) throw staffErr;
+        if (staffRest) {
+          restaurantRef.current = staffRest;
+          setRestaurant(staffRest);
+        } else if (!restaurantRef.current) {
+          setRestaurant(null);
+        }
         return;
       }
 
       // PASO 1: Lectura rápida — ¿perfil completo con restaurante?
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('*, restaurants(*)')
-        .eq('id', userId)
-        .maybeSingle();
-      
+      const { data: profile, error: profErr } = await withTimeout(
+        supabase
+          .from('profiles')
+          .select('*, restaurants(*)')
+          .eq('id', userId)
+          .maybeSingle(),
+        12000,
+        'loadProfile'
+      );
+      if (profErr) throw profErr;
+
       if (profile && profile.restaurant_id && profile.restaurants) {
         let restData = profile.restaurants;
         const metaCountry = userObj?.user_metadata?.country;
         if (!restData.country && metaCountry && ['AR', 'BR'].includes(metaCountry)) {
-          const { data: withCountry, error: countryErr } = await supabase
-            .from('restaurants')
-            .update({
-              country: metaCountry,
-              currency: metaCountry === 'BR' ? 'BRL' : 'ARS',
-              idioma: metaCountry === 'BR' ? 'pt' : 'es',
-              country_configured: true,
-            })
-            .eq('id', restData.id)
-            .select('*')
-            .maybeSingle();
+          const { data: withCountry, error: countryErr } = await withTimeout(
+            supabase
+              .from('restaurants')
+              .update({
+                country: metaCountry,
+                currency: metaCountry === 'BR' ? 'BRL' : 'ARS',
+                idioma: metaCountry === 'BR' ? 'pt' : 'es',
+                country_configured: true,
+              })
+              .eq('id', restData.id)
+              .select('*')
+              .maybeSingle(),
+            10000,
+            'syncCountry'
+          );
           if (!countryErr && withCountry) restData = withCountry;
         }
         const pendingSync = userObj?.user_metadata?.pending_email_sync;
@@ -77,95 +105,186 @@ export const AuthProvider = ({ children }) => {
           userObj.email.toLowerCase() === String(pendingSync).toLowerCase()
         ) {
           if (String(restData.email || '').toLowerCase() !== userObj.email.toLowerCase()) {
-            const { data: synced, error: syncErr } = await supabase
-              .from('restaurants')
-              .update({ email: userObj.email })
-              .eq('id', restData.id)
-              .select('*')
-              .maybeSingle();
+            const { data: synced, error: syncErr } = await withTimeout(
+              supabase
+                .from('restaurants')
+                .update({ email: userObj.email })
+                .eq('id', restData.id)
+                .select('*')
+                .maybeSingle(),
+              10000,
+              'syncEmail'
+            );
             if (!syncErr && synced) restData = synced;
           }
           supabase.auth.updateUser({ data: { pending_email_sync: null } }).catch(() => {});
         }
+        restaurantRef.current = restData;
         setRestaurant(restData);
         return;
       }
 
       // PASO 2: Llamar RPC que hace todo server-side (SECURITY DEFINER)
-      // Maneja: restaurante huérfano, perfil faltante, creación nueva, trial
       const meta = userObj?.user_metadata;
-      const { data: rpcRestaurant, error: rpcError } = await supabase.rpc('auto_setup_restaurant', {
-        p_user_id: userId,
-        p_business_name: meta?.restaurant_name || meta?.business_name || '',
-        p_business_email: meta?.restaurant_email || meta?.business_email || userObj?.email || ''
-      });
+      const { data: rpcRestaurant, error: rpcError } = await withTimeout(
+        supabase.rpc('auto_setup_restaurant', {
+          p_user_id: userId,
+          p_business_name: meta?.restaurant_name || meta?.business_name || '',
+          p_business_email: meta?.restaurant_email || meta?.business_email || userObj?.email || ''
+        }),
+        14000,
+        'auto_setup_restaurant'
+      );
 
       if (rpcError) {
         console.error("Error in auto_setup_restaurant RPC:", rpcError);
-        setRestaurant(null);
+        if (!restaurantRef.current || lastBootUserRef.current !== userId) {
+          setRestaurant(null);
+        }
         return;
       }
 
       if (rpcRestaurant) {
         let finalRest = rpcRestaurant;
         if (!finalRest.country && meta?.country && ['AR', 'BR'].includes(meta.country)) {
-          const { data: withCountry, error: countryErr } = await supabase
-            .from('restaurants')
-            .update({
-              country: meta.country,
-              currency: meta.country === 'BR' ? 'BRL' : 'ARS',
-              idioma: meta.country === 'BR' ? 'pt' : 'es',
-              country_configured: true,
-            })
-            .eq('id', finalRest.id)
-            .select('*')
-            .maybeSingle();
+          const { data: withCountry, error: countryErr } = await withTimeout(
+            supabase
+              .from('restaurants')
+              .update({
+                country: meta.country,
+                currency: meta.country === 'BR' ? 'BRL' : 'ARS',
+                idioma: meta.country === 'BR' ? 'pt' : 'es',
+                country_configured: true,
+              })
+              .eq('id', finalRest.id)
+              .select('*')
+              .maybeSingle(),
+            10000,
+            'syncRpcCountry'
+          );
           if (!countryErr && withCountry) finalRest = withCountry;
         }
+        restaurantRef.current = finalRest;
         setRestaurant(finalRest);
-      } else {
+      } else if (!restaurantRef.current || lastBootUserRef.current !== userId) {
         setRestaurant(null);
       }
     } catch (error) {
       console.error("Error loading restaurant context", error);
-      setRestaurant(null);
-    }
-  };
-
-  const handleSession = useCallback(async (currentSession) => {
-    setSession(currentSession);
-    const currentUser = currentSession?.user ?? null;
-    setUser(currentUser);
-    
-    // Only try to load restaurant context if we are NOT in a password recovery flow
-    // (Recovery flow needs to allow password update without full restaurant context initially)
-    const isRecovery = window.location.hash.includes('type=recovery');
-    
-    try {
-      if (currentUser && !isRecovery) {
-        await loadRestaurantContext(currentUser.id, currentUser);
-        if (!currentUser.app_metadata?.staff) recordAccess(currentUser.id); // Etapa 4: no bloquea ni espera
-      } else {
+      // En reintentos en segundo plano, conservar el local ya cargado si pertenece al mismo usuario
+      if (!restaurantRef.current || lastBootUserRef.current !== userId) {
         setRestaurant(null);
       }
-    } finally {
-      setLoading(false); // pase lo que pase, nunca dejar la pantalla en "Cargando..."
     }
   }, []);
 
+  const handleSession = useCallback(async (currentSession, eventName = 'INIT') => {
+    const currentUser = currentSession?.user ?? null;
+    const prevUser = userRef.current;
+    const sameIdentity =
+      Boolean(currentUser && prevUser) &&
+      prevUser.id === currentUser.id &&
+      Boolean(prevUser.app_metadata?.staff) === Boolean(currentUser.app_metadata?.staff) &&
+      prevUser.app_metadata?.role === currentUser.app_metadata?.role &&
+      prevUser.app_metadata?.restaurant_id === currentUser.app_metadata?.restaurant_id;
+
+    setSession(currentSession);
+    userRef.current = currentUser;
+    setUser(currentUser);
+
+    const isRecovery = window.location.hash.includes('type=recovery');
+
+    try {
+      if (currentUser && !isRecovery) {
+        // Si solo se renovó el token o volvió el foco para el mismo usuario con el local ya cargado,
+        // no volver a consultar ni reemplazar la referencia de restaurant (evita reiniciar paneles y canales).
+        const alreadyLoaded = sameIdentity && Boolean(restaurantRef.current?.id);
+        if (alreadyLoaded && eventName !== 'USER_UPDATED') {
+          return;
+        }
+        lastBootUserRef.current = currentUser.id;
+        await loadRestaurantContext(currentUser.id, currentUser);
+        if (!currentUser.app_metadata?.staff) recordAccess(currentUser.id);
+      } else {
+        lastBootUserRef.current = null;
+        restaurantRef.current = null;
+        setRestaurant(null);
+      }
+    } finally {
+      loadingRef.current = false;
+      setLoading(false); // pase lo que pase, nunca dejar la pantalla en "Cargando..."
+    }
+  }, [loadRestaurantContext]);
+
+  const retryAuthRecovery = useCallback(async () => {
+    try {
+      const { data: { session: s } } = await withTimeout(
+        supabase.auth.getSession(),
+        12000,
+        'retryAuth.getSession'
+      );
+      await handleSession(s, 'RECOVERY');
+    } catch (e) {
+      console.warn('retryAuthRecovery falló', e);
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [handleSession]);
+
   useEffect(() => {
     let alive = true;
-    supabase.auth.getSession()
-      .then(({ data: { session } }) => handleSession(session))
-      .catch((e) => { console.error('getSession falló', e); if (alive) setLoading(false); });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      // Importante: NO hacer consultas a Supabase dentro de este callback (ni esperarlas). Al abrir la app con el
-      // token vencido, Supabase lo renueva y mantiene un bloqueo interno; si el callback consulta la base antes de
-      // que termine, se traba para siempre y queda el "Cargando...". Se difiere al siguiente ciclo.
-      setTimeout(() => { if (alive) handleSession(session); }, 0);
+    withTimeout(supabase.auth.getSession(), 12000, 'boot.getSession')
+      .then(({ data: { session } }) => { if (alive) return handleSession(session, 'INIT'); })
+      .catch((e) => {
+        console.error('getSession falló', e);
+        if (alive) {
+          loadingRef.current = false;
+          setLoading(false);
+        }
+      });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      // Diferir al siguiente ciclo para evitar deadlocks internos de Supabase Auth durante token refresh.
+      setTimeout(() => { if (alive) handleSession(session, event); }, 0);
     });
-    return () => { alive = false; subscription.unsubscribe(); };
-  }, [handleSession]);
+
+    // Al volver a primer plano en Android PWA/Chrome o recuperar internet, destrabar carga o recuperar sesión/socket
+    let hiddenAt = document.visibilityState === 'hidden' ? Date.now() : 0;
+    const handleResume = () => {
+      if (!alive) return;
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      const hiddenDurationMs = hiddenAt ? Date.now() - hiddenAt : 0;
+      hiddenAt = 0;
+
+      if (loadingRef.current || (userRef.current && !restaurantRef.current)) {
+        retryAuthRecovery();
+      } else if (userRef.current || hiddenDurationMs >= 1500) {
+        recoverSupabaseConnection({ hiddenDurationMs }).catch(() => {});
+      }
+    };
+
+    const handleOnline = () => {
+      if (!alive) return;
+      if (loadingRef.current || (userRef.current && !restaurantRef.current)) {
+        retryAuthRecovery();
+      } else {
+        recoverSupabaseConnection({ forceSocketReset: true }).catch(() => {});
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [handleSession, retryAuthRecovery]);
 
   const registerRestaurant = useCallback(async (email, password, restaurantName) => {
     try {
@@ -393,7 +512,7 @@ export const AuthProvider = ({ children }) => {
 
   const signOut = useCallback(async () => {
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await withTimeout(supabase.auth.signOut(), 6000, 'auth.signOut');
       if (error) {
         // If session is not found (403), it means we are already logged out on server
         if (error.status === 403 || error.code === 'session_not_found') {
@@ -406,6 +525,9 @@ export const AuthProvider = ({ children }) => {
       console.error("Error signing out:", error);
     } finally {
       // Always clear local state
+      lastBootUserRef.current = null;
+      restaurantRef.current = null;
+      userRef.current = null;
       setAccountEditMode(false);
       setRestaurant(null);
       setUser(null);
@@ -420,6 +542,7 @@ export const AuthProvider = ({ children }) => {
     loading,
     accountEditMode,
     setAccountEditMode,
+    retryAuthRecovery,
     registerRestaurant,
     setClientRestaurant,
     refreshRestaurant,
@@ -431,7 +554,7 @@ export const AuthProvider = ({ children }) => {
     syncRestaurantEmail,
     updateRestaurantProfile,
     signOut
-  }), [user, session, restaurant, loading, accountEditMode, setAccountEditMode, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, requestEmailChange, confirmEmailChangeOtp, syncRestaurantEmail, updateRestaurantProfile, signOut]);
+  }), [user, session, restaurant, loading, accountEditMode, setAccountEditMode, retryAuthRecovery, registerRestaurant, setClientRestaurant, refreshRestaurant, signIn, sendOtp, verifyOtp, requestEmailChange, confirmEmailChangeOtp, syncRestaurantEmail, updateRestaurantProfile, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
