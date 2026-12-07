@@ -1639,6 +1639,8 @@
     "errAddress": "Ingresá tu dirección",
     "processing": "Procesando pedido...",
     "errOrder": "Error procesando el pedido. Intentá de nuevo.",
+    "soldOutNotice": "Se agotó: {names}. Lo sacamos de tu pedido. Revisalo y confirmá de nuevo.",
+    "soldOutNoticeGeneric": "Se agotó un producto de tu pedido. Revisalo y confirmá de nuevo.",
     "confirmedSpeak": "Pedido confirmado. Número de pedido {num}. {extra}",
     "showOnPickup": "Mostrá esta pantalla al retirar.",
     "beingPrepared": "Tu pedido está siendo preparado.",
@@ -1785,6 +1787,8 @@
     "errAddress": "Informe seu endereço",
     "processing": "Processando pedido...",
     "errOrder": "Erro ao processar o pedido. Tente novamente.",
+    "soldOutNotice": "Esgotou: {names}. Retiramos do seu pedido. Revise e confirme de novo.",
+    "soldOutNoticeGeneric": "Um produto do seu pedido esgotou. Revise e confirme de novo.",
     "confirmedSpeak": "Pedido confirmado. Número do pedido {num}. {extra}",
     "showOnPickup": "Mostre esta tela na retirada.",
     "beingPrepared": "Seu pedido está sendo preparado.",
@@ -1931,6 +1935,8 @@
     "errAddress": "Enter your address",
     "processing": "Processing order...",
     "errOrder": "Error processing the order. Please try again.",
+    "soldOutNotice": "Sold out: {names}. We removed it from your order. Please review it and confirm again.",
+    "soldOutNoticeGeneric": "An item in your order sold out. Please review it and confirm again.",
     "confirmedSpeak": "Order confirmed. Order number {num}. {extra}",
     "showOnPickup": "Show this screen at pickup.",
     "beingPrepared": "Your order is being prepared.",
@@ -2902,6 +2908,26 @@
       setTimeout(() => { try { window.close(); } catch (e) {} }, 2000);
     }
 
+    // Un plato se agotó mientras el cliente armaba el pedido: se saca del carrito y se le pide confirmar de nuevo
+    function handleSoldOut(unavailable) {
+      const ids = new Set(unavailable.map(u => u.id));
+      const names = unavailable.map(u => u.name).join(', ');
+      const keep = ['f-name', 'f-phone', 'f-address', 'f-notes'].map(id => [id, document.getElementById(id)?.value || '']);
+      state.cart = state.cart.filter(i => !ids.has(i.id));
+      saveCartToStorage();
+      updateBagCounters();
+      const msg = names ? t('soldOutNotice', { names }) : t('soldOutNoticeGeneric');
+      if (!state.cart.length) {
+        showScreen('catalog');
+        showStatusToast(msg);
+        return;
+      }
+      renderCheckout();
+      keep.forEach(([id, v]) => { const el = document.getElementById(id); if (el) el.value = v; });
+      const errEl = document.getElementById('checkout-error');
+      if (errEl) errEl.innerHTML = `<div class="form-error">${escapeHtml(msg)}</div>`;
+    }
+
     async function submitOrder() {
       const name = document.getElementById('f-name').value.trim();
       const phone = document.getElementById('f-phone').value.trim();
@@ -2938,6 +2964,12 @@
         });
 
         const data = await resp.json();
+        if (resp.status === 409 && data.code === 'items_sold_out') {
+          handleSoldOut(data.unavailable || []);
+          btn.disabled = false;
+          btn.innerHTML = `${t('confirmOrder')} · <span class="tabular-nums">${fmt(getCartTotal())}</span>`;
+          return;
+        }
         if (!resp.ok || !data.success) throw new Error(data.error || 'Error');
 
         state.orderId = data.orderId;
