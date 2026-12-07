@@ -367,7 +367,7 @@ const HandoverDialog = ({ open, onClose, rid, st, toast, shift, totals, cashiers
   useEffect(() => { if (open) { setCounted(''); setCashier(''); setPin(''); setComment(''); } }, [open]);
 
   const submit = async (agreed) => {
-    if (!hasCount || toNum(counted) < 0) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_amount') });
+    if (!hasCount) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_amount') });
     if (!cashier) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_pick_cashier') });
     if (!agreed && comment.trim().length < 3) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_comment_required') });
     setBusy(true);
