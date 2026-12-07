@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -45,6 +45,57 @@ const notifyCashDiffPush = (notificationId) => {
   }).catch(() => {});
 };
 
+const makeDefaultFilter = (today) => ({
+  mode: 'day',
+  date: today,
+  month: today.slice(0, 7),
+  from: today,
+  to: today,
+});
+
+const computeHistoryRange = (filter, getDateRangeForDay, getCurrentDateLocal) => {
+  const today = getCurrentDateLocal();
+  if (!filter || filter.mode === 'day') return getDateRangeForDay(today);
+  if (filter.mode === 'date') return getDateRangeForDay(filter.date || today);
+  if (filter.mode === 'month') {
+    const ym = /^\d{4}-\d{2}$/.test(filter.month || '') ? filter.month : today.slice(0, 7);
+    const [y, m] = ym.split('-').map(Number);
+    const lastDay = String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0');
+    return {
+      start: getDateRangeForDay(`${ym}-01`).start,
+      end: getDateRangeForDay(`${ym}-${lastDay}`).end,
+    };
+  }
+  const d1 = filter.from || today;
+  const d2 = filter.to || d1;
+  const [startDay, endDay] = d1 <= d2 ? [d1, d2] : [d2, d1];
+  return {
+    start: getDateRangeForDay(startDay).start,
+    end: getDateRangeForDay(endDay).end,
+  };
+};
+
+const fetchFilteredShiftHistory = async (rid, range) => {
+  const res = await supabase.rpc('cash_shift_history', {
+    p_restaurant_id: rid,
+    p_limit: 300,
+    p_from: range.start,
+    p_to: range.end,
+  });
+  if (!res.error && res.data?.ok && Array.isArray(res.data.shifts)) {
+    return res.data.shifts;
+  }
+  // Respaldo si todavía no se ejecutó la migración SQL con p_from / p_to
+  const fallback = await supabase.rpc('cash_shift_history', { p_restaurant_id: rid, p_limit: 100 });
+  const rows = fallback.data?.ok && Array.isArray(fallback.data.shifts) ? fallback.data.shifts : [];
+  const t0 = Date.parse(range.start);
+  const t1 = Date.parse(range.end);
+  return rows.filter((s) => {
+    const t = Date.parse(s.closed_at);
+    return Number.isFinite(t) && t >= t0 && t <= t1;
+  });
+};
+
 // Fase 3.3 / 3.5 / 3.6: panel de caja del turno.
 // Total esperado en efectivo, listas por sección (incluyendo gastos pagados desde caja),
 // cambio de turno con PIN, cierre definitivo del día e historial completo de turnos.
@@ -52,7 +103,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const st = useShiftT();
   const ft = useFinT();
   const { toast } = useToast();
-  const { formatDateTime } = useSettings();
+  const { formatDateTime, getCurrentDateLocal, getDateRangeForDay } = useSettings();
   const { user } = useAuth();
   const isOwner = !user?.app_metadata?.staff;
   const rid = restaurant?.id;
@@ -64,7 +115,12 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [unsettled, setUnsettled] = useState([]);
   const [pinSet, setPinSet] = useState([]);
   const [recentClosings, setRecentClosings] = useState([]);
+  const [loadingRecent, setLoadingRecent] = useState(false);
+  const [recentFilter, setRecentFilter] = useState(() => makeDefaultFilter(getCurrentDateLocal()));
+  const recentFilterRef = useRef(recentFilter);
+  recentFilterRef.current = recentFilter;
   const [historyShiftId, setHistoryShiftId] = useState(null);
+  const [historyInitFilter, setHistoryInitFilter] = useState(null);
   const [openingAmount, setOpeningAmount] = useState('');
   const [openCashier, setOpenCashier] = useState('');
   const [openPin, setOpenPin] = useState('');
@@ -73,13 +129,23 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [menu, setMenu] = useState(false);
   const [dlg, setDlg] = useState(null); // 'handover' | 'close' | 'history' | 'cashiers' | 'driver_settlement' | 'drivers'
 
+  const loadRecent = useCallback(async (overrideFilter) => {
+    if (!rid) return;
+    setLoadingRecent(true);
+    const range = computeHistoryRange(overrideFilter || recentFilterRef.current, getDateRangeForDay, getCurrentDateLocal);
+    const rows = await fetchFilteredShiftHistory(rid, range);
+    setRecentClosings(rows);
+    setLoadingRecent(false);
+  }, [rid, getDateRangeForDay, getCurrentDateLocal]);
+
   const load = useCallback(async () => {
     if (!rid) return;
-    const [sum, cs, ps, hist, drvs, un] = await Promise.all([
+    const range = computeHistoryRange(recentFilterRef.current, getDateRangeForDay, getCurrentDateLocal);
+    const [sum, cs, ps, histRows, drvs, un] = await Promise.all([
       supabase.rpc('cash_shift_summary', { p_restaurant_id: rid }),
       supabase.from('cashiers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
-      supabase.rpc('cash_shift_history', { p_restaurant_id: rid, p_limit: 8 }),
+      fetchFilteredShiftHistory(rid, range),
       supabase.from('delivery_drivers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cash_unsettled_deliveries', { p_restaurant_id: rid }),
     ]);
@@ -90,11 +156,11 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     }
     setCashiers(cs.data || []);
     setPinSet(Array.isArray(ps.data) ? ps.data : []);
-    setRecentClosings(hist.data?.ok && Array.isArray(hist.data.shifts) ? hist.data.shifts : []);
+    setRecentClosings(histRows);
     setDrivers(drvs.data || []);
     setUnsettled(un.data?.ok && Array.isArray(un.data.orders) ? un.data.orders : []);
     setLoading(false);
-  }, [rid, onShiftStateChange]);
+  }, [rid, onShiftStateChange, getDateRangeForDay, getCurrentDateLocal]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (refreshTick > 0) load(); }, [refreshTick, load]);
@@ -105,6 +171,11 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     const i = setInterval(load, 15000);
     return () => clearInterval(i);
   }, [rid, load]);
+
+  const handleRecentFilterChange = (nextFilter) => {
+    setRecentFilter(nextFilter);
+    loadRecent(nextFilter);
+  };
 
   const activeCashiers = useMemo(() => cashiers.filter((c) => c.is_active), [cashiers]);
   const fail = (code) => toast({ variant: 'destructive', title: st('err_generic'), description: st(`err_${code}`) });
@@ -148,8 +219,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
 
   if (loading) return null;
 
-  const openHistory = (shiftId = null) => {
+  const openHistory = (shiftId = null, initialFilter = null) => {
     setHistoryShiftId(shiftId);
+    setHistoryInitFilter(initialFilter);
     setDlg('history');
   };
 
@@ -159,8 +231,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={load} />
       <CloseShiftDialog open={dlg === 'close'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         shift={data?.shift} totals={data?.totals} onDone={load} />
-      <ShiftHistoryDialog open={dlg === 'history'} onClose={() => { setDlg(null); setHistoryShiftId(null); }}
-        rid={rid} st={st} ft={ft} formatDateTime={formatDateTime} initialShiftId={historyShiftId} />
+      <ShiftHistoryDialog open={dlg === 'history'} onClose={() => { setDlg(null); setHistoryShiftId(null); setHistoryInitFilter(null); }}
+        rid={rid} st={st} ft={ft} formatDateTime={formatDateTime} getCurrentDateLocal={getCurrentDateLocal}
+        getDateRangeForDay={getDateRangeForDay} initialShiftId={historyShiftId} initialFilter={historyInitFilter} />
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
       <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
@@ -221,8 +294,16 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
             <Unlock className="w-4 h-4 mr-2" />{st('shift_open_btn')}
           </Button>
         </div>
-        <RecentClosingsCard rows={recentClosings} st={st} formatDateTime={formatDateTime}
-          onSelect={(id) => openHistory(id)} onViewAll={() => openHistory()} />
+        <RecentClosingsCard
+          rows={recentClosings}
+          loading={loadingRecent}
+          filter={recentFilter}
+          onFilterChange={handleRecentFilterChange}
+          st={st}
+          formatDateTime={formatDateTime}
+          onSelect={(id) => openHistory(id, recentFilter)}
+          onViewAll={() => openHistory(null, recentFilter)}
+        />
         {dlgs}
       </div>
     );
@@ -336,7 +417,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
         </div>
       )}
 
-      {/* Listas por sección */}
+      {/* Listas por sección (colapsables tocando el título) */}
       <PaySection title={st('sec_delivery')} rows={bySection('delivery')} sub={cashSub(bySection('delivery'))} st={st} formatDateTime={formatDateTime} />
       <PaySection title={st('sec_salon')} rows={bySection('salon')} sub={cashSub(bySection('salon'))} st={st} formatDateTime={formatDateTime} />
       <PaySection title={st('sec_counter')} rows={bySection('counter')} sub={cashSub(bySection('counter'))} st={st} formatDateTime={formatDateTime} />
@@ -345,93 +426,210 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumMov(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
       <DriverSettlementSection title={st('sec_driver_settlements')} rows={driverSettlements} sub={sumHanded(driverSettlements)} st={st} formatDateTime={formatDateTime} />
 
-      {/* Total general */}
-      <div className="bg-white border border-slate-300 rounded-2xl p-4">
-        <h4 className="font-bold text-slate-900 mb-2">{st('sum_title')}</h4>
-        <div className="space-y-1 text-sm text-slate-700">
-          <Line label={st('sum_opening')} value={money(totals.opening)} />
-          <Line label={st('sec_delivery')} value={`+${money(totals.cash_delivery)}`} />
-          <Line label={st('sec_salon')} value={`+${money(totals.cash_salon)}`} />
-          <Line label={st('sec_counter')} value={`+${money(totals.cash_counter)}`} />
-          <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
-          <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
-          <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
-          {drvNet !== 0 && (
-            <Line label={st('sum_driver_adj')} value={`${drvNet > 0 ? '+' : '-'}${money(Math.abs(drvNet))}`} />
-          )}
-        </div>
-        <div className={`mt-3 rounded-xl px-4 py-3 flex justify-between items-center text-white ${positive ? 'bg-emerald-600' : 'bg-red-600'}`}>
-          <span className="font-semibold">{st('total_title')}</span>
-          <span className="text-2xl font-extrabold tabular-nums">{money(expected)}</span>
-        </div>
-        {Number(totals.other_methods || 0) > 0 && (
-          <p className="text-xs text-slate-500 mt-2">{st('sec_other_methods')}: {money(totals.other_methods)}</p>
-        )}
-      </div>
+      {/* Total general (colapsable tocando el título) */}
+      <TotalSummaryCard totals={totals} expected={expected} positive={positive} drvNet={drvNet} st={st} />
 
       {/* Últimos cierres y cambios de turno */}
-      <RecentClosingsCard rows={recentClosings} st={st} formatDateTime={formatDateTime}
-        onSelect={(id) => openHistory(id)} onViewAll={() => openHistory()} />
+      <RecentClosingsCard
+        rows={recentClosings}
+        loading={loadingRecent}
+        filter={recentFilter}
+        onFilterChange={handleRecentFilterChange}
+        st={st}
+        formatDateTime={formatDateTime}
+        onSelect={(id) => openHistory(id, recentFilter)}
+        onViewAll={() => openHistory(null, recentFilter)}
+      />
       {dlgs}
     </div>
   );
 };
 
-const RecentClosingsCard = ({ rows, st, formatDateTime, onSelect, onViewAll }) => {
-  if (!rows || rows.length === 0) return null;
+const HistoryDateFilterBar = ({ filter, onChange, st }) => {
+  const modes = [
+    ['day', st('filter_today')],
+    ['date', st('filter_date')],
+    ['month', st('filter_month')],
+    ['range', st('filter_range')],
+  ];
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4">
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <h4 className="font-bold text-sm text-slate-700">{st('recent_handovers')}</h4>
-        <button type="button" onClick={onViewAll}
-          className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-2 pb-2 border-b border-slate-100">
+      <div className="flex flex-wrap rounded-lg border border-slate-200 overflow-hidden text-xs font-semibold">
+        {modes.map(([m, label]) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onChange({ ...filter, mode: m })}
+            className={`px-2.5 py-1.5 transition-colors ${filter.mode === m ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 hover:bg-slate-50'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {filter.mode === 'date' && (
+        <input
+          type="date"
+          value={filter.date}
+          onChange={(e) => e.target.value && onChange({ ...filter, date: e.target.value })}
+          className="px-2.5 py-1 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 text-xs"
+        />
+      )}
+      {filter.mode === 'month' && (
+        <input
+          type="month"
+          value={filter.month}
+          onChange={(e) => /^\d{4}-\d{2}$/.test(e.target.value) && onChange({ ...filter, month: e.target.value })}
+          className="px-2.5 py-1 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 text-xs"
+        />
+      )}
+      {filter.mode === 'range' && (
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600">
+          <span>{st('filter_from')}</span>
+          <input
+            type="date"
+            value={filter.from}
+            onChange={(e) => e.target.value && onChange({ ...filter, from: e.target.value })}
+            className="px-2 py-1 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 text-xs"
+          />
+          <span>{st('filter_to')}</span>
+          <input
+            type="date"
+            value={filter.to}
+            onChange={(e) => e.target.value && onChange({ ...filter, to: e.target.value })}
+            className="px-2 py-1 border border-slate-200 rounded-lg bg-slate-50 text-slate-900 text-xs"
+          />
+        </div>
+      )}
+    </div>
+  );
+};
+
+const TotalSummaryCard = ({ totals, expected, positive, drvNet, st, defaultOpen = false }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="bg-white border border-slate-300 rounded-2xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors"
+      >
+        <h4 className="font-bold text-slate-900">{st('sum_title')}</h4>
+        <span className="flex items-center gap-2 shrink-0">
+          {!open && (
+            <span className={`text-sm font-extrabold tabular-nums ${positive ? 'text-emerald-600' : 'text-red-600'}`}>
+              {money(expected)}
+            </span>
+          )}
+          {open ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+        </span>
+      </button>
+      {open && (
+        <div className="px-4 pb-4 pt-1 border-t border-slate-100">
+          <div className="space-y-1 text-sm text-slate-700">
+            <Line label={st('sum_opening')} value={money(totals.opening)} />
+            <Line label={st('sec_delivery')} value={`+${money(totals.cash_delivery)}`} />
+            <Line label={st('sec_salon')} value={`+${money(totals.cash_salon)}`} />
+            <Line label={st('sec_counter')} value={`+${money(totals.cash_counter)}`} />
+            <Line label={st('sum_deposits')} value={`+${money(totals.deposits)}`} />
+            <Line label={st('sum_withdrawals')} value={`-${money(totals.withdrawals)}`} />
+            <Line label={st('sum_cash_expenses')} value={`-${money(totals.cash_expenses)}`} />
+            {drvNet !== 0 && (
+              <Line label={st('sum_driver_adj')} value={`${drvNet > 0 ? '+' : '-'}${money(Math.abs(drvNet))}`} />
+            )}
+          </div>
+          <div className={`mt-3 rounded-xl px-4 py-3 flex justify-between items-center text-white ${positive ? 'bg-emerald-600' : 'bg-red-600'}`}>
+            <span className="font-semibold">{st('total_title')}</span>
+            <span className="text-2xl font-extrabold tabular-nums">{money(expected)}</span>
+          </div>
+          {Number(totals.other_methods || 0) > 0 && (
+            <p className="text-xs text-slate-500 mt-2">{st('sec_other_methods')}: {money(totals.other_methods)}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const RecentClosingsCard = ({ rows, loading = false, filter, onFilterChange, st, formatDateTime, onSelect, onViewAll, defaultOpen = true }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => !o); } }}
+        className="w-full px-4 py-3 flex items-center justify-between gap-2 bg-slate-50/70 hover:bg-slate-100/80 transition-colors cursor-pointer select-none"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          {open ? <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" /> : <ChevronRight className="w-4 h-4 text-slate-500 shrink-0" />}
+          <h4 className="font-bold text-sm text-slate-700 truncate">
+            {st('recent_handovers')} <span className="font-normal text-slate-500">({rows.length})</span>
+          </h4>
+        </div>
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); onViewAll(); }}
+          className="text-xs font-semibold text-orange-600 hover:text-orange-700 flex items-center gap-1 shrink-0"
+        >
           <History className="w-3.5 h-3.5" />{st('history_btn')}
         </button>
       </div>
-      <div className="divide-y divide-slate-100 text-sm">
-        {rows.map((s) => {
-          const d = Number(s.difference || 0);
-          const isHandover = Boolean(s.handover_incoming);
-          const opened = cleanName(s.opened_by_name);
-          const closed = cleanName(s.closed_by_name);
-          const actorLabel = isHandover
-            ? `${opened || '—'} → ${closed || s.handover_incoming || '—'}`
-            : (opened && closed && opened !== closed ? `${opened} → ${closed}` : (closed || opened || '—'));
-          const note = s.handover_comment || s.close_notes;
-          return (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => onSelect(s.id)}
-              className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3"
-            >
-              <DiffIcon difference={d} st={st} />
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
-                      {isHandover ? <Repeat className="w-3 h-3" /> : <Power className="w-3 h-3" />}
-                      {isHandover ? st('history_type_handover') : st('history_type_close')}
-                    </span>
-                    <span className="font-medium text-slate-800 truncate">{actorLabel}</span>
-                  </div>
-                  <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(s.closed_at)}</span>
-                </div>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  {money(s.expected_cash)} / {money(s.counted_cash)} · {st('ho_diff')}:{' '}
-                  <span className={d < 0 ? 'font-semibold text-red-600' : d > 0 ? 'font-semibold text-blue-600' : 'font-semibold text-emerald-600'}>
-                    {d > 0 ? '+' : ''}{money(d)}
-                  </span>
-                  {isHandover && (
-                    <> · <span className={s.handover_agreed ? '' : 'font-bold text-amber-700'}>{s.handover_agreed ? st('ho_agreed') : st('ho_disagreed')}</span></>
-                  )}
-                </p>
-                {note && <p className="text-xs text-slate-500 italic mt-0.5">“{note}”</p>}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      {open && (
+        <div className="p-4 pt-3 space-y-2 border-t border-slate-100">
+          <HistoryDateFilterBar filter={filter} onChange={onFilterChange} st={st} />
+          {loading ? (
+            <p className="py-4 text-center text-xs text-slate-500">{st('history_loading')}</p>
+          ) : rows.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-400">{st('history_empty_filter')}</p>
+          ) : (
+            <div className="divide-y divide-slate-100 text-sm">
+              {rows.map((s) => {
+                const d = Number(s.difference || 0);
+                const isHandover = Boolean(s.handover_incoming);
+                const opened = cleanName(s.opened_by_name);
+                const closed = cleanName(s.closed_by_name);
+                const actorLabel = isHandover
+                  ? `${opened || '—'} → ${closed || s.handover_incoming || '—'}`
+                  : (opened && closed && opened !== closed ? `${opened} → ${closed}` : (closed || opened || '—'));
+                const note = s.handover_comment || s.close_notes;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => onSelect(s.id)}
+                    className="w-full text-left py-2.5 px-1.5 hover:bg-slate-50 rounded-lg transition-colors flex items-start gap-3"
+                  >
+                    <DiffIcon difference={d} st={st} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${isHandover ? 'bg-slate-100 text-slate-700' : 'bg-orange-100 text-orange-800'}`}>
+                            {isHandover ? <Repeat className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+                            {isHandover ? st('history_type_handover') : st('history_type_close')}
+                          </span>
+                          <span className="font-medium text-slate-800 truncate">{actorLabel}</span>
+                        </div>
+                        <span className="text-xs text-slate-500 whitespace-nowrap">{formatDateTime(s.closed_at)}</span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        {money(s.expected_cash)} / {money(s.counted_cash)} · {st('ho_diff')}:{' '}
+                        <span className={d < 0 ? 'font-semibold text-red-600' : d > 0 ? 'font-semibold text-blue-600' : 'font-semibold text-emerald-600'}>
+                          {d > 0 ? '+' : ''}{money(d)}
+                        </span>
+                        {isHandover && (
+                          <> · <span className={s.handover_agreed ? '' : 'font-bold text-amber-700'}>{s.handover_agreed ? st('ho_agreed') : st('ho_disagreed')}</span></>
+                        )}
+                      </p>
+                      {note && <p className="text-xs text-slate-500 italic mt-0.5">“{note}”</p>}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -440,21 +638,38 @@ const Line = ({ label, value }) => (
   <div className="flex justify-between"><span>{label}</span><span className="font-medium tabular-nums">{value}</span></div>
 );
 
-const SectionShell = ({ title, count, subtotal, children }) => (
-  <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-    <div className="px-4 py-2.5 bg-slate-100 flex justify-between items-baseline gap-3">
-      <h4 className="font-bold text-slate-800 text-sm">{title} <span className="font-normal text-slate-500">({count})</span></h4>
+const SectionShell = ({ title, count, subtotal, children, defaultOpen = false }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full px-4 py-3 bg-slate-100 hover:bg-slate-200/70 transition-colors flex justify-between items-center gap-3 text-left"
+      >
+        <h4 className="font-bold text-slate-800 text-sm">
+          {title} <span className="font-normal text-slate-500">({count})</span>
+        </h4>
+        <span className="flex items-center gap-2 shrink-0">
+          {!open && <span className="text-sm font-bold text-slate-900 tabular-nums">{subtotal.value}</span>}
+          {open ? <ChevronDown className="w-4 h-4 text-slate-500" /> : <ChevronRight className="w-4 h-4 text-slate-500" />}
+        </span>
+      </button>
+      {open && (
+        <>
+          {children}
+          <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center">
+            <span className="text-sm font-semibold text-slate-700">{subtotal.label}</span>
+            <span className="text-lg font-bold text-slate-900 tabular-nums">{subtotal.value}</span>
+          </div>
+        </>
+      )}
     </div>
-    {children}
-    <div className="px-4 py-2.5 border-t border-slate-200 bg-slate-50 flex justify-between items-center">
-      <span className="text-sm font-semibold text-slate-700">{subtotal.label}</span>
-      <span className="text-lg font-bold text-slate-900 tabular-nums">{subtotal.value}</span>
-    </div>
-  </div>
-);
+  );
+};
 
-const PaySection = ({ title, rows, sub, st, formatDateTime }) => (
-  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: money(sub) }}>
+const PaySection = ({ title, rows, sub, st, formatDateTime, defaultOpen = false }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: money(sub) }} defaultOpen={defaultOpen}>
     {rows.length === 0 ? (
       <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
     ) : (
@@ -478,8 +693,8 @@ const PaySection = ({ title, rows, sub, st, formatDateTime }) => (
   </SectionShell>
 );
 
-const MovSection = ({ title, rows, sub, sign, st, formatDateTime }) => (
-  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: `${sign}${money(sub)}` }}>
+const MovSection = ({ title, rows, sub, sign, st, formatDateTime, defaultOpen = false }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: `${sign}${money(sub)}` }} defaultOpen={defaultOpen}>
     {rows.length === 0 ? (
       <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
     ) : (
@@ -498,8 +713,8 @@ const MovSection = ({ title, rows, sub, sign, st, formatDateTime }) => (
   </SectionShell>
 );
 
-const ExpSection = ({ title, rows, sub, st, ft, formatDateTime }) => (
-  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: `-${money(sub)}` }}>
+const ExpSection = ({ title, rows, sub, st, ft, formatDateTime, defaultOpen = false }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('sec_subtotal'), value: `-${money(sub)}` }} defaultOpen={defaultOpen}>
     {rows.length === 0 ? (
       <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
     ) : (
@@ -522,8 +737,8 @@ const ExpSection = ({ title, rows, sub, st, ft, formatDateTime }) => (
   </SectionShell>
 );
 
-const DriverSettlementSection = ({ title, rows, sub, st, formatDateTime }) => (
-  <SectionShell title={title} count={rows.length} subtotal={{ label: st('drv_handed_short'), value: money(sub) }}>
+const DriverSettlementSection = ({ title, rows, sub, st, formatDateTime, defaultOpen = false }) => (
+  <SectionShell title={title} count={rows.length} subtotal={{ label: st('drv_handed_short'), value: money(sub) }} defaultOpen={defaultOpen}>
     {rows.length === 0 ? (
       <p className="px-4 py-3 text-sm text-slate-400">{st('sec_empty')}</p>
     ) : (
@@ -719,11 +934,23 @@ const CloseShiftDialog = ({ open, onClose, rid, st, toast, shift, totals, onDone
 };
 
 // ---------- Historial y detalle de turnos cerrados ----------
-const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime, initialShiftId = null }) => {
+const ShiftHistoryDialog = ({
+  open,
+  onClose,
+  rid,
+  st,
+  ft,
+  formatDateTime,
+  getCurrentDateLocal,
+  getDateRangeForDay,
+  initialShiftId = null,
+  initialFilter = null,
+}) => {
   const [shifts, setShifts] = useState([]);
   const [loadingList, setLoadingList] = useState(false);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+  const [filter, setFilter] = useState(() => initialFilter || makeDefaultFilter(getCurrentDateLocal()));
 
   const openDetail = useCallback(async (shiftId) => {
     setLoadingDetail(true);
@@ -735,15 +962,23 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime, initia
   useEffect(() => {
     if (!open || !rid) return;
     setDetail(null);
-    setLoadingList(true);
-    supabase.rpc('cash_shift_history', { p_restaurant_id: rid, p_limit: 30 })
-      .then(({ data }) => {
-        if (data?.ok && Array.isArray(data.shifts)) setShifts(data.shifts);
-        else setShifts([]);
-        setLoadingList(false);
-      });
+    const nextFilter = initialFilter || makeDefaultFilter(getCurrentDateLocal());
+    setFilter(nextFilter);
     if (initialShiftId) openDetail(initialShiftId);
-  }, [open, rid, initialShiftId, openDetail]);
+  }, [open, rid, initialShiftId, initialFilter, getCurrentDateLocal, openDetail]);
+
+  useEffect(() => {
+    if (!open || !rid) return;
+    let cancelled = false;
+    setLoadingList(true);
+    const range = computeHistoryRange(filter, getDateRangeForDay, getCurrentDateLocal);
+    fetchFilteredShiftHistory(rid, range).then((rows) => {
+      if (cancelled) return;
+      setShifts(rows);
+      setLoadingList(false);
+    });
+    return () => { cancelled = true; };
+  }, [open, rid, filter, getDateRangeForDay, getCurrentDateLocal]);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -759,6 +994,10 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime, initia
           </DialogTitle>
         </DialogHeader>
 
+        {!detail && (
+          <HistoryDateFilterBar filter={filter} onChange={setFilter} st={st} />
+        )}
+
         {loadingDetail ? (
           <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
         ) : detail ? (
@@ -766,7 +1005,7 @@ const ShiftHistoryDialog = ({ open, onClose, rid, st, ft, formatDateTime, initia
         ) : loadingList ? (
           <p className="py-8 text-center text-sm text-slate-500">{st('history_loading')}</p>
         ) : shifts.length === 0 ? (
-          <p className="py-8 text-center text-sm text-slate-400">{st('history_empty')}</p>
+          <p className="py-8 text-center text-sm text-slate-400">{st('history_empty_filter')}</p>
         ) : (
           <div className="divide-y divide-slate-100">
             {shifts.map((s) => {
@@ -875,16 +1114,16 @@ const ShiftDetailView = ({ detail, st, ft, formatDateTime }) => {
       </div>
 
       {deposits.length > 0 && (
-        <MovSection title={st('sec_deposits')} rows={deposits} sub={sumAmt(deposits)} sign="+" st={st} formatDateTime={formatDateTime} />
+        <MovSection title={st('sec_deposits')} rows={deposits} sub={sumAmt(deposits)} sign="+" st={st} formatDateTime={formatDateTime} defaultOpen />
       )}
       {withdrawals.length > 0 && (
-        <MovSection title={st('sec_withdrawals')} rows={withdrawals} sub={sumAmt(withdrawals)} sign="-" st={st} formatDateTime={formatDateTime} />
+        <MovSection title={st('sec_withdrawals')} rows={withdrawals} sub={sumAmt(withdrawals)} sign="-" st={st} formatDateTime={formatDateTime} defaultOpen />
       )}
       {cashExpenses.length > 0 && (
-        <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumAmt(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} />
+        <ExpSection title={st('sec_cash_expenses')} rows={cashExpenses} sub={sumAmt(cashExpenses)} st={st} ft={ft} formatDateTime={formatDateTime} defaultOpen />
       )}
       {driverSettlements.length > 0 && (
-        <DriverSettlementSection title={st('sec_driver_settlements')} rows={driverSettlements} sub={sumHanded(driverSettlements)} st={st} formatDateTime={formatDateTime} />
+        <DriverSettlementSection title={st('sec_driver_settlements')} rows={driverSettlements} sub={sumHanded(driverSettlements)} st={st} formatDateTime={formatDateTime} defaultOpen />
       )}
     </div>
   );
