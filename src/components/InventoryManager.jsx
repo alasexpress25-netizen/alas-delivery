@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { Loader2, Plus, Trash2, Pencil, AlertTriangle, Package, Truck, History, Search } from 'lucide-react';
+import { Loader2, Plus, Trash2, Pencil, AlertTriangle, Package, Truck, History, Search, ChefHat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useInvT } from '@/lib/inventoryI18n';
+import RecipeManager from '@/components/RecipeManager';
 
 // Módulo Inventario. El dueño administra productos y proveedores; dueño, cajero y mozo registran movimientos.
 // El stock solo cambia con register_stock_entry (función atómica en la base): aquí nunca se escribe stock_quantity.
@@ -30,6 +31,7 @@ const InventoryManager = ({ restaurant, role = 'owner' }) => {
   const [q, setQ] = useState('');
   const [onlyLow, setOnlyLow] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
+  const [showAutoDeductions, setShowAutoDeductions] = useState(true);
   const [pForm, setPForm] = useState(null);   // { id?, ...campos }
   const [sForm, setSForm] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -152,6 +154,19 @@ const InventoryManager = ({ restaurant, role = 'owner' }) => {
       const msg = /stock insuficiente/i.test(error.message) ? `${tr('insufficient')}: ${error.message.split(':').slice(1).join(':').trim()}` : error.message;
       return fail({ message: msg });
     }
+    if (mType === 'purchase') {
+      const raised = valid
+        .map((l) => {
+          const p = products.find((x) => x.id === l.product_id);
+          const prev = num(p?.cost_price);
+          const next = num(l.unit_cost);
+          return prev > 0 && next > prev * 1.001 ? `${p.name} (${money(prev)} → ${money(next)})` : null;
+        })
+        .filter(Boolean);
+      if (raised.length > 0) {
+        toast({ title: `⚠️ ${tr('cost_increase_toast')}`, description: raised.join(', ') });
+      }
+    }
     toast({ title: tr('registered') });
     setOpen(false); setMReason(''); setMNotes(''); setMSupplier(''); setMDate(today());
     setLines([{ product_id: '', qty: '', unit_cost: '' }]);
@@ -176,6 +191,7 @@ const InventoryManager = ({ restaurant, role = 'owner' }) => {
       <div className="flex flex-wrap items-center gap-2 justify-between">
         <div className="flex flex-wrap gap-2">
           <SubTab id="stock" icon={Package} label={tr('stock')} badge={lowCount} />
+          <SubTab id="recipes" icon={ChefHat} label={tr('recipes')} />
           <SubTab id="movements" icon={History} label={tr('movements')} />
           <SubTab id="suppliers" icon={Truck} label={tr('suppliers')} />
         </div>
@@ -298,36 +314,62 @@ const InventoryManager = ({ restaurant, role = 'owner' }) => {
         </div>
       )}
 
-      {/* MOVIMIENTOS */}
-      {tab === 'movements' && (
-        <div className="space-y-3">
-          {!isOwner && <p className="text-xs text-slate-500">{tr('only_mine')}</p>}
-          {entries.length === 0 ? <p className="text-center text-slate-500 py-8">{tr('no_movements')}</p> : (
-            <div className="bg-white rounded-xl shadow-sm border divide-y">
-              {entries.map((e) => (
-                <div key={e.id} className="p-3 space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${e.entry_type === 'purchase' || e.entry_type === 'adjustment_in' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>{tr(e.entry_type)}</span>
-                    <span className="text-xs text-slate-500">{e.entry_date} · {new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                  </div>
-                  <ul className="text-sm text-slate-800">
-                    {(e.items || []).map((it, i) => (
-                      <li key={i}>{it.name}: <b>{e.entry_type.endsWith('out') || e.entry_type === 'withdrawal' ? '−' : '+'}{fmt(it.qty)}</b> {it.unit} <span className="text-slate-400">({tr('before')} {fmt(it.stock_before)} → {tr('after')} {fmt(it.stock_after)})</span></li>
-                    ))}
-                  </ul>
-                  <p className="text-xs text-slate-500">
-                    {tr('by')}: {e.created_by_name || e.receiver_name} ({roleLabel(e.created_by_role)})
-                    {e.supplier_id && <> · {supplierName(e.supplier_id)}</>}
-                    {Number(e.total_cost) > 0 && <> · {tr('total')}: {money(e.total_cost)}</>}
-                    {e.withdrawal_reason && <> · {e.withdrawal_reason}</>}
-                    {e.notes && <> · {e.notes}</>}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* RECETAS */}
+      {tab === 'recipes' && (
+        <RecipeManager restaurant={restaurant} products={products} entries={entries} isOwner={isOwner} />
       )}
+
+      {/* MOVIMIENTOS */}
+      {tab === 'movements' && (() => {
+        const shownEntries = showAutoDeductions ? entries : entries.filter((e) => e.entry_type !== 'recipe_sale');
+        return (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {!isOwner ? <p className="text-xs text-slate-500">{tr('only_mine')}</p> : <span />}
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                <input type="checkbox" checked={showAutoDeductions} onChange={(e) => setShowAutoDeductions(e.target.checked)} />
+                {tr('show_auto_deductions')}
+              </label>
+            </div>
+            {shownEntries.length === 0 ? <p className="text-center text-slate-500 py-8">{tr('no_movements')}</p> : (
+              <div className="bg-white rounded-xl shadow-sm border divide-y">
+                {shownEntries.map((e) => {
+                  const isOut = e.entry_type.endsWith('out') || e.entry_type === 'withdrawal' || e.entry_type === 'recipe_sale';
+                  return (
+                    <div key={e.id} className="p-3 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${e.entry_type === 'purchase' || e.entry_type === 'adjustment_in' ? 'bg-green-100 text-green-700' : e.entry_type === 'recipe_sale' ? 'bg-indigo-100 text-indigo-700' : 'bg-red-100 text-red-700'}`}>{tr(e.entry_type)}</span>
+                          {e.order_label && <span className="text-xs font-semibold text-slate-700">{e.order_label}</span>}
+                        </div>
+                        <span className="text-xs text-slate-500">{e.entry_date} · {new Date(e.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      </div>
+                      <ul className="text-sm text-slate-800">
+                        {(e.items || []).map((it, i) => (
+                          <li key={i}>
+                            {it.name}: <b>{isOut ? '−' : '+'}{fmt(it.qty)}</b> {it.unit}{' '}
+                            <span className="text-slate-400">({tr('before')} {fmt(it.stock_before)} → {tr('after')} {fmt(it.stock_after)})</span>
+                            {Number(it.shortfall) > 0 && (
+                              <span className="ml-1.5 text-xs font-semibold text-amber-700">({tr('shortfall_note')}: {fmt(it.shortfall)} {it.unit})</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-xs text-slate-500">
+                        {tr('by')}: {e.created_by_name || e.receiver_name} ({roleLabel(e.created_by_role || 'system')})
+                        {e.supplier_id && <> · {supplierName(e.supplier_id)}</>}
+                        {Number(e.total_cost) > 0 && <> · {tr('total')}: {money(e.total_cost)}</>}
+                        {e.withdrawal_reason && e.entry_type !== 'recipe_sale' && <> · {e.withdrawal_reason}</>}
+                        {e.notes && e.notes !== e.order_label && <> · {e.notes}</>}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* PROVEEDORES */}
       {tab === 'suppliers' && (

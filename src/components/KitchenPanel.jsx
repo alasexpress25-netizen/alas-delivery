@@ -269,15 +269,20 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
 
   const updateOrderStatus = async (orderId, newStatus) => {
     if (!restaurant) return;
+    const order = orders.find(o => o.id === orderId);
+    const isQuickSale = order && (order.source === 'quick_sale' || String(order.table_number || '').toUpperCase() === 'MOSTRADOR');
+    const orderPatch = newStatus === 'ready' && isQuickSale
+      ? { kitchen_status: newStatus, status: 'delivered' }
+      : { kitchen_status: newStatus };
+
     const { error } = await supabase
       .from('orders')
-      .update({ kitchen_status: newStatus })
+      .update(orderPatch)
       .eq('id', orderId)
       .neq('status', 'cancelled');
 
     if (!error) {
       if (newStatus === 'ready') {
-        const order = orders.find(o => o.id === orderId);
         if (order) {
           // 1. Notificar a mozos/admin
           await supabase.from('notifications').insert({
@@ -309,7 +314,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
           }
         }
       }
-      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, kitchen_status: newStatus } : o));
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...orderPatch } : o));
     }
   };
 

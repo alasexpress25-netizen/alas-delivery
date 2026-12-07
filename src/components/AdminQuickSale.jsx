@@ -185,6 +185,7 @@ const AdminQuickSale = ({ restaurant }) => {
       const initialStatus = requiresKitchen ? 'pending' : 'ready';
 
       const orderItems = cart.map(item => ({
+        id: item.id,
         name: item.name,
         qty: item.quantity,
         price: item.price,
@@ -200,7 +201,7 @@ const AdminQuickSale = ({ restaurant }) => {
           table_number: 'MOSTRADOR',
           items: orderItems,
           total_amount: menuItemsTotal,
-          status: 'pending',
+          status: requiresKitchen ? 'pending' : 'delivered',
           kitchen_status: initialStatus,
           group_name: customerName || 'Mostrador',
           source: 'quick_sale'

@@ -245,8 +245,6 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     load();
   };
 
-  if (loading) return null;
-
   const openHistory = (shiftId = null, initialFilter = null) => {
     setHistoryShiftId(shiftId);
     setHistoryInitFilter(initialFilter);
@@ -263,6 +261,8 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     load();
     if (closedShiftId) printShiftById(closedShiftId);
   }, [load, printShiftById]);
+
+  if (loading) return null;
 
   const dlgs = (
     <>

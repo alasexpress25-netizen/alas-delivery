@@ -547,29 +547,8 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
         }
       }
 
-      // Deduct stock when moving to preparing or packing
-      if (statusToApply === 'preparing' || statusToApply === 'ready_for_packing') {
-        if (order?.items) {
-          for (const item of order.items) {
-            if (item.source === 'inventory' && item.product_id) {
-              const { data: product } = await supabase
-                .from('inventory_products')
-                .select('stock_quantity')
-                .eq('id', item.product_id)
-                .single();
-
-              if (product) {
-                const newStock = Math.max(0, (product.stock_quantity || 0) - item.qty);
-                await supabase
-                  .from('inventory_products')
-                  .update({ stock_quantity: newStock })
-                  .eq('id', item.product_id);
-              }
-            }
-          }
-        }
-      }
-
+      // El descuento de inventario (insumos de recetas e ítems directos) lo ejecuta la base de datos
+      // de forma atómica e idempotente al marcar el pedido como entregado ('delivered').
       // El aviso push al cliente lo envia la base de datos (trigger) al cambiar el estado.
 
       toast({ title: t('order_status_updated') });
