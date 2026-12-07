@@ -118,6 +118,16 @@ const ClientView = ({ restaurantRef, table }) => {
     setSending(true);
     const r = await api('order', { r: restaurantRef, mesa: table, client: client.token, name: client.name.trim() || undefined, items: cart.map((x) => ({ id: x.id, qty: x.qty })) });
     setSending(false);
+    if (!r.ok && r.data?.code === 'items_sold_out') {
+      // Un plato se agotó: se saca del carrito, se refresca el menú y se pide confirmar de nuevo
+      const gone = (r.data.unavailable || []);
+      const ids = new Set(gone.map((u) => u.id));
+      setCart((c) => c.filter((x) => !ids.has(x.id)));
+      api(`menu?${qs}`).then((m) => { if (m.ok) setInfo(m.data); });
+      const names = gone.map((u) => u.name).join(', ');
+      toast({ variant: 'destructive', title: ct('sold_out_title'), description: names ? `${names}. ${ct('sold_out_review')}` : ct('sold_out_review') });
+      return;
+    }
     if (!r.ok) { toast({ variant: 'destructive', title: ct('error'), description: errText(r.data?.code) }); return; }
     toast({ title: ct('sent_ok') });
     setCart([]); setCartOpen(false); setTab('table'); loadOrders();
