@@ -403,7 +403,7 @@ const AdminQuickSale = ({ restaurant }) => {
                     : 'bg-slate-700 border-slate-600 text-slate-300 hover:bg-slate-600'
                 }`}
               >
-                {method.name.includes('Efectivo') ? <DollarSign className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
+                {method.kind === 'cash' ? <DollarSign className="w-4 h-4" /> : <CreditCard className="w-4 h-4" />}
                 <span>{method.name}</span>
                 {method.modifier_type !== 'none' && (
                   <span className={`text-[10px] px-1 rounded ${method.modifier_type === 'discount' ? 'bg-green-500' : 'bg-red-500'}`}>

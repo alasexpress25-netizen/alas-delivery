@@ -4,13 +4,14 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { Save, Percent, CreditCard, DollarSign, Smartphone, ArrowLeftRight, RotateCcw, Plus, Trash2, Tag } from 'lucide-react';
 import { useSettings } from '@/contexts/SettingsContext';
+import { PAYMENT_KINDS, paymentKindName } from '@/lib/paymentKinds';
 
 const AdminDiscounts = ({ restaurant }) => {
   const { toast } = useToast();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
   const [methods, setMethods] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [newName, setNewName] = useState('');
+  const [newKind, setNewKind] = useState('');
   const [newPercent, setNewPercent] = useState('0');
 
   useEffect(() => {
@@ -28,34 +29,38 @@ const AdminDiscounts = ({ restaurant }) => {
       .eq('is_active', true)
       .order('name');
     
-    // Auto-seed if empty - check for existing records to prevent duplicates
+    // Auto-seed if empty: crea los tipos básicos (sin duplicar por tipo, incluso si estaban quitados)
     if (!data || data.length === 0) {
-        const defaultNames = ['Efectivo', 'Tarjeta Débito', 'Tarjeta Crédito', 'Transferencia', 'Mercado Pago'];
-        
-        // Check if any default payment methods already exist for this restaurant
         const { data: existing } = await supabase
             .from('payment_methods')
-            .select('name')
-            .eq('restaurant_id', restaurant.id)
-            .in('name', defaultNames);
-        
-        // Only insert methods that don't exist yet
-        const existingNames = new Set((existing || []).map(m => m.name));
-        const defaults = [
-            { name: 'Efectivo', modifier_type: 'none', modifier_value: 0, is_active: true, restaurant_id: restaurant.id },
-            { name: 'Tarjeta Débito', modifier_type: 'none', modifier_value: 0, is_active: true, restaurant_id: restaurant.id },
-            { name: 'Tarjeta Crédito', modifier_type: 'none', modifier_value: 0, is_active: true, restaurant_id: restaurant.id },
-            { name: 'Transferencia', modifier_type: 'none', modifier_value: 0, is_active: true, restaurant_id: restaurant.id },
-            { name: 'Mercado Pago', modifier_type: 'none', modifier_value: 0, is_active: true, restaurant_id: restaurant.id },
-        ].filter(method => !existingNames.has(method.name));
-        
+            .select('kind')
+            .eq('restaurant_id', restaurant.id);
+
+        const existingKinds = new Set((existing || []).map(m => m.kind));
+        const defaults = ['cash', 'card_debit', 'card_credit', 'transfer', 'mercado_pago']
+            .filter(kind => !existingKinds.has(kind))
+            .map(kind => ({
+                name: paymentKindName(kind, lang),
+                kind,
+                modifier_type: 'none',
+                modifier_value: 0,
+                is_active: true,
+                restaurant_id: restaurant.id,
+            }));
+
         if (defaults.length > 0) {
             const { error } = await supabase.from('payment_methods').insert(defaults);
             if (error) {
                 console.error("Auto-seed error", error);
+                return;
             }
+        } else {
+            // Todos existen pero están quitados: reactivar los básicos
+            await supabase.from('payment_methods').update({ is_active: true })
+                .eq('restaurant_id', restaurant.id)
+                .in('kind', ['cash', 'card_debit', 'card_credit', 'transfer', 'mercado_pago']);
         }
-        
+
         fetchMethods(); // Retry fetch after seed check
         return;
     }
@@ -102,8 +107,8 @@ const AdminDiscounts = ({ restaurant }) => {
 
   const handleAddItem = async (e) => {
     e.preventDefault();
-    const cleanName = newName.trim();
-    if (!cleanName || !restaurant?.id) return;
+    if (!newKind || !restaurant?.id) return;
+    const name = paymentKindName(newKind, lang);
 
     const val = parseFloat(newPercent) || 0;
     const type = val < 0 ? 'discount' : val > 0 ? 'tax' : 'none';
@@ -111,17 +116,19 @@ const AdminDiscounts = ({ restaurant }) => {
 
     setLoading(true);
     try {
+      // Un método por tipo y local: si ya existe (quitado), se reactiva
       const { data: existing } = await supabase
         .from('payment_methods')
         .select('id')
         .eq('restaurant_id', restaurant.id)
-        .ilike('name', cleanName)
+        .eq('kind', newKind)
+        .limit(1)
         .maybeSingle();
 
       if (existing) {
         const { error } = await supabase
           .from('payment_methods')
-          .update({ name: cleanName, modifier_type: type, modifier_value: cleanValue, is_active: true })
+          .update({ name, modifier_type: type, modifier_value: cleanValue, is_active: true })
           .eq('id', existing.id);
         if (error) throw error;
       } else {
@@ -129,7 +136,8 @@ const AdminDiscounts = ({ restaurant }) => {
           .from('payment_methods')
           .insert({
             restaurant_id: restaurant.id,
-            name: cleanName,
+            name,
+            kind: newKind,
             modifier_type: type,
             modifier_value: cleanValue,
             is_active: true,
@@ -137,9 +145,28 @@ const AdminDiscounts = ({ restaurant }) => {
         if (error) throw error;
       }
 
-      toast({ title: t('item_added') || 'Ítem agregado', description: cleanName });
-      setNewName('');
+      toast({ title: t('item_added') || 'Ítem agregado', description: name });
+      setNewKind('');
       setNewPercent('0');
+      await fetchMethods();
+    } catch (err) {
+      toast({ variant: "destructive", title: t('error'), description: err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Para métodos viejos con nombre libre (tipo 'other'): el admin elige el tipo correcto
+  const handleChangeKind = async (method, kind) => {
+    if (!kind) return;
+    setLoading(true);
+    try {
+      const { error } = await supabase
+        .from('payment_methods')
+        .update({ kind, name: paymentKindName(kind, lang) })
+        .eq('id', method.id);
+      if (error) throw error;
+      toast({ title: t('save') });
       await fetchMethods();
     } catch (err) {
       toast({ variant: "destructive", title: t('error'), description: err.message });
@@ -175,14 +202,17 @@ const AdminDiscounts = ({ restaurant }) => {
       }));
   };
 
-  const getMethodIcon = (name) => {
-    const n = (name || '').toLowerCase();
-    if (n.includes('efectivo') || n.includes('dinheiro') || n.includes('cash')) return <DollarSign className="w-5 h-5 text-emerald-600" />;
-    if (n.includes('tarjeta') || n.includes('cart') || n.includes('card')) return <CreditCard className="w-5 h-5 text-sky-600" />;
-    if (n.includes('transfer')) return <ArrowLeftRight className="w-5 h-5 text-indigo-600" />;
-    if (n.includes('mercado') || n.includes('pix') || n.includes('qr')) return <Smartphone className="w-5 h-5 text-orange-600" />;
+  const getMethodIcon = (kind) => {
+    if (kind === 'cash') return <DollarSign className="w-5 h-5 text-emerald-600" />;
+    if (kind === 'card_debit' || kind === 'card_credit') return <CreditCard className="w-5 h-5 text-sky-600" />;
+    if (kind === 'transfer') return <ArrowLeftRight className="w-5 h-5 text-indigo-600" />;
+    if (kind === 'pix' || kind === 'mercado_pago') return <Smartphone className="w-5 h-5 text-orange-600" />;
     return <Tag className="w-5 h-5 text-amber-600" />;
   };
+
+  // Tipos que todavía no están activos en este local
+  const usedKinds = new Set(methods.map(m => m.kind));
+  const availableKinds = PAYMENT_KINDS.filter(k => !usedKinds.has(k.kind));
 
   return (
     <div className="bg-white border border-white/80 p-6 sm:p-8 rounded-3xl surface-satin max-w-4xl mx-auto space-y-6">
@@ -200,18 +230,21 @@ const AdminDiscounts = ({ restaurant }) => {
 
       {/* Add new payment method / surcharge / discount item */}
       <form onSubmit={handleAddItem} className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 sm:p-5">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Agregar medio de pago o recargo / descuento</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Agregar medio de pago</p>
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1 space-y-1">
-            <label className="text-xs font-semibold text-slate-600 block">Nombre del ítem</label>
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Ej: Pix, QR, Recargo delivery, Efectivo USD"
-              className="w-full h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
+            <label className="text-xs font-semibold text-slate-600 block">Tipo de medio de pago</label>
+            <select
+              value={newKind}
+              onChange={(e) => setNewKind(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
               required
-            />
+            >
+              <option value="">{availableKinds.length ? 'Elegí un tipo…' : 'Ya agregaste todos los tipos'}</option>
+              {availableKinds.map(k => (
+                <option key={k.kind} value={k.kind}>{paymentKindName(k.kind, lang)}</option>
+              ))}
+            </select>
           </div>
           <div className="sm:w-36 space-y-1">
             <label className="text-xs font-semibold text-slate-600 block">Ajuste (%)</label>
@@ -227,7 +260,7 @@ const AdminDiscounts = ({ restaurant }) => {
               />
             </div>
           </div>
-          <Button type="submit" disabled={loading || !newName.trim()} className="btn-3d-primary border-0 text-white h-10 px-5 rounded-xl">
+          <Button type="submit" disabled={loading || !newKind} className="btn-3d-primary border-0 text-white h-10 px-5 rounded-xl">
             <Plus className="w-4 h-4 mr-1.5" /> {t('add') || 'Agregar'}
           </Button>
         </div>
@@ -248,11 +281,24 @@ const AdminDiscounts = ({ restaurant }) => {
             return (
                 <div key={method.id} className="flex flex-col sm:flex-row items-center gap-4 p-4 border border-slate-200/80 rounded-2xl bg-slate-50/70 hover:bg-white transition-colors shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_8px_-4px_rgba(15,23,42,0.08)]">
                     <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_3px_0_#e2e8f0] border border-slate-200/80 shrink-0">
-                        {getMethodIcon(method.name)}
+                        {getMethodIcon(method.kind)}
                     </div>
                     
                     <div className="flex-1 text-center sm:text-left min-w-0">
                         <h3 className="font-bold text-slate-900 truncate">{method.name}</h3>
+                        {method.kind === 'other' && (
+                          <select
+                            value=""
+                            disabled={loading}
+                            onChange={(e) => handleChangeKind(method, e.target.value)}
+                            className="mt-1 h-7 px-2 rounded-lg border border-amber-300 bg-amber-50 text-[11px] text-amber-800 outline-none"
+                          >
+                            <option value="">Elegir tipo de pago…</option>
+                            {PAYMENT_KINDS.map(k => (
+                              <option key={k.kind} value={k.kind}>{paymentKindName(k.kind, lang)}</option>
+                            ))}
+                          </select>
+                        )}
                         <p className={`text-xs font-medium mt-0.5 ${method.modifier_type === 'discount' ? 'text-emerald-600' : method.modifier_type === 'tax' ? 'text-rose-600' : 'text-slate-400'}`}>
                             {method.modifier_type === 'discount' ? `${t('discount')} (-${method.modifier_value}%)` : method.modifier_type === 'tax' ? `${t('surcharge')} (+${method.modifier_value}%)` : t('no_adjustment')}
                         </p>

@@ -483,10 +483,13 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
             if (paymentMethods && paymentMethods.length > 0) {
               // Find method based on customer choice
               const chosenMethod = order.payment_method; // 'cash' o 'transfer'
-              const targetMethod = paymentMethods.find(m => {
+              const targetMethod = paymentMethods.find(m =>
+                chosenMethod === 'transfer' ? m.kind === 'transfer' : m.kind === 'cash'
+              ) || paymentMethods.find(m => {
+                // Respaldo para métodos viejos sin tipo claro
                 const name = m.name.toLowerCase();
                 if (chosenMethod === 'transfer') return name.includes('transfer') || name.includes('banco');
-                return name.includes('efectivo') || name.includes('cash');
+                return name.includes('efectivo') || name.includes('dinheiro') || name.includes('cash');
               }) || paymentMethods[0];
 
               // Prepare items for payment

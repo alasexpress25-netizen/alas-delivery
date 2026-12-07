@@ -81,12 +81,12 @@ ON CONFLICT (id) DO NOTHING;
 -- ═══════════════════════════════════════════════════════════
 -- PASO 4: Crear métodos de pago
 -- ═══════════════════════════════════════════════════════════
-INSERT INTO payment_methods (restaurant_id, name, modifier_type, modifier_value, is_active) VALUES
-  ('__UUID_RESTAURANT__', 'Efectivo',         'none',     0,  true),
-  ('__UUID_RESTAURANT__', 'Tarjeta Débito',   'none',     0,  true),
-  ('__UUID_RESTAURANT__', 'Tarjeta Crédito',  'tax',      10, true),
-  ('__UUID_RESTAURANT__', 'Transferencia',    'discount', 5,  true),
-  ('__UUID_RESTAURANT__', 'Mercado Pago',     'none',     0,  true);
+INSERT INTO payment_methods (restaurant_id, name, kind, modifier_type, modifier_value, is_active) VALUES
+  ('__UUID_RESTAURANT__', 'Efectivo', 'cash',         'none',     0,  true),
+  ('__UUID_RESTAURANT__', 'Tarjeta Débito', 'card_debit',   'none',     0,  true),
+  ('__UUID_RESTAURANT__', 'Tarjeta Crédito', 'card_credit',  'tax',      10, true),
+  ('__UUID_RESTAURANT__', 'Transferencia', 'transfer',    'discount', 5,  true),
+  ('__UUID_RESTAURANT__', 'Mercado Pago', 'mercado_pago',     'none',     0,  true);
 
 
 -- ═══════════════════════════════════════════════════════════

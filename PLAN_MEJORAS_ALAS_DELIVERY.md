@@ -7,9 +7,9 @@
 - Textos en español, portugués e inglés. Cada negocio ve solo sus datos.
 
 ## Estado
-- [ ] Fase 1: Producto agotado (hecha, falta probar)
-- [ ] Fase 2: Horarios y pausa de pedidos (hecha, falta probar)
-- [ ] Fase 3: Apertura y cierre de caja
+- [x] Fase 1: Producto agotado (hecha y publicada; las pruebas quedan para el final)
+- [x] Fase 2: Horarios y pausa de pedidos (hecha y publicada, bot incluido; las pruebas quedan para el final)
+- [ ] Fase 3: Apertura y cierre de caja (etapas 3.1 a 3.7, en curso)
 - [ ] Fase 4: Vencimientos de gastos fijos
 - [ ] Fase 5: Registro de actividad
 - [ ] Fase 6: Impresión de comandas y tickets
@@ -40,13 +40,29 @@
 
 **Listo cuando:** fuera de horario o en pausa se ve el menú, pero no se puede enviar el pedido.
 
-## Fase 3: Apertura y cierre de caja (grande)
-- Abrir turno con un monto inicial.
-- Registrar retiros e ingresos de efectivo.
-- Rendición de cada repartidor.
-- Al cerrar: efectivo esperado, efectivo contado y diferencia.
-- Solo los gastos pagados en efectivo desde la caja descuentan del turno.
-- Historial de turnos con quién abrió y cerró.
+## Fase 3: Apertura y cierre de caja (grande, dividida en etapas)
+Objetivo: abrir turno con monto inicial, registrar retiros e ingresos de efectivo, rendición de repartidores y cierre con efectivo esperado, contado y diferencia. Solo los gastos pagados en efectivo desde la caja descuentan del turno. Historial con quién abrió y cerró.
+
+**Hallazgos del estado actual (base y repo):**
+- Los métodos de pago no dicen cuáles son efectivo: se llaman "Efectivo", "Dinheiro", etc., y casi todos tienen `name_key` vacío. Hace falta una marca `is_cash`.
+- Los pagos (`payments`) ya guardan fecha, método y quién cobró. El efectivo esperado se calcula por el rango de tiempo del turno, sin tocar los flujos de cobro existentes.
+- `cash_expenses` y `cash_incomes` hoy solo los maneja el dueño/admin (RLS `is_restaurant_manager`) y no distinguen si el gasto salió de la caja.
+- El repartidor no registra cuánto efectivo cobró ni cuánto rindió; solo existe `delivery_orders.payment_method` como texto.
+- Las cancelaciones y estados de cobro ya existen: solo los pagos en estado `paid` suman al efectivo esperado.
+
+**Etapas (cada una se publica sola, las pruebas quedan para el final):**
+- [x] **3.1 Base de datos:** marca `is_cash` en métodos de pago (autodetectando Efectivo/Dinheiro/Cash), tabla de turnos (`cash_shifts`) con un solo turno abierto por local, tabla de movimientos de efectivo, RLS y funciones en el servidor para abrir y cerrar.
+- [ ] **3.1b Tipos de pago predeterminados (en curso):** cada método de pago tiene un tipo de una lista cerrada (`kind`: cash, card_debit, card_credit, transfer, pix, mercado_pago, other) y `is_cash` sale del tipo, no del nombre. El panel "% descuentos" solo deja elegir de la lista. Falta: correr `caja_turnos_tipos_pago.sql` en Supabase y publicar el código.
+- [ ] **3.2 Apertura y movimientos en la pantalla de caja:**
+  - [ ] 3.2.1 Abrir turno con monto inicial; aviso si no hay turno abierto.
+  - [ ] 3.2.2 Registrar retiros e ingresos de efectivo con motivo.
+- [ ] **3.3 Gastos desde la caja:** casilla "pagado en efectivo desde la caja" en el gasto, ligado al turno abierto. Incluye el ajuste pendiente de que el cajero cargue ingresos y gastos manuales.
+- [ ] **3.4 Rendición de repartidores:**
+  - [ ] 3.4.1 Registrar el efectivo que cobró cada repartidor (pedidos en efectivo entregados).
+  - [ ] 3.4.2 Registrar lo que rinde a la caja y mostrar la diferencia por repartidor.
+- [ ] **3.5 Cierre de turno:** efectivo esperado = monto inicial + ventas en efectivo + ingresos + rendiciones - retiros - gastos de caja; efectivo contado; diferencia. El servidor valida y no deja cerrar dos veces.
+- [ ] **3.6 Historial de turnos (admin):** lista con quién abrió y cerró, montos y diferencia, con detalle de cada turno.
+- [ ] **3.7 Textos en es/pt/en y ajustes finales.**
 
 **Listo cuando:** un turno de prueba con ventas, un gasto y un retiro cierra con diferencia cero.
 

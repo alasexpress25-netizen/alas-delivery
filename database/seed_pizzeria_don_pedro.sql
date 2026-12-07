@@ -72,12 +72,12 @@ ON CONFLICT (id) DO NOTHING;
 -- ═══════════════════════════════════════════════════════════
 -- PASO 4: Crear métodos de pago
 -- ═══════════════════════════════════════════════════════════
-INSERT INTO payment_methods (restaurant_id, name, modifier_type, modifier_value, is_active) VALUES
-  ('f0f0f0f0-1111-2222-3333-444444444444', 'Efectivo',         'none',     0,  true),
-  ('f0f0f0f0-1111-2222-3333-444444444444', 'Tarjeta Débito',   'none',     0,  true),
-  ('f0f0f0f0-1111-2222-3333-444444444444', 'Tarjeta Crédito',  'tax',      10, true),
-  ('f0f0f0f0-1111-2222-3333-444444444444', 'Transferencia',    'discount', 5,  true),
-  ('f0f0f0f0-1111-2222-3333-444444444444', 'Mercado Pago',     'none',     0,  true);
+INSERT INTO payment_methods (restaurant_id, name, kind, modifier_type, modifier_value, is_active) VALUES
+  ('f0f0f0f0-1111-2222-3333-444444444444', 'Efectivo', 'cash',         'none',     0,  true),
+  ('f0f0f0f0-1111-2222-3333-444444444444', 'Tarjeta Débito', 'card_debit',   'none',     0,  true),
+  ('f0f0f0f0-1111-2222-3333-444444444444', 'Tarjeta Crédito', 'card_credit',  'tax',      10, true),
+  ('f0f0f0f0-1111-2222-3333-444444444444', 'Transferencia', 'transfer',    'discount', 5,  true),
+  ('f0f0f0f0-1111-2222-3333-444444444444', 'Mercado Pago', 'mercado_pago',     'none',     0,  true);
 
 
 -- ═══════════════════════════════════════════════════════════
