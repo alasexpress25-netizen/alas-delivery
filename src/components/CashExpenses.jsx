@@ -10,7 +10,7 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 
 // Gastos del negocio (alquiler, internet, sueldos, servicios, impuestos y otros) dentro de la Caja.
 // Los datos los carga y los lee AdminCashbox; este componente solo dibuja el formulario y la lista.
-const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, onChanged }) => {
+const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, onChanged, hasInventory }) => {
   const { toast } = useToast();
   const ft = useFinT();
   const rid = restaurant?.id;
@@ -71,6 +71,7 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, o
 
   return (
     <div className="space-y-4">
+      {hasInventory && <p role="note" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm font-medium">{ft('exp_inventory_warning')}</p>}
       <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

@@ -35,7 +35,7 @@ const statusOf = (p) => p.status || 'paid';
 const isPaid = (p) => statusOf(p) === 'paid';
 const sumPaid = (list) => list.filter(isPaid).reduce((a, p) => a + Number(p.final_amount || 0), 0);
 
-const AdminCashbox = ({ restaurant }) => {
+const AdminCashbox = ({ restaurant, hasInventory }) => {
   const st = useSalonT();
   const { toast } = useToast();
   const [channel, setChannel] = useState('all');
@@ -228,7 +228,7 @@ const AdminCashbox = ({ restaurant }) => {
         </div>
 
         {section === 'expenses' && (
-          <CashExpenses restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />
+          <CashExpenses hasInventory={hasInventory} restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />
         )}
         {section === 'incomes' && (
           <CashIncomes restaurant={restaurant} incomes={incomes} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />

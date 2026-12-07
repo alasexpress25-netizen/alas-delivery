@@ -3,7 +3,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -29,6 +29,7 @@ import FiscalIdDialog from './FiscalIdDialog';
 import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
 import AdminEmployees from './AdminEmployees';
+import AdminAccounting from './AdminAccounting';
 import { useFinT } from '@/lib/financeI18n';
 import PushAlertsBanner from '@/components/PushAlertsBanner';
 import InventoryManager from './InventoryManager';
@@ -347,6 +348,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
+            <TabTrigger value="contabilidad" icon={Calculator} label={({ pt: 'Contabilidade', en: 'Accounting' })[lang] || 'Contabilidad'} />
             {deliveryOn && <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />}
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
@@ -404,7 +406,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
           <AdminDashboard notifications={notifications} restaurant={restaurant} onNotificationRead={handleMarkAsRead} entitlements={entitlements} onEntitlementsReload={reloadEntitlements} onGoSubscribe={() => setActiveTab('subscription')} />
         </TabsContent>
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
-        <TabsContent value="caja"><AdminCashbox restaurant={restaurant} /></TabsContent>
+        <TabsContent value="caja"><AdminCashbox restaurant={restaurant} hasInventory={inventoryModule} /></TabsContent>
+        <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} /></TabsContent>
         {deliveryOn && <TabsContent value="delivery"><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos">
