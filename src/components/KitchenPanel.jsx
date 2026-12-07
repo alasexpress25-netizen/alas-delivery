@@ -7,10 +7,43 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
-import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Bell, Volume2, VolumeX, XCircle } from 'lucide-react';
+import { ChefHat, CheckCircle2, Flame, LogOut, Coffee, AlertCircle, Timer, Volume2, VolumeX, XCircle, RefreshCw } from 'lucide-react';
 import { useKitchenVoice } from '@/hooks/useKitchenVoice';
 import { useToast } from '@/components/ui/use-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+
+const KITCHEN_EXTRA_I18N = {
+  es: {
+    cancelled_tab: 'Cancelados',
+    no_cancelled: 'No hay pedidos cancelados',
+    cancelled_banner: 'Pedido cancelado — no preparar',
+    start_preparing: 'Empezar a preparar',
+    time_left: 'Tiempo restante',
+    refresh: 'Actualizar',
+    preparing_toast: 'Preparando',
+    est_time: 'Tiempo estimado',
+  },
+  pt: {
+    cancelled_tab: 'Cancelados',
+    no_cancelled: 'Não há pedidos cancelados',
+    cancelled_banner: 'Pedido cancelado — não preparar',
+    start_preparing: 'Começar a preparar',
+    time_left: 'Tempo restante',
+    refresh: 'Atualizar',
+    preparing_toast: 'Preparando',
+    est_time: 'Tempo estimado',
+  },
+  en: {
+    cancelled_tab: 'Cancelled',
+    no_cancelled: 'No cancelled orders',
+    cancelled_banner: 'Order cancelled — do not prepare',
+    start_preparing: 'Start preparing',
+    time_left: 'Time remaining',
+    refresh: 'Refresh',
+    preparing_toast: 'Preparing',
+    est_time: 'Estimated time',
+  },
+};
 
 
 // Solo órdenes con al menos un item de categoría "cocina" o assigned_to "Cocina"
@@ -23,22 +56,23 @@ const isKitchenOrder = (order) =>
 // Un pedido cancelado (por el cliente, el local o la caja) deja de prepararse
 const isCancelledOrder = (o) => o.status === 'cancelled' || o.kitchen_status === 'cancelled';
 
-const KitchenPanel = ({ onLogout, restaurant }) => {
+const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
-  const { t, setScope, getBusinessDayStart, formatTime } = useSettings();
+  const { t, lang, setScope, getBusinessDayStart, formatTime } = useSettings();
+  const kt = KITCHEN_EXTRA_I18N[lang] || KITCHEN_EXTRA_I18N.es;
   const { toast } = useToast();
   const [orders, setOrders] = useState([]);
   const [view, setView] = useState('todo'); // todo, done
-  const { voiceEnabled, toggleVoice, announceNewOrder, dictateOrder, stopSpeaking } = useKitchenVoice();
+  const { voiceEnabled, toggleVoice, announceNewOrder, dictateOrder } = useKitchenVoice();
   const lastFetchRef = useRef(Date.now());
   // Para avisar a cocina cuando un pedido se cancela (la primera carga no avisa)
   const knownCancelledRef = useRef(new Set());
   const cancelInitRef = useRef(false);
 
   useEffect(() => {
-    setScope('kitchen');
+    if (!embedded) setScope('kitchen');
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [embedded]);
 
   const fetchOrders = useCallback(async () => {
     if (!restaurant) return;
@@ -209,8 +243,9 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [fetchOrders]);
 
-  // Wake Lock (mantener pantalla encendida para panel de cocina)
+  // Wake Lock (mantener pantalla encendida para panel de cocina; AdminPanel ya lo gestiona si está embebido)
   useEffect(() => {
+    if (embedded) return undefined;
     let wakeLock = null;
     const requestWakeLock = async () => {
       try {
@@ -224,7 +259,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
       document.removeEventListener('visibilitychange', handleVis);
       if (wakeLock) wakeLock.release().catch(() => {});
     };
-  }, []);
+  }, [embedded]);
 
   const updateOrderStatus = async (orderId, newStatus) => {
     if (!restaurant) return;
@@ -355,42 +390,82 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   const cancelledOrders = onlyKitchenOrders(orders.filter(isCancelledOrder));
 
   return (
-    <div className="min-h-screen bg-app-canvas text-slate-100 pb-20">
-      <SoldOutButton restaurantId={restaurant?.id} />
-      <StaffPushBar role="kitchen" restaurantId={restaurant?.id} />
+    <div className={embedded
+      ? 'bg-slate-900 text-slate-100 rounded-3xl p-4 sm:p-6 shadow-xl border border-slate-800 space-y-4'
+      : 'min-h-screen bg-app-canvas text-slate-100 pb-20'
+    }>
+      {!embedded && <SoldOutButton restaurantId={restaurant?.id} />}
+      {!embedded && <StaffPushBar role="kitchen" restaurantId={restaurant?.id} />}
       {/* Header */}
-      <div className="bg-slate-900/85 backdrop-blur-md p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6)] border-b border-slate-800/90 flex justify-between items-center sticky top-0 z-10">
-        <div className="flex items-center gap-3">
-          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" ringClass="border-2 border-slate-700 shadow-lg" />
-          <div>
-            <h1 className="text-xl font-extrabold flex items-center gap-2 text-white">
-              {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500" />
-            </h1>
-            <p className="text-xs text-slate-400">{restaurant?.name || 'Loading...'}</p>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center">
+              <Flame className="w-5 h-5 text-orange-400" />
+            </div>
+            <div>
+              <h2 className="text-lg sm:text-xl font-extrabold text-white">{t('kitchen_monitor')}</h2>
+              <p className="text-xs text-slate-400">
+                {todoOrders.length} {t('todo_orders')} · {doneOrders.length} {t('done_orders')}
+              </p>
+            </div>
           </div>
-          <div className="flex flex-col items-center pl-3 border-l border-slate-700/80">
-            <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-600" />
-            <span className="text-[8px] font-bold text-orange-400 uppercase tracking-widest mt-0.5">Alas Delivery</span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={fetchOrders}
+              className="text-slate-300 hover:text-white hover:bg-slate-800 gap-1.5"
+              title={kt.refresh}
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span className="hidden sm:inline">{kt.refresh}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggleVoice}
+              className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+              title={t('kitchen_voice_toggle')}
+            >
+              {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            </Button>
           </div>
         </div>
+      ) : (
+        <div className="bg-slate-900/85 backdrop-blur-md p-4 shadow-[0_12px_32px_-10px_rgba(0,0,0,0.6)] border-b border-slate-800/90 flex justify-between items-center sticky top-0 z-10">
+          <div className="flex items-center gap-3">
+            <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" ringClass="border-2 border-slate-700 shadow-lg" />
+            <div>
+              <h1 className="text-xl font-extrabold flex items-center gap-2 text-white">
+                {t('kitchen_monitor')} <Flame className="w-5 h-5 text-orange-500" />
+              </h1>
+              <p className="text-xs text-slate-400">{restaurant?.name || 'Loading...'}</p>
+            </div>
+            <div className="flex flex-col items-center pl-3 border-l border-slate-700/80">
+              <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-600" />
+              <span className="text-[8px] font-bold text-orange-400 uppercase tracking-widest mt-0.5">Alas Delivery</span>
+            </div>
+          </div>
 
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            onClick={toggleVoice}
-            className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
-            title={voiceEnabled ? t('voice_enabled') : t('voice_disabled')}
-          >
-            {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
-          </Button>
-          <Button variant="ghost" onClick={handleLogout} className="text-slate-400 hover:text-white hover:bg-slate-800">
-            <LogOut className="w-5 h-5" />
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              onClick={toggleVoice}
+              className={`transition-all ${voiceEnabled ? 'text-green-400 hover:text-green-300 bg-green-900/30 hover:bg-green-900/50' : 'text-slate-400 hover:text-white hover:bg-slate-800'}`}
+              title={t('kitchen_voice_toggle')}
+            >
+              {voiceEnabled ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+            </Button>
+            <Button variant="ghost" onClick={handleLogout} className="text-slate-400 hover:text-white hover:bg-slate-800">
+              <LogOut className="w-5 h-5" />
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Tabs */}
-      <div className="flex p-4 gap-3 justify-center">
+      <div className={`flex flex-wrap ${embedded ? 'py-1' : 'p-4'} gap-3 justify-center`}>
         <button
           onClick={() => setView('todo')}
           className={`px-6 py-2.5 rounded-2xl font-bold transition-all duration-150 flex items-center gap-2 tabular-nums ${view === 'todo' ? 'bg-gradient-to-b from-orange-500 to-orange-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_#9a3412,0_12px_24px_-6px_rgba(234,88,12,0.5)] -translate-y-[1px]' : 'bg-slate-800/90 text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_3px_0_#020617] hover:bg-slate-800 hover:text-slate-200 active:translate-y-[2px]'}`}
@@ -410,12 +485,12 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
           className={`px-6 py-2.5 rounded-2xl font-bold transition-all duration-150 flex items-center gap-2 tabular-nums ${view === 'cancelled' ? 'bg-gradient-to-b from-red-500 to-red-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_0_#7f1d1d,0_12px_24px_-6px_rgba(239,68,68,0.5)] -translate-y-[1px]' : 'bg-slate-800/90 text-slate-400 shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_3px_0_#020617] hover:bg-slate-800 hover:text-slate-200 active:translate-y-[2px]'}`}
         >
           <XCircle className="w-5 h-5" />
-          Cancelados ({cancelledOrders.length})
+          {kt.cancelled_tab} ({cancelledOrders.length})
         </button>
       </div>
 
       {/* Grid */}
-      <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+      <div className={`${embedded ? 'pt-2' : 'p-4'} grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4`}>
         <AnimatePresence>
           {view === 'todo' ? (
             todoOrders.length === 0 ? (
@@ -425,15 +500,15 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
               </div>
             ) : (
               todoOrders.map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} restaurant={restaurant} dictateOrder={dictateOrder} voiceEnabled={voiceEnabled} />
               ))
             )
           ) : view === 'cancelled' ? (
             cancelledOrders.length === 0 ? (
-              <div className="col-span-full text-center py-20 text-slate-600">No hay pedidos cancelados</div>
+              <div className="col-span-full text-center py-20 text-slate-600">{kt.no_cancelled}</div>
             ) : (
               cancelledOrders.slice().reverse().map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} readonly cancelled restaurant={restaurant} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} readonly cancelled restaurant={restaurant} />
               ))
             )
           ) : (
@@ -441,7 +516,7 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
               <div className="col-span-full text-center py-20 text-slate-600">{t('no_deliveries')}</div>
             ) : (
               doneOrders.slice().reverse().map(order => (
-                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} readonly restaurant={restaurant} />
+                <OrderCard key={order.id} order={order} onUpdateStatus={updateOrderStatus} onStartPreparing={startPreparing} t={t} kt={kt} formatTime={formatTime} readonly restaurant={restaurant} />
               ))
             )
           )}
@@ -451,13 +526,12 @@ const KitchenPanel = ({ onLogout, restaurant }) => {
   );
 };
 
-const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cancelled, restaurant, dictateOrder, voiceEnabled }) => {
+const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, kt, formatTime, readonly, cancelled, restaurant, dictateOrder, voiceEnabled }) => {
   const elapsedMinutes = Math.floor((new Date() - new Date(order.created_at)) / 60000);
   const isLate = elapsedMinutes > 15;
   const isDelivery = order.source === 'delivery' && order.delivery_id;
   const isTakeaway = order.order_mode?.includes('takeaway');
   const isPending = order.kitchen_status === 'pending';
-  const isCooking = order.kitchen_status === 'cooking';
 
   // Solo mostrar ítems de categoría cocina o assigned_to Cocina
   const cocinaItems = order.items.filter(item => {
@@ -475,7 +549,7 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cance
     >
       {cancelled && (
         <div className="mb-3 -mt-1 bg-red-600 text-white text-sm font-extrabold uppercase tracking-wide text-center py-1.5 rounded-lg flex items-center justify-center gap-2">
-          <XCircle className="w-4 h-4" /> Pedido cancelado — no preparar
+          <XCircle className="w-4 h-4" /> {kt.cancelled_banner}
         </div>
       )}
       <div className="flex justify-between items-start mb-4">
@@ -486,7 +560,7 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cance
             {isDelivery && isTakeaway && <span className="bg-amber-600 text-white text-xs px-2 py-0.5 rounded">🏪 Retiro</span>}
             {isLate && !readonly && <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded animate-pulse">LATE</span>}
           </h3>
-          <p className="text-xs text-slate-400 font-mono mt-1">{formatTimeLocal(order.created_at)} ({elapsedMinutes}m)</p>
+          <p className="text-xs text-slate-400 font-mono mt-1">{formatTime ? formatTime(order.created_at) : formatTimeLocal(order.created_at)} ({elapsedMinutes}m)</p>
           {order.customer_name && (
             <p className="text-xs text-slate-300 mt-0.5">👤 {order.customer_name}</p>
           )}
@@ -495,7 +569,7 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cance
           <div className="flex flex-col gap-2">
             <button
               onClick={() => onUpdateStatus(order.id, 'ready')}
-              className="bg-green-600 hover:bg-green-50 text-white p-3 rounded-lg shadow-lg shadow-green-900/20 transition-all hover:scale-105 active:scale-95"
+              className="bg-green-600 hover:bg-green-500 text-white p-3 rounded-lg shadow-lg shadow-green-900/20 transition-all hover:scale-105 active:scale-95"
             >
               <CheckCircle2 className="w-6 h-6" />
             </button>
@@ -519,6 +593,7 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cance
         <PrepCountdown
           estimatedReadyAt={order.estimated_ready_at}
           onExpired={() => onUpdateStatus(order.id, 'ready')}
+          timeLabel={kt.time_left}
         />
       )}
 
@@ -540,11 +615,11 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, t, readonly, cance
                 }
               }}
             >
-              <Flame className="w-5 h-5 mr-2" /> Empezar a preparar (~{getEstimatedPrepTime(order)}min)
+              <Flame className="w-5 h-5 mr-2" /> {kt.start_preparing} (~{getEstimatedPrepTime(order)}min)
             </Button>
           )}
           <Button
-            className="w-full bg-green-600 hover:bg-green-50 text-white font-bold h-12 text-lg"
+            className="w-full bg-green-600 hover:bg-green-500 text-white font-bold h-12 text-lg"
             onClick={() => onUpdateStatus(order.id, 'ready')}
           >
             {t('mark_ready')}
@@ -579,7 +654,7 @@ function formatTimeLocal(dateStr) {
 }
 
 // Countdown component for preparation time (Tarea 5)
-const PrepCountdown = ({ estimatedReadyAt, onExpired }) => {
+const PrepCountdown = ({ estimatedReadyAt, onExpired, timeLabel = 'Tiempo restante' }) => {
   const [remaining, setRemaining] = useState(0);
 
   useEffect(() => {
@@ -605,7 +680,7 @@ const PrepCountdown = ({ estimatedReadyAt, onExpired }) => {
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Timer className={`w-4 h-4 ${isUrgent ? 'text-red-400 animate-pulse' : 'text-orange-400'}`} />
-          <span className="text-sm text-slate-300">Tiempo restante</span>
+          <span className="text-sm text-slate-300">{timeLabel}</span>
         </div>
         <span className={`font-mono font-bold text-lg ${isUrgent ? 'text-red-400' : 'text-orange-300'}`}>
           {mins}:{secs.toString().padStart(2, '0')}

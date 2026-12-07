@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '@/lib/customSupabaseClient';
 import { Button } from '@/components/ui/button';
-import { Calendar as CalendarIcon, ChevronDown, ChevronRight } from 'lucide-react';
+import { Calendar as CalendarIcon, CalendarClock, ChevronDown, ChevronRight } from 'lucide-react';
 import { useToast } from '@/components/ui/use-toast';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useSalonT } from '@/lib/salonI18n';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import { useFinT } from '@/lib/financeI18n';
+import { evaluateSchedules } from '@/lib/fixedExpenses';
 import CashExpenses from '@/components/CashExpenses';
 import CashIncomes from '@/components/CashIncomes';
 import CashShiftPanel from '@/components/CashShiftPanel';
@@ -36,7 +37,7 @@ const statusOf = (p) => p.status || 'paid';
 const isPaid = (p) => statusOf(p) === 'paid';
 const sumPaid = (list) => list.filter(isPaid).reduce((a, p) => a + Number(p.final_amount || 0), 0);
 
-const AdminCashbox = ({ restaurant, hasInventory }) => {
+const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
   const st = useSalonT();
   const { toast } = useToast();
   const [channel, setChannel] = useState('all');
@@ -54,8 +55,14 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
   const [incomes, setIncomes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [methods, setMethods] = useState([]);
+  const [schedules, setSchedules] = useState([]);
+  const [fixedPaidRows, setFixedPaidRows] = useState([]);
   const [hasOpenShift, setHasOpenShift] = useState(false);
   const [shiftTick, setShiftTick] = useState(0);
+
+  useEffect(() => {
+    if (openExpensesTick > 0) setSection('expenses');
+  }, [openExpensesTick]);
 
   useEffect(() => {
     if(restaurant) fetchHistory();
@@ -88,8 +95,9 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
   const fetchHistory = async () => {
     if (!restaurant) return;
     const { start, end, d1, d2 } = currentRange();
+    const sinceFixed = new Date(Date.now() - 430 * 86400000).toISOString().slice(0, 10);
 
-    const [pay, exp, inc, emp, met] = await Promise.all([
+    const [pay, exp, inc, emp, met, sch, fixPaid] = await Promise.all([
       supabase.from('payments').select('*, payment_methods(name)').eq('restaurant_id', restaurant.id)
         .gte('created_at', start).lte('created_at', end).order('created_at', { ascending: false }),
       supabase.from('cash_expenses').select('*').eq('restaurant_id', restaurant.id)
@@ -98,6 +106,9 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
         .gte('occurred_at', start).lte('occurred_at', end).order('occurred_at', { ascending: false }),
       supabase.from('employees').select('id,name,monthly_salary,is_active').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
       supabase.from('payment_methods').select('id,name').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
+      supabase.from('fixed_expense_schedules').select('*').eq('restaurant_id', restaurant.id).order('due_day').order('created_at'),
+      supabase.from('cash_expenses').select('id,schedule_id,period_key,expense_date,amount').eq('restaurant_id', restaurant.id)
+        .not('schedule_id', 'is', null).gte('expense_date', sinceFixed),
     ]);
 
     if (pay.data) {
@@ -108,6 +119,8 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
     if (inc.data) setIncomes(inc.data);
     if (emp.data) setEmployees(emp.data);
     if (met.data) setMethods(met.data);
+    if (!sch.error && sch.data) setSchedules(sch.data);
+    if (!fixPaid.error && fixPaid.data) setFixedPaidRows(fixPaid.data);
   };
 
   const byChannel = CHANNELS.map((c) => {
@@ -128,6 +141,9 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
   const expensesTotal = expenses.reduce((a, x) => a + Number(x.amount || 0), 0);
   const incomesTotal = incomes.reduce((a, x) => a + Number(x.amount || 0), 0);
   const result = totals.total + incomesTotal - expensesTotal;
+  const dueAlerts = evaluateSchedules(schedules, fixedPaidRows, getCurrentDateLocal())
+    .filter((x) => x.status === 'overdue' || x.status === 'due_soon');
+
   // Fecha sugerida para cargar un gasto/ingreso: el día elegido (en modo mes, hoy si cae en ese mes)
   const formDefaultDate = (() => {
     if (period === 'day') return selectedDate;
@@ -223,17 +239,36 @@ const AdminCashbox = ({ restaurant, hasInventory }) => {
           </div>
         </div>
 
+        {dueAlerts.length > 0 && section !== 'expenses' && (
+          <button
+            type="button"
+            onClick={() => setSection('expenses')}
+            className="w-full text-left bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl px-4 py-3 flex items-center justify-between gap-3 text-sm transition-colors"
+          >
+            <span className="flex items-center gap-2 font-semibold">
+              <CalendarClock className="w-4 h-4 text-amber-700 shrink-0" />
+              {ft('fx_alert_banner')} ({dueAlerts.length})
+            </span>
+            <span className="text-xs font-bold underline shrink-0">{ft('fx_go_expenses')}</span>
+          </button>
+        )}
+
         <div className="flex gap-2 overflow-x-auto">
           {[['payments', 'sec_payments'], ['expenses', 'sec_expenses'], ['incomes', 'sec_incomes']].map(([k, label]) => (
             <button key={k} type="button" onClick={() => setSection(k)}
-              className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap border ${section === k ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
-              {ft(label)}
+              className={`px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap border flex items-center gap-1.5 ${section === k ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>
+              <span>{ft(label)}</span>
+              {k === 'expenses' && dueAlerts.length > 0 && (
+                <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums ${section === k ? 'bg-white text-orange-600' : 'bg-red-500 text-white'}`}>
+                  {dueAlerts.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
 
         {section === 'expenses' && (
-          <CashExpenses hasInventory={hasInventory} hasOpenShift={hasOpenShift} restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} defaultDate={formDefaultDate} onChanged={() => { fetchHistory(); setShiftTick((n) => n + 1); }} />
+          <CashExpenses hasInventory={hasInventory} hasOpenShift={hasOpenShift} restaurant={restaurant} expenses={expenses} employees={employees} methods={methods} schedules={schedules} fixedPaidRows={fixedPaidRows} defaultDate={formDefaultDate} onChanged={() => { fetchHistory(); setShiftTick((n) => n + 1); }} />
         )}
         {section === 'incomes' && (
           <CashIncomes restaurant={restaurant} incomes={incomes} methods={methods} defaultDate={formDefaultDate} onChanged={fetchHistory} />

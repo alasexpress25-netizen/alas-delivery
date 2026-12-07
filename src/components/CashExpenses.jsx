@@ -6,12 +6,13 @@ import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useFinT, EXPENSE_GROUPS } from '@/lib/financeI18n';
+import FixedExpenseSchedules from '@/components/FixedExpenseSchedules';
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 
 // Gastos del negocio (alquiler, internet, sueldos, servicios, impuestos y otros) dentro de la Caja.
 // Los datos los carga y los lee AdminCashbox; este componente solo dibuja el formulario y la lista.
-const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, onChanged, hasInventory, hasOpenShift = false }) => {
+const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = [], fixedPaidRows = [], defaultDate, onChanged, hasInventory, hasOpenShift = false }) => {
   const { toast } = useToast();
   const ft = useFinT();
   const { user } = useAuth();
@@ -65,6 +66,9 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, o
     if (!window.confirm(ft('exp_confirm_delete'))) return;
     const { error } = await supabase.from('cash_expenses').delete().eq('id', x.id).eq('restaurant_id', rid);
     if (error) return toast({ variant: 'destructive', title: ft('error'), description: error.message });
+    if (x.schedule_id) {
+      try { window.dispatchEvent(new CustomEvent('alas:fixed-expenses-changed')); } catch { /* noop */ }
+    }
     onChanged?.();
   };
 
@@ -79,6 +83,7 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, o
   return (
     <div className="space-y-4">
       {hasInventory && <p role="note" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm font-medium">{ft('exp_inventory_warning')}</p>}
+      <FixedExpenseSchedules restaurant={restaurant} schedules={schedules} paidRows={fixedPaidRows} methods={methods} onChanged={onChanged} />
       <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -184,6 +189,11 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, defaultDate, o
                     {x.paid_from_cash_shift && (
                       <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-semibold">
                         {ft('exp_from_cash_badge')}
+                      </span>
+                    )}
+                    {x.schedule_id && (
+                      <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-semibold">
+                        {ft('fx_paid_badge')}
                       </span>
                     )}
                   </p>

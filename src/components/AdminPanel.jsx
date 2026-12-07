@@ -5,7 +5,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle, CalendarClock, ChefHat } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -32,6 +32,7 @@ import AdminTables from './AdminTables';
 import AdminStaff from './AdminStaff';
 import AdminEmployees from './AdminEmployees';
 import AdminAccounting from './AdminAccounting';
+import KitchenPanel from './KitchenPanel';
 import { useFinT } from '@/lib/financeI18n';
 import PushAlertsBanner from '@/components/PushAlertsBanner';
 import InventoryManager from './InventoryManager';
@@ -39,11 +40,15 @@ import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useInvT } from '@/lib/inventoryI18n';
 import { fetchEntitlements, hasModule } from '@/lib/subscription';
 import { useSalonT } from '@/lib/salonI18n';
+import { evaluateSchedules } from '@/lib/fixedExpenses';
+import { FixedDueStatusBadge } from '@/components/FixedExpenseSchedules';
 
 const AdminPanel = ({ onLogout, restaurant }) => {
   const { toast } = useToast();
-  const { t, lang, setLang, timezone, setScope, formatTime } = useSettings();
+  const { t, lang, setLang, timezone, setScope, formatTime, getCurrentDateLocal } = useSettings();
   const [notifications, setNotifications] = useState([]);
+  const [dueAlerts, setDueAlerts] = useState([]);
+  const [openExpensesTick, setOpenExpensesTick] = useState(0);
   const [isTimezoneOpen, setIsTimezoneOpen] = useState(false);
   const [selectedZone, setSelectedZone] = useState(restaurant?.timezone || 'UTC');
   const [selectedCountry, setSelectedCountry] = useState(restaurant?.country || '');
@@ -101,8 +106,32 @@ const AdminPanel = ({ onLogout, restaurant }) => {
     }
   }, [restaurant]);
 
+  const fetchDueAlerts = useCallback(async () => {
+    if (!restaurant?.id) return;
+    try {
+      const sinceFixed = new Date(Date.now() - 430 * 86400000).toISOString().slice(0, 10);
+      const [sch, fixPaid] = await Promise.all([
+        supabase.from('fixed_expense_schedules').select('*').eq('restaurant_id', restaurant.id).eq('is_active', true),
+        supabase.from('cash_expenses').select('id,schedule_id,period_key,expense_date,amount').eq('restaurant_id', restaurant.id)
+          .not('schedule_id', 'is', null).gte('expense_date', sinceFixed),
+      ]);
+      if (sch.error || fixPaid.error) return;
+      const list = evaluateSchedules(sch.data || [], fixPaid.data || [], getCurrentDateLocal())
+        .filter((x) => x.status === 'overdue' || x.status === 'due_soon');
+      setDueAlerts(list);
+    } catch {
+      // tabla aún no creada en producción
+    }
+  }, [restaurant?.id, getCurrentDateLocal]);
+
+  useEffect(() => {
+    fetchDueAlerts();
+    window.addEventListener('alas:fixed-expenses-changed', fetchDueAlerts);
+    return () => window.removeEventListener('alas:fixed-expenses-changed', fetchDueAlerts);
+  }, [fetchDueAlerts]);
+
   // Si se corta internet o el equipo despierta, recarga los avisos
-  useReconnectRefresh(fetchNotifications);
+  useReconnectRefresh(() => { fetchNotifications(); fetchDueAlerts(); });
 
   // Realtime subscription
   useEffect(() => {
@@ -139,9 +168,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
   // Polling de respaldo cada 30s
   useEffect(() => {
     if (!restaurant) return;
-    const interval = setInterval(() => { fetchNotifications(); }, 30000);
+    const interval = setInterval(() => { fetchNotifications(); fetchDueAlerts(); }, 30000);
     return () => clearInterval(interval);
-  }, [restaurant, fetchNotifications]);
+  }, [restaurant, fetchNotifications, fetchDueAlerts]);
 
   // Refetch al volver a primer plano
   useEffect(() => {
@@ -240,9 +269,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
                 title={t('notifications_center')}
               >
                 <Bell className="w-5 h-5" />
-                {notifications.length > 0 && (
+                {(notifications.length + dueAlerts.length) > 0 && (
                   <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center tabular-nums">
-                    {notifications.length}
+                    {notifications.length + dueAlerts.length}
                   </span>
                 )}
               </Button>
@@ -262,9 +291,9 @@ const AdminPanel = ({ onLogout, restaurant }) => {
               title={t('notifications_center')}
             >
               <Bell className="w-5 h-5" />
-              {notifications.length > 0 && (
+              {(notifications.length + dueAlerts.length) > 0 && (
                 <span className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center tabular-nums">
-                  {notifications.length}
+                  {notifications.length + dueAlerts.length}
                 </span>
               )}
             </Button>
@@ -382,18 +411,35 @@ const AdminPanel = ({ onLogout, restaurant }) => {
               <h3 className="font-bold text-slate-900 flex items-center gap-2">
                 <Bell className="w-4 h-4 text-orange-500" />
                 {t('notifications_center')}
-                {notifications.length > 0 && (
-                  <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length}</span>
+                {(notifications.length + dueAlerts.length) > 0 && (
+                  <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length + dueAlerts.length}</span>
                 )}
               </h3>
               <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400 hover:text-slate-700" onClick={() => setShowNotifications(false)}>
                 <X className="w-4 h-4" />
               </Button>
             </div>
-            {notifications.length === 0 ? (
+            {(notifications.length + dueAlerts.length) === 0 ? (
               <div className="p-6 text-center text-sm text-slate-400">{t('no_alerts')}</div>
             ) : (
               <div className="divide-y divide-slate-100">
+                {dueAlerts.map((item) => (
+                  <div key={`due_${item.schedule.id}`} className={`p-3.5 hover:bg-slate-50 ${item.status === 'overdue' ? 'bg-red-50/60' : 'bg-amber-50/50'}`}>
+                    <div className="flex justify-between items-start gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <CalendarClock className={`w-4 h-4 mt-0.5 shrink-0 ${item.status === 'overdue' ? 'text-red-600' : 'text-amber-600'}`} />
+                        <div className="min-w-0 space-y-1">
+                          <p className="text-xs font-bold text-slate-800">{ft('fx_title')}</p>
+                          <p className="text-sm font-semibold text-slate-900 truncate">{item.schedule.title}</p>
+                          <FixedDueStatusBadge item={item} ft={ft} />
+                        </div>
+                      </div>
+                      <Button size="sm" variant="outline" className="shrink-0 text-xs" onClick={() => { setShowNotifications(false); setActiveTab('caja'); setOpenExpensesTick((n) => n + 1); }}>
+                        {ft('fx_go_expenses')}
+                      </Button>
+                    </div>
+                  </div>
+                ))}
                 {notifications.map(notif => (
                   <div key={notif.id} className={`p-3.5 hover:bg-slate-50 ${(notif.type === 'alert' || notif.type === 'cash_difference') ? 'bg-red-50/60' : ''}`}>
                     <div className="flex justify-between items-start gap-2">
@@ -430,11 +476,12 @@ const AdminPanel = ({ onLogout, restaurant }) => {
           <TabsList className="w-full justify-start h-auto flex-nowrap md:flex-wrap bg-transparent border-0 shadow-none gap-2 min-w-max md:min-w-0 p-1">
             <TabTrigger value="dashboard" icon={LayoutDashboard} label={t('tab_dashboard')} badge={notifications.length} />
             <TabTrigger value="quick-sale" icon={ShoppingCart} label={t('tab_quick_sale')} />
-            <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} />
+            <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} badge={dueAlerts.length} />
             <TabTrigger value="contabilidad" icon={Calculator} label={({ pt: 'Contabilidade', en: 'Accounting' })[lang] || 'Contabilidad'} />
             {deliveryOn && <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />}
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
+            <TabTrigger value="cocina" icon={ChefHat} label={t('kitchen')} />
             <TabTrigger value="empleados" icon={Briefcase} label={ft('employees')} />
             {inventoryModule && <TabTrigger value="inventario" icon={Package} label={iv('inventory')} />}
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />
@@ -446,13 +493,32 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         </div>
 
         {/* Notification Panel */}
-        {notifications.length > 0 && (
+        {(notifications.length + dueAlerts.length) > 0 && (
           <div className="bg-white p-5 rounded-3xl surface-satin border border-orange-200/80 space-y-3 mb-6">
               <h3 className="font-bold text-slate-800 flex items-center gap-2 text-lg">
                   <Bell className="w-5 h-5 text-orange-500" />
-                  {t('notif_center')} <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length}</span>
+                  {t('notif_center')} <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded-full tabular-nums">{notifications.length + dueAlerts.length}</span>
               </h3>
               <div className="grid gap-2">
+                  {dueAlerts.map((item) => (
+                      <div key={`panel_due_${item.schedule.id}`} className={`flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border shadow-sm ${item.status === 'overdue' ? 'bg-red-50/70 border-red-200' : 'bg-amber-50/70 border-amber-200'}`}>
+                          <div className="flex items-center gap-4 min-w-0">
+                              <div className="bg-white p-2 rounded-full border border-slate-200 shrink-0">
+                                <CalendarClock className={`w-6 h-6 ${item.status === 'overdue' ? 'text-red-600' : 'text-amber-600'}`} />
+                              </div>
+                              <div className="min-w-0 space-y-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-bold text-base text-slate-900">{item.schedule.title}</span>
+                                    <FixedDueStatusBadge item={item} ft={ft} />
+                                  </div>
+                                  <p className="text-xs text-slate-600">{ft(`cat_${item.schedule.category}`)}</p>
+                              </div>
+                          </div>
+                          <Button size="sm" className="h-10 px-5 bg-slate-900 text-white hover:bg-slate-800" onClick={() => { setActiveTab('caja'); setOpenExpensesTick((n) => n + 1); }}>
+                              {ft('fx_go_expenses')}
+                          </Button>
+                      </div>
+                  ))}
                   {notifications.map(notif => (
                       <div key={notif.id} className="flex items-center justify-between p-4 bg-slate-50 rounded-xl border border-slate-100 hover:bg-orange-50 transition-colors shadow-sm">
                           <div className="flex items-center gap-4">
@@ -490,8 +556,8 @@ const AdminPanel = ({ onLogout, restaurant }) => {
           <AdminDashboard notifications={notifications} restaurant={restaurant} onNotificationRead={handleMarkAsRead} entitlements={entitlements} onEntitlementsReload={reloadEntitlements} onGoSubscribe={() => setActiveTab('subscription')} />
         </TabsContent>
         <TabsContent value="quick-sale"><AdminQuickSale restaurant={restaurant} /></TabsContent>
-        <TabsContent value="caja"><AdminCashbox restaurant={restaurant} hasInventory={inventoryModule} /></TabsContent>
-        <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} /></TabsContent>
+        <TabsContent value="caja"><AdminCashbox restaurant={restaurant} hasInventory={inventoryModule} openExpensesTick={openExpensesTick} /></TabsContent>
+        <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} onOpenExpenses={() => { setActiveTab('caja'); setOpenExpensesTick((n) => n + 1); }} /></TabsContent>
         {deliveryOn && <TabsContent value="delivery"><StoreHours restaurantId={restaurant?.id} /><AdminDelivery restaurant={restaurant} /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="descuentos">
@@ -499,6 +565,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         </TabsContent>
         {salonModule && <TabsContent value="mesas"><AdminTables restaurant={restaurant} salonEnabled={salonEnabled} onGoModules={() => setActiveTab('dashboard')} onSalonEnabledChange={(v) => { setSalonEnabled(v); refreshRestaurant?.(); if (!v && activeTab === 'personal') setActiveTab('mesas'); }} /></TabsContent>}
         {salonActive && <TabsContent value="personal"><AdminStaff restaurant={restaurant} /></TabsContent>}
+        <TabsContent value="cocina"><KitchenPanel restaurant={restaurant} embedded /></TabsContent>
         <TabsContent value="empleados"><AdminEmployees restaurant={restaurant} /></TabsContent>
         {inventoryModule && <TabsContent value="inventario"><div className="bg-slate-100 text-slate-900 p-2 sm:p-4 rounded-xl"><InventoryManager restaurant={restaurant} role="owner" /></div></TabsContent>}
         <TabsContent value="qr"><AdminQR restaurant={restaurant} salonActive={salonActive} deliveryActive={deliveryOn} /></TabsContent>

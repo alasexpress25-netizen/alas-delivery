@@ -1,10 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Download, CalendarClock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useFinT } from '@/lib/financeI18n';
+import { evaluateSchedules } from '@/lib/fixedExpenses';
+import { FixedDueStatusBadge } from '@/components/FixedExpenseSchedules';
 
 const KEYS = 'title from to month prev last sales manual expenses materials profit margin vs ticket byCat bought sold daily date csv none loading hint error';
 const pack = (s) => Object.fromEntries(KEYS.split(' ').map((k, i) => [k, s.split('|')[i]]));
@@ -43,7 +45,7 @@ const Box = ({ title, rows, format = money, empty }) => (
   </div>
 );
 
-const AdminAccounting = ({ restaurant }) => {
+const AdminAccounting = ({ restaurant, onOpenExpenses }) => {
   const { lang, getCurrentDateLocal, getDateRangeForDay } = useSettings();
   const T = TXT[lang] || TXT.es;
   const ft = useFinT();
@@ -52,7 +54,28 @@ const AdminAccounting = ({ restaurant }) => {
   const monthStart = `${today.slice(0, 7)}-01`;
   const [range, setRange] = useState({ from: monthStart, to: today });
   const [data, setData] = useState(null);
+  const [dueAlerts, setDueAlerts] = useState([]);
   const { from, to } = range;
+
+  useEffect(() => {
+    if (!restaurant?.id) return undefined;
+    let alive = true;
+    const sinceFixed = new Date(Date.now() - 430 * 86400000).toISOString().slice(0, 10);
+    const loadDue = async () => {
+      const [sch, fixPaid] = await Promise.all([
+        supabase.from('fixed_expense_schedules').select('*').eq('restaurant_id', restaurant.id).eq('is_active', true),
+        supabase.from('cash_expenses').select('id,schedule_id,period_key,expense_date,amount').eq('restaurant_id', restaurant.id)
+          .not('schedule_id', 'is', null).gte('expense_date', sinceFixed),
+      ]);
+      if (!alive || sch.error || fixPaid.error) return;
+      const list = evaluateSchedules(sch.data || [], fixPaid.data || [], getCurrentDateLocal())
+        .filter((x) => x.status === 'overdue' || x.status === 'due_soon');
+      setDueAlerts(list);
+    };
+    loadDue();
+    window.addEventListener('alas:fixed-expenses-changed', loadDue);
+    return () => { alive = false; window.removeEventListener('alas:fixed-expenses-changed', loadDue); };
+  }, [restaurant?.id, getCurrentDateLocal]);
 
   const load = useCallback(async (d1, d2) => {
     const start = getDateRangeForDay(d1).start;
@@ -129,6 +152,35 @@ const AdminAccounting = ({ restaurant }) => {
           ))}
         </div>
       </div>
+
+      {dueAlerts.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-bold text-amber-950 text-sm flex items-center gap-2">
+              <CalendarClock className="w-4 h-4 text-amber-700" />
+              {ft('fx_alert_banner')} ({dueAlerts.length})
+            </h3>
+            {onOpenExpenses && (
+              <Button size="sm" onClick={onOpenExpenses} className="bg-amber-700 hover:bg-amber-800 text-white">
+                {ft('fx_go_expenses')}
+              </Button>
+            )}
+          </div>
+          <div className="divide-y divide-amber-200/70">
+            {dueAlerts.map((item) => (
+              <div key={item.schedule.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-semibold text-slate-900 truncate">{item.schedule.title}</span>
+                  <FixedDueStatusBadge item={item} ft={ft} />
+                </div>
+                {Number(item.schedule.amount || 0) > 0 && (
+                  <span className="font-bold text-slate-900 tabular-nums">{money(item.schedule.amount)}</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {!data ? <p className="bg-white rounded-2xl p-6 text-slate-500">{T.loading}</p> : (<>
         <div className={`rounded-2xl p-5 text-white ${data.t.profit >= 0 ? 'bg-green-700' : 'bg-red-700'}`}>
