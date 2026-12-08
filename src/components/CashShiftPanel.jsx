@@ -18,7 +18,27 @@ const money = (n) => {
   const v = Number(n || 0);
   return `${v < 0 ? '-' : ''}$${Math.abs(v).toFixed(2)}`;
 };
-const toNum = (v) => Number(String(v).replace(',', '.'));
+const toNum = (v) => {
+  let s = String(v ?? '').trim().replace(/[^0-9.,-]/g, '');
+  if (!s) return NaN;
+  const hasDot = s.includes('.');
+  const hasComma = s.includes(',');
+  if (hasDot && hasComma) {
+    // El último separador es el decimal; el otro es separador de miles
+    if (s.lastIndexOf(',') > s.lastIndexOf('.')) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    const parts = s.split(',');
+    s = parts.length > 2 ? parts.join('') : s.replace(',', '.');
+  } else if (hasDot) {
+    const parts = s.split('.');
+    if (parts.length > 2) s = parts.join('');
+  }
+  return Number(s);
+};
 const cleanName = (n) => (n && !String(n).includes('@') ? n : '');
 const pinField = 'w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-slate-500 outline-none';
 const selectCls = 'w-full p-3 border border-slate-300 rounded-lg text-slate-900 bg-white';
@@ -1290,6 +1310,7 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
   const [selectedIds, setSelectedIds] = useState([]);
   const [manualExpected, setManualExpected] = useState('');
   const [handed, setHanded] = useState('');
+  const [handedTouched, setHandedTouched] = useState(false);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -1306,6 +1327,7 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
     setCustomName('');
     setManualExpected('');
     setHanded('');
+    setHandedTouched(false);
     setNotes('');
   }, [open, driverNames]);
 
@@ -1337,9 +1359,15 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
     return Math.round(unsettled.filter((o) => set.has(o.id)).reduce((a, o) => a + Number(o.total_amount || 0), 0) * 100) / 100;
   }, [unsettled, selectedIds]);
 
+  useEffect(() => {
+    if (!open || handedTouched) return;
+    setHanded(selectedIds.length > 0 && selectedSum > 0 ? selectedSum.toFixed(2) : '');
+  }, [open, handedTouched, selectedIds.length, selectedSum]);
+
   const expectedVal = selectedIds.length > 0 ? selectedSum : toNum(manualExpected === '' ? 0 : manualExpected);
-  const hasHanded = handed !== '' && Number.isFinite(toNum(handed)) && toNum(handed) >= 0;
-  const diff = hasHanded && Number.isFinite(expectedVal) ? Math.round((toNum(handed) - expectedVal) * 100) / 100 : null;
+  const parsedHanded = toNum(handed);
+  const hasHanded = String(handed).trim() !== '' && Number.isFinite(parsedHanded) && parsedHanded >= 0;
+  const diff = hasHanded && Number.isFinite(expectedVal) ? Math.round((parsedHanded - expectedVal) * 100) / 100 : null;
 
   const toggleOrder = (id) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -1358,7 +1386,7 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
       p_driver_name: effectiveDriver,
       p_order_ids: selectedIds,
       p_expected: selectedIds.length > 0 ? null : expectedVal,
-      p_handed: toNum(handed),
+      p_handed: parsedHanded,
       p_notes: notes.trim() || null,
     });
     setBusy(false);
@@ -1443,9 +1471,20 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
               </div>
             )}
             <div>
-              <label className="text-xs font-semibold text-slate-700">{st('drv_handed')}</label>
+              <div className="flex items-center justify-between gap-2 mb-0.5">
+                <label className="text-xs font-semibold text-slate-700">{st('drv_handed')}</label>
+                {Number.isFinite(expectedVal) && expectedVal > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { setHandedTouched(true); setHanded(expectedVal.toFixed(2)); }}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline"
+                  >
+                    Exacto
+                  </button>
+                )}
+              </div>
               <Input type="text" inputMode="decimal" value={handed} placeholder="0.00" autoFocus
-                onChange={(e) => setHanded(e.target.value)} className="bg-white text-slate-900 h-14 text-xl font-bold" />
+                onChange={(e) => { setHandedTouched(true); setHanded(e.target.value); }} className="bg-white text-slate-900 h-14 text-xl font-bold" />
             </div>
           </div>
 
