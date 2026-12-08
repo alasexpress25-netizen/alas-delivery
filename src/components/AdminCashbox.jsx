@@ -108,10 +108,10 @@ const AdminCashbox = ({ restaurant, hasInventory, openExpensesTick = 0 }) => {
         .gte('expense_date', d1).lte('expense_date', d2).order('expense_date', { ascending: false }).order('created_at', { ascending: false }),
       supabase.from('cash_incomes').select('*').eq('restaurant_id', restaurant.id)
         .gte('occurred_at', start).lte('occurred_at', end).order('occurred_at', { ascending: false }),
-      supabase.from('employees').select('id,name,monthly_salary,is_active').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
+      supabase.from('employees').select('*').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
       supabase.from('payment_methods').select('id,name').eq('restaurant_id', restaurant.id).eq('is_active', true).order('name'),
       supabase.from('fixed_expense_schedules').select('*').eq('restaurant_id', restaurant.id).order('due_day').order('created_at'),
-      supabase.from('cash_expenses').select('id,schedule_id,period_key,expense_date,amount').eq('restaurant_id', restaurant.id)
+      supabase.from('cash_expenses').select('*').eq('restaurant_id', restaurant.id)
         .not('schedule_id', 'is', null).gte('expense_date', sinceFixed),
     ]);
 

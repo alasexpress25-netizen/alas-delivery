@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, AlertTriangle, Plus, Pencil, Trash2, Pause, Play, ChevronDown, ChevronRight } from 'lucide-react';
+import { CalendarClock, CheckCircle2, AlertTriangle, Plus, Pencil, Trash2, Pause, Play, ChevronDown, ChevronRight, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -8,7 +8,9 @@ import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import { useFinT, EXPENSE_GROUPS } from '@/lib/financeI18n';
-import { evaluateSchedules } from '@/lib/fixedExpenses';
+import { evaluateSchedules, calculateEmployeeSalaryForPeriod, formatYmLabel } from '@/lib/fixedExpenses';
+import { buildSalaryReceiptDoc } from '@/lib/printThermal';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 const fmtDmy = (ymd) => (ymd ? ymd.split('-').reverse().join('/') : '');
@@ -44,9 +46,11 @@ export const FixedDueStatusBadge = ({ item, ft }) => {
   if (status === 'due_soon') {
     const label = daysLeft === 0
       ? ft('fx_status_due_today')
-      : `${ft('fx_status_due_soon')} (${ft('fx_in_days').replace('{n}', daysLeft)})`;
+      : daysLeft === 1
+        ? ft('fx_status_due_tomorrow')
+        : `${ft('fx_status_due_soon')} (${ft('fx_in_days').replace('{n}', daysLeft)})`;
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">
+      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${daysLeft === 0 ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
         <CalendarClock className="w-3 h-3" />{label}
       </span>
     );
@@ -59,7 +63,7 @@ export const FixedDueStatusBadge = ({ item, ft }) => {
 };
 
 // Gestor de vencimientos de gastos fijos (mensual, bimestral y anual) dentro de Caja -> Gastos.
-const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], methods = [], onChanged }) => {
+const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], methods = [], employees = [], hasOpenShift = false, onChanged }) => {
   const { toast } = useToast();
   const ft = useFinT();
   const { lang, getCurrentDateLocal } = useSettings();
@@ -73,12 +77,14 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [payModal, setPayModal] = useState(null); // { item, date, amount, method_id, notes }
+  const [payModal, setPayModal] = useState(null);
+  const [printDoc, setPrintDoc] = useState(null);
 
   const blankForm = () => ({
     title: '',
     category: 'rent',
     frequency: 'monthly',
+    pay_rule_type: 'fixed_day',
     due_day: '10',
     due_month: String(Number(today.slice(5, 7)) || 1),
     anchor_ym: today.slice(0, 7),
@@ -94,6 +100,7 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
   const urgentCount = useMemo(() => evaluated.filter((x) => x.status === 'overdue' || x.status === 'due_soon').length, [evaluated]);
 
   const methodName = (id) => methods.find((m) => m.id === id)?.name;
+  const findEmp = (id) => employees.find((e) => e.id === id) || null;
 
   const openCreate = () => {
     setEditingId(null);
@@ -108,6 +115,7 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
       title: s.title || '',
       category: s.category || 'rent',
       frequency: s.frequency || 'monthly',
+      pay_rule_type: s.pay_rule_type || 'fixed_day',
       due_day: String(s.due_day || 10),
       due_month: String(s.due_month || Number(today.slice(5, 7)) || 1),
       anchor_ym: s.anchor_ym || today.slice(0, 7),
@@ -129,7 +137,7 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
     if (!Number.isFinite(amount) || amount < 0) {
       return toast({ variant: 'destructive', title: ft('error'), description: ft('exp_need') });
     }
-    const payload = {
+    const basePayload = {
       restaurant_id: rid,
       title,
       category: form.category,
@@ -141,14 +149,24 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
       method_id: form.method_id || null,
       notes: form.notes.trim() || null,
     };
+    const payload = { ...basePayload, pay_rule_type: form.pay_rule_type };
 
     setSaving(true);
-    const res = editingId
+    let res = editingId
       ? await supabase.from('fixed_expense_schedules').update(payload).eq('id', editingId).eq('restaurant_id', rid)
       : await supabase.from('fixed_expense_schedules').insert(payload);
+
+    if (res.error && /pay_rule_type/i.test(res.error.message || '') && form.pay_rule_type === 'fixed_day') {
+      res = editingId
+        ? await supabase.from('fixed_expense_schedules').update(basePayload).eq('id', editingId).eq('restaurant_id', rid)
+        : await supabase.from('fixed_expense_schedules').insert(basePayload);
+    }
     setSaving(false);
 
-    if (res.error) return toast({ variant: 'destructive', title: ft('error'), description: res.error.message });
+    if (res.error) {
+      const desc = /pay_rule_type/i.test(res.error.message || '') ? ft('fx_need_sql') : res.error.message;
+      return toast({ variant: 'destructive', title: ft('error'), description: desc });
+    }
     toast({ title: ft('saved') });
     setFormOpen(false);
     setEditingId(null);
@@ -177,12 +195,31 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
 
   const openPayDialog = (item) => {
     const s = item.schedule;
+    const emp = s.employee_id ? findEmp(s.employee_id) : null;
+    const calc = emp && s.category === 'salary'
+      ? calculateEmployeeSalaryForPeriod({
+          ...emp,
+          monthly_salary: Number(emp.monthly_salary || s.amount || 0),
+          pay_rule_type: s.pay_rule_type || emp.pay_rule_type || 'fixed_day',
+          pay_day: s.due_day || emp.pay_day || 5,
+        }, item.periodKey)
+      : null;
+
+    let initialAmt = Number(s.amount || 0) > 0 ? String(s.amount) : '';
+    if (calc) {
+      if (calc.isProportional && calc.amount > 0) initialAmt = String(calc.amount);
+      else if (calc.baseSalary > 0) initialAmt = String(calc.baseSalary);
+    }
+
     setPayModal({
       item,
+      emp,
+      calc,
       date: today,
-      amount: Number(s.amount || 0) > 0 ? String(s.amount) : '',
+      amount: initialAmt,
       method_id: s.method_id || '',
       notes: '',
+      fromCashShift: false,
     });
   };
 
@@ -192,17 +229,52 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
     if (!payModal.date || !(amt > 0)) {
       return toast({ variant: 'destructive', title: ft('error'), description: ft('exp_need') });
     }
+    const { item, emp, calc } = payModal;
+    const isSalary = item.schedule.category === 'salary';
+    const receiptMeta = isSalary ? {
+      periodKey: item.periodKey,
+      accruedYm: calc?.accruedYm || item.periodKey,
+      baseSalary: calc?.baseSalary || Number(item.schedule.amount || amt),
+      workedDays: calc?.workedDays ?? null,
+      totalDays: calc?.totalDays ?? null,
+      isProportional: Boolean(calc && calc.baseSalary > 0 && Math.abs(amt - calc.baseSalary) > 0.01 && calc.isProportional),
+      employeeName: emp?.name || item.schedule.title,
+      employeePosition: emp?.position || null,
+      employeeDocument: emp?.document_id || null,
+      employeeStartDate: emp?.start_date || null,
+    } : null;
+
     setSaving(true);
-    const { data, error } = await supabase.rpc('pay_fixed_expense', {
-      p_schedule_id: payModal.item.schedule.id,
-      p_period_key: payModal.item.periodKey,
+    let { data, error } = await supabase.rpc('pay_fixed_expense', {
+      p_schedule_id: item.schedule.id,
+      p_period_key: item.periodKey,
       p_expense_date: payModal.date,
       p_amount: amt,
       p_method_id: payModal.method_id || null,
       p_notes: payModal.notes.trim() || null,
+      p_paid_from_cash_shift: !!payModal.fromCashShift,
+      p_receipt_meta: receiptMeta,
     });
+
+    // Compatibilidad si aún no se ejecutó empleados_fechas_recibos.sql
+    if (error && !payModal.fromCashShift && /could not find the function|pay_fixed_expense/i.test(error.message || '')) {
+      const fb = await supabase.rpc('pay_fixed_expense', {
+        p_schedule_id: item.schedule.id,
+        p_period_key: item.periodKey,
+        p_expense_date: payModal.date,
+        p_amount: amt,
+        p_method_id: payModal.method_id || null,
+        p_notes: payModal.notes.trim() || null,
+      });
+      data = fb.data;
+      error = fb.error;
+    }
     setSaving(false);
-    if (error) return toast({ variant: 'destructive', title: ft('error'), description: error.message });
+
+    if (error) {
+      const desc = /no_open_shift/.test(error.message || '') ? ft('exp_no_open_shift') : error.message;
+      return toast({ variant: 'destructive', title: ft('error'), description: desc });
+    }
     if (!data?.ok) {
       const desc = data?.code === 'already_paid' ? ft('fx_already_paid') : (data?.code || ft('error'));
       onChanged?.();
@@ -214,12 +286,51 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
     onChanged?.();
   };
 
+  const openReceiptForPaidItem = (item) => {
+    const s = item.schedule;
+    const emp = s.employee_id ? findEmp(s.employee_id) : null;
+    const paidExp = item.paidExpense || {};
+    const calc = emp ? calculateEmployeeSalaryForPeriod({
+      ...emp,
+      monthly_salary: Number(emp.monthly_salary || s.amount || paidExp.amount || 0),
+      pay_rule_type: s.pay_rule_type || emp.pay_rule_type || 'fixed_day',
+      pay_day: s.due_day || emp.pay_day || 5,
+    }, paidExp.period_key || item.periodKey) : null;
+
+    const syntheticExpense = {
+      ...paidExp,
+      employee_name: paidExp.employee_name || emp?.name || s.title,
+      period_key: paidExp.period_key || item.periodKey,
+      receipt_meta: paidExp.receipt_meta || (calc ? {
+        periodKey: paidExp.period_key || item.periodKey,
+        accruedYm: calc.accruedYm,
+        baseSalary: calc.baseSalary,
+        workedDays: calc.workedDays,
+        totalDays: calc.totalDays,
+        isProportional: calc.isProportional && Math.abs(Number(paidExp.amount) - calc.baseSalary) > 0.01,
+      } : null),
+    };
+    setPrintDoc(buildSalaryReceiptDoc({
+      restaurant,
+      employee: emp,
+      expense: syntheticExpense,
+      methodName: methodName(paidExp.method_id || s.method_id),
+      lang,
+    }));
+  };
+
+  const dayText = (s) => (
+    s.pay_rule_type === 'business_day'
+      ? ft('fx_business_day_word').replace('{n}', s.due_day)
+      : `${ft('fx_day_word')} ${s.due_day}`
+  );
+
   const freqLabel = (s) => {
     if (s.frequency === 'annual') {
       return `${ft('fx_freq_annual')} · ${String(s.due_day).padStart(2, '0')} ${monthLabel(s.due_month || 1, lang)}`;
     }
-    if (s.frequency === 'bimonthly') return `${ft('fx_freq_bimonthly')} · ${ft('fx_day_word')} ${s.due_day}`;
-    return `${ft('fx_freq_monthly')} · ${ft('fx_day_word')} ${s.due_day}`;
+    if (s.frequency === 'bimonthly') return `${ft('fx_freq_bimonthly')} · ${dayText(s)}`;
+    return `${ft('fx_freq_monthly')} · ${dayText(s)}`;
   };
 
   return (
@@ -284,9 +395,17 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
                     <option value="annual">{ft('fx_freq_annual')}</option>
                   </select>
                 </label>
+                <label className="text-sm text-slate-600 space-y-1 block">{ft('fx_rule_type')}
+                  <select value={form.pay_rule_type} onChange={(e) => setF('pay_rule_type', e.target.value)}
+                    className="w-full h-10 px-3 border rounded-md bg-white text-slate-900 text-sm">
+                    <option value="fixed_day">{ft('fx_rule_fixed')}</option>
+                    <option value="business_day">{ft('fx_rule_business')}</option>
+                  </select>
+                </label>
                 <div className="grid grid-cols-2 gap-2">
-                  <label className="text-sm text-slate-600 space-y-1 block">{ft('fx_due_day')}
-                    <Input type="number" min="1" max="31" value={form.due_day}
+                  <label className="text-sm text-slate-600 space-y-1 block">
+                    {form.pay_rule_type === 'business_day' ? ft('fx_business_day_nth') : ft('fx_due_day')}
+                    <Input type="number" min="1" max={form.pay_rule_type === 'business_day' ? 23 : 31} value={form.due_day}
                       onChange={(e) => setF('due_day', e.target.value)} className="bg-white text-slate-900" />
                   </label>
                   {form.frequency === 'annual' && (
@@ -356,6 +475,11 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {item.status === 'paid' && s.category === 'salary' && item.paidExpense && isOwner && (
+                        <Button size="sm" variant="outline" onClick={() => openReceiptForPaidItem(item)} className="text-slate-700 bg-white">
+                          <Printer className="w-3.5 h-3.5 mr-1" />{ft('emp_print_receipt')}
+                        </Button>
+                      )}
                       {canPay && (
                         <Button size="sm" onClick={() => openPayDialog(item)}
                           className={item.status === 'overdue' ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-orange-600 hover:bg-orange-700 text-white'}>
@@ -427,6 +551,52 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
                   {ft(`cat_${payModal.item.schedule.category}`)} · {ft('fx_due_label')} {fmtDmy(payModal.item.dueDate)}
                 </p>
               </div>
+              {payModal.calc && payModal.calc.isProportional && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2 text-xs text-amber-900">
+                  <p>
+                    {ft('emp_prop_box')
+                      .replace('{ym}', formatYmLabel(payModal.calc.accruedYm, lang))
+                      .replace('{start}', fmtDmy(payModal.emp?.start_date))
+                      .replace('{w}', payModal.calc.workedDays)
+                      .replace('{t}', payModal.calc.totalDays)
+                      .replace('{amt}', money(payModal.calc.amount))
+                      .replace('{base}', money(payModal.calc.baseSalary))}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-white text-slate-900"
+                      onClick={() => setPayModal((m) => ({ ...m, amount: String(m.calc.amount) }))}>
+                      {ft('emp_use_prop').replace('{amt}', money(payModal.calc.amount))}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-white text-slate-900"
+                      onClick={() => setPayModal((m) => ({ ...m, amount: String(m.calc.baseSalary) }))}>
+                      {ft('emp_use_full').replace('{amt}', money(payModal.calc.baseSalary))}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {payModal.calc && payModal.calc.notStartedYet && payModal.calc.startMonthPreview && (
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2 text-xs text-blue-900">
+                  <p>
+                    {ft('emp_not_started_hint')
+                      .replace('{start}', fmtDmy(payModal.emp?.start_date))
+                      .replace('{ym}', formatYmLabel(payModal.calc.accruedYm, lang))
+                      .replace('{nextYm}', formatYmLabel(payModal.calc.startMonthPreview.ym, lang))
+                      .replace('{w}', payModal.calc.startMonthPreview.workedDays)
+                      .replace('{t}', payModal.calc.startMonthPreview.totalDays)
+                      .replace('{amt}', money(payModal.calc.startMonthPreview.amount))}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-white text-slate-900"
+                      onClick={() => setPayModal((m) => ({ ...m, amount: String(m.calc.startMonthPreview.amount) }))}>
+                      {ft('emp_use_prop').replace('{amt}', money(payModal.calc.startMonthPreview.amount))}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-white text-slate-900"
+                      onClick={() => setPayModal((m) => ({ ...m, amount: String(m.calc.baseSalary) }))}>
+                      {ft('emp_use_full').replace('{amt}', money(payModal.calc.baseSalary))}
+                    </Button>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <label className="text-sm text-slate-600 space-y-1 block">{ft('exp_date')}
                   <Input type="date" value={payModal.date}
@@ -449,6 +619,19 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
                 <Input value={payModal.notes} maxLength={500}
                   onChange={(e) => setPayModal((m) => ({ ...m, notes: e.target.value }))} className="bg-white text-slate-900" />
               </label>
+              <label className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer ${hasOpenShift ? 'bg-white border-slate-300' : 'bg-slate-100 border-slate-200 opacity-70'}`}>
+                <input
+                  type="checkbox"
+                  checked={!!payModal.fromCashShift}
+                  disabled={!hasOpenShift}
+                  onChange={(e) => setPayModal((m) => ({ ...m, fromCashShift: e.target.checked }))}
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-orange-600 focus:ring-orange-500"
+                />
+                <span className="text-xs">
+                  <span className="font-semibold text-slate-800 block">{ft('exp_from_cash_shift')}</span>
+                  <span className="text-slate-500">{hasOpenShift ? ft('exp_from_cash_hint') : ft('exp_no_open_shift')}</span>
+                </span>
+              </label>
             </div>
           )}
           <DialogFooter>
@@ -459,6 +642,8 @@ const FixedExpenseSchedules = ({ restaurant, schedules = [], paidRows = [], meth
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };

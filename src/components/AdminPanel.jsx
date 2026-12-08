@@ -119,7 +119,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
       const sinceFixed = new Date(Date.now() - 430 * 86400000).toISOString().slice(0, 10);
       const [sch, fixPaid] = await Promise.all([
         supabase.from('fixed_expense_schedules').select('*').eq('restaurant_id', restaurant.id).eq('is_active', true),
-        supabase.from('cash_expenses').select('id,schedule_id,period_key,expense_date,amount').eq('restaurant_id', restaurant.id)
+        supabase.from('cash_expenses').select('*').eq('restaurant_id', restaurant.id)
           .not('schedule_id', 'is', null).gte('expense_date', sinceFixed),
       ]);
       if (sch.error || fixPaid.error) return;
@@ -490,7 +490,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
             <TabTrigger value="cocina" icon={ChefHat} label={t('kitchen')} />
-            <TabTrigger value="empleados" icon={Briefcase} label={ft('employees')} />
+            <TabTrigger value="empleados" icon={Briefcase} label={ft('employees')} badge={dueAlerts.filter((x) => x.schedule?.category === 'salary' || x.schedule?.employee_id).length} />
             <TabTrigger value="actividad" icon={History} label={at('tab_activity')} />
             {inventoryModule && <TabTrigger value="inventario" icon={Package} label={iv('inventory')} />}
             <TabTrigger value="menu" icon={UtensilsCrossed} label={t('tab_menu')} />

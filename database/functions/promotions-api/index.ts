@@ -475,5 +475,140 @@ Deno.serve(async (req) => {
     });
   }
 
+  // ── Acción de administrador: enviar recibo de sueldo por email al empleado ──
+  if (action === "send_salary_receipt") {
+    const restaurantId = await resolveRestaurantId(sb, body);
+    if (!restaurantId) return json({ ok: false, error: "restaurant_not_found" }, 400);
+
+    const auth = await verifyManager(sb, url, anonKey, req.headers.get("Authorization") ?? "", restaurantId);
+    if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+
+    const receipt = (typeof body.receipt === "object" && body.receipt !== null ? body.receipt : {}) as Record<string, unknown>;
+    const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : "";
+
+    let empRow: { name?: string; email?: string | null; position?: string | null; document_id?: string | null } | null = null;
+    if (employeeId && /^[0-9a-f-]{36}$/i.test(employeeId)) {
+      const { data } = await sb
+        .from("employees")
+        .select("name, email, position, document_id")
+        .eq("id", employeeId)
+        .eq("restaurant_id", restaurantId)
+        .maybeSingle();
+      empRow = data;
+    }
+
+    const toEmail = String(body.to || empRow?.email || receipt.employeeEmail || "").trim().toLowerCase();
+    if (!EMAIL_RE.test(toEmail)) {
+      return json({ ok: false, error: "invalid_email" }, 400);
+    }
+
+    const { data: rest } = await sb.from("restaurants").select("id, name, address, phone").eq("id", restaurantId).maybeSingle();
+    if (!rest) return json({ ok: false, error: "restaurant_not_found" }, 404);
+
+    const employeeName = String(receipt.employeeName || empRow?.name || "").trim() || "Empleado";
+    const periodLabel = String(receipt.periodLabel || "").trim();
+    const paymentDate = String(receipt.paymentDate || "").trim();
+    const baseSalary = Number(receipt.baseSalary || 0);
+    const paidAmount = Number(receipt.paidAmount || 0);
+    const isProportional = Boolean(receipt.isProportional);
+    const workedDays = receipt.workedDays ? Number(receipt.workedDays) : null;
+    const totalDays = receipt.totalDays ? Number(receipt.totalDays) : null;
+    const position = String(receipt.employeePosition || empRow?.position || "").trim();
+    const docId = String(receipt.employeeDocument || empRow?.document_id || "").trim();
+    const methodName = String(receipt.methodName || "").trim();
+    const notes = String(receipt.notes || "").trim();
+
+    const fmtDmy = (ymd: string) => (/^\d{4}-\d{2}-\d{2}/.test(ymd) ? ymd.slice(0, 10).split("-").reverse().join("/") : ymd);
+    const fmtCur = (n: number) => `$${Number(n || 0).toFixed(2)}`;
+    const subject = `Recibo de sueldo${periodLabel ? ` · ${periodLabel}` : ""} — ${rest.name}`;
+
+    const html = `
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:600px;margin:0 auto;padding:24px;background:#f8fafc;color:#0f172a;">
+        <div style="background:#ffffff;border-radius:12px;padding:24px;border:1px solid #cbd5e1;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:12px;margin-bottom:16px;">
+            <div>
+              <div style="font-size:18px;font-weight:800;">${esc(rest.name)}</div>
+              ${rest.address ? `<div style="font-size:12px;color:#475569;">${esc(rest.address)}</div>` : ""}
+              ${rest.phone ? `<div style="font-size:12px;color:#475569;">Tel: ${esc(rest.phone)}</div>` : ""}
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:13px;font-weight:800;border:1.5px solid #0f172a;padding:4px 10px;border-radius:4px;display:inline-block;">RECIBO DE SUELDO</div>
+              ${paymentDate ? `<div style="font-size:12px;color:#475569;margin-top:4px;">Fecha de pago: <strong>${esc(fmtDmy(paymentDate))}</strong></div>` : ""}
+            </div>
+          </div>
+
+          <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px;margin-bottom:16px;font-size:13px;">
+            <div><strong>Empleado:</strong> ${esc(employeeName)}</div>
+            ${periodLabel ? `<div><strong>Período liquidado:</strong> ${esc(periodLabel)}</div>` : ""}
+            ${position ? `<div><strong>Cargo:</strong> ${esc(position)}</div>` : ""}
+            ${docId ? `<div><strong>Documento:</strong> ${esc(docId)}</div>` : ""}
+            ${methodName ? `<div><strong>Medio de pago:</strong> ${esc(methodName)}</div>` : ""}
+          </div>
+
+          <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:13px;">
+            <thead>
+              <tr style="background:#f1f5f9;">
+                <th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Concepto</th>
+                <th style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">Detalle</th>
+                <th style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">Importe</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${baseSalary > 0 ? `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;">Sueldo mensual base</td><td style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">${esc(periodLabel)}</td><td style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">${esc(fmtCur(baseSalary))}</td></tr>` : ""}
+              ${isProportional && workedDays && totalDays ? `<tr><td style="padding:8px;border-bottom:1px solid #e2e8f0;">Liquidación proporcional</td><td style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">${esc(workedDays)} / ${esc(totalDays)} días</td><td style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">${esc(fmtCur(paidAmount))}</td></tr>` : ""}
+            </tbody>
+          </table>
+
+          <div style="background:#0f172a;color:#ffffff;padding:12px 16px;border-radius:8px;display:flex;justify-content:space-between;font-size:16px;font-weight:800;margin-bottom:12px;">
+            <span>NETO ABONADO</span>
+            <span>${esc(fmtCur(paidAmount))}</span>
+          </div>
+
+          ${notes ? `<div style="border:1px dashed #94a3b8;padding:10px;border-radius:6px;font-size:12px;margin-bottom:12px;"><strong>Obs:</strong> ${esc(notes)}</div>` : ""}
+
+          <p style="font-size:11px;color:#64748b;margin:0;">Comprobante digital de pago de haberes emitido por ${esc(rest.name)}.</p>
+        </div>
+      </div>`;
+
+    const resendKey = Deno.env.get("RESEND_API_KEY")?.trim();
+    const smtpUser = Deno.env.get("SMTP_USER")?.trim();
+    const smtpPass = Deno.env.get("SMTP_PASS")?.replace(/\s+/g, "");
+    const emailConfigured = Boolean(resendKey || (smtpUser && smtpPass));
+
+    if (!emailConfigured) {
+      return json({ ok: true, emailSent: false, emailConfigured: false, to: toEmail });
+    }
+
+    const mailFrom = Deno.env.get("MAIL_FROM") || (smtpUser ? `${rest.name} <${smtpUser}>` : `${rest.name} <onboarding@resend.dev>`);
+    try {
+      if (resendKey) {
+        const resp = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${resendKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ from: mailFrom, to: [toEmail], subject, html }),
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => "resend_failed");
+          return json({ ok: false, error: errTxt, emailConfigured: true }, 500);
+        }
+      } else if (smtpUser && smtpPass) {
+        const port = Number(Deno.env.get("SMTP_PORT") || 465);
+        const transport = nodemailer.createTransport({
+          host: Deno.env.get("SMTP_HOST") || "smtp.gmail.com",
+          port,
+          secure: port === 465,
+          auth: { user: smtpUser, pass: smtpPass },
+          connectionTimeout: 10000,
+          greetingTimeout: 10000,
+          socketTimeout: 15000,
+        });
+        await transport.sendMail({ from: mailFrom, to: toEmail, subject, html });
+      }
+      return json({ ok: true, emailSent: true, emailConfigured: true, to: toEmail });
+    } catch (e) {
+      return json({ ok: false, error: String((e as Error)?.message || e), emailConfigured: true }, 500);
+    }
+  }
+
   return json({ ok: false, error: "unknown_action" }, 400);
 });

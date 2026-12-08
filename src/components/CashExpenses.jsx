@@ -1,12 +1,16 @@
 import React, { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
+import { useSettings } from '@/contexts/SettingsContext';
 import { useFinT, EXPENSE_GROUPS } from '@/lib/financeI18n';
+import { calculateEmployeeSalaryForPeriod, formatYmLabel } from '@/lib/fixedExpenses';
+import { buildSalaryReceiptDoc } from '@/lib/printThermal';
 import FixedExpenseSchedules from '@/components/FixedExpenseSchedules';
+import PrintTicketDialog from '@/components/PrintTicketDialog';
 
 const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 
@@ -15,23 +19,38 @@ const money = (n) => `$${Number(n || 0).toFixed(2)}`;
 const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = [], fixedPaidRows = [], defaultDate, onChanged, hasInventory, hasOpenShift = false }) => {
   const { toast } = useToast();
   const ft = useFinT();
+  const { lang } = useSettings();
   const { user } = useAuth();
   const isOwner = !user?.app_metadata?.staff;
   const rid = restaurant?.id;
-  const blank = () => ({ date: defaultDate, category: 'rent', employee_id: '', amount: '', description: '', method_id: '', notes: '', fromCashShift: false });
+  const blank = () => ({ date: defaultDate, category: 'rent', employee_id: '', amount: '', description: '', method_id: '', notes: '', fromCashShift: false, propInfo: null });
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(blank);
   const [saving, setSaving] = useState(false);
+  const [printDoc, setPrintDoc] = useState(null);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
-  const empName = (id) => employees.find((e) => e.id === id)?.name || '';
+  const findEmp = (id) => employees.find((e) => e.id === id) || null;
+  const empName = (id) => findEmp(id)?.name || '';
 
   const openForm = () => { setForm(blank()); setOpen(true); };
 
-  // Al elegir el empleado de un sueldo se completa el monto con su sueldo mensual (se puede cambiar)
+  // Al elegir el empleado de un sueldo se completa con su sueldo (o proporcional si corresponde)
   const pickEmployee = (id) => {
-    const emp = employees.find((e) => e.id === id);
-    setForm((f) => ({ ...f, employee_id: id, amount: emp && Number(emp.monthly_salary) > 0 ? String(emp.monthly_salary) : f.amount }));
+    const emp = findEmp(id);
+    if (!emp) {
+      setForm((f) => ({ ...f, employee_id: id, propInfo: null }));
+      return;
+    }
+    const ym = (form.date || defaultDate || '').slice(0, 7);
+    const calc = calculateEmployeeSalaryForPeriod(emp, ym);
+    const suggested = calc.isProportional && calc.amount > 0 ? calc.amount : Number(emp.monthly_salary || 0);
+    setForm((f) => ({
+      ...f,
+      employee_id: id,
+      amount: suggested > 0 ? String(suggested) : f.amount,
+      propInfo: calc,
+    }));
   };
 
   const save = async () => {
@@ -39,8 +58,23 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
     if (!form.date || !form.category || !(amount > 0)) return toast({ variant: 'destructive', title: ft('error'), description: ft('exp_need') });
     if (form.category === 'salary' && !form.employee_id) return toast({ variant: 'destructive', title: ft('error'), description: ft('exp_need_employee') });
     const isSalary = form.category === 'salary';
+    const emp = isSalary ? findEmp(form.employee_id) : null;
+    const calc = emp ? (form.propInfo || calculateEmployeeSalaryForPeriod(emp, form.date.slice(0, 7))) : null;
+    const receiptMeta = isSalary && emp ? {
+      periodKey: form.date.slice(0, 7),
+      accruedYm: calc?.accruedYm || form.date.slice(0, 7),
+      baseSalary: Number(emp.monthly_salary || amount),
+      workedDays: calc?.workedDays ?? null,
+      totalDays: calc?.totalDays ?? null,
+      isProportional: Boolean(calc && calc.isProportional && Math.abs(amount - calc.baseSalary) > 0.01),
+      employeeName: emp.name,
+      employeePosition: emp.position || null,
+      employeeDocument: emp.document_id || null,
+      employeeStartDate: emp.start_date || null,
+    } : null;
+
     setSaving(true);
-    const { error } = await supabase.from('cash_expenses').insert({
+    const payload = {
       restaurant_id: rid,
       expense_date: form.date,
       category: form.category,
@@ -51,7 +85,13 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
       employee_name: isSalary ? empName(form.employee_id) : null,
       notes: form.notes.trim() || null,
       paid_from_cash_shift: !!form.fromCashShift,
-    });
+    };
+    let { error } = await supabase.from('cash_expenses').insert(
+      receiptMeta ? { ...payload, receipt_meta: receiptMeta } : payload
+    );
+    if (error && receiptMeta && /receipt_meta/i.test(error.message || '')) {
+      ({ error } = await supabase.from('cash_expenses').insert(payload));
+    }
     setSaving(false);
     if (error) {
       const desc = /no_open_shift/.test(error.message || '') ? ft('exp_no_open_shift') : error.message;
@@ -80,10 +120,29 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
   }, {})).sort((a, b) => b.total - a.total);
   const methodName = (id) => methods.find((m) => m.id === id)?.name;
 
+  const openReceipt = (x) => {
+    const emp = x.employee_id ? findEmp(x.employee_id) : null;
+    setPrintDoc(buildSalaryReceiptDoc({
+      restaurant,
+      employee: emp,
+      expense: x,
+      methodName: methodName(x.method_id),
+      lang,
+    }));
+  };
+
   return (
     <div className="space-y-4">
       {hasInventory && <p role="note" className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-sm font-medium">{ft('exp_inventory_warning')}</p>}
-      <FixedExpenseSchedules restaurant={restaurant} schedules={schedules} paidRows={fixedPaidRows} methods={methods} onChanged={onChanged} />
+      <FixedExpenseSchedules
+        restaurant={restaurant}
+        schedules={schedules}
+        paidRows={fixedPaidRows}
+        methods={methods}
+        employees={employees}
+        hasOpenShift={hasOpenShift}
+        onChanged={onChanged}
+      />
       <div className="bg-white rounded-2xl shadow-sm p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -101,7 +160,7 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
                 <Input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} className="bg-white text-slate-900" />
               </label>
               <label className="text-sm text-slate-600 space-y-1 block">{ft('exp_category')}
-                <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, employee_id: '' }))}
+                <select value={form.category} onChange={(e) => setForm((f) => ({ ...f, category: e.target.value, employee_id: '', propInfo: null }))}
                   className="w-full h-10 px-3 border rounded-md bg-white text-slate-900 text-sm">
                   {EXPENSE_GROUPS.map((g) => {
                     const cats = isOwner ? g.cats : g.cats.filter((c) => c !== 'salary');
@@ -137,6 +196,21 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
                 <Input value={form.description} maxLength={200} onChange={(e) => set('description', e.target.value)} className="bg-white text-slate-900" />
               </label>
             </div>
+            {form.category === 'salary' && form.propInfo && form.propInfo.isProportional && (
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {ft('emp_prop_preview')
+                    .replace('{ym}', formatYmLabel(form.propInfo.accruedYm, lang))
+                    .replace('{w}', form.propInfo.workedDays)
+                    .replace('{t}', form.propInfo.totalDays)
+                    .replace('{amt}', money(form.propInfo.amount))}
+                </span>
+                <Button type="button" size="sm" variant="outline" className="h-7 text-xs bg-white text-slate-900"
+                  onClick={() => set('amount', String(form.propInfo.baseSalary))}>
+                  {ft('emp_use_full').replace('{amt}', money(form.propInfo.baseSalary))}
+                </Button>
+              </div>
+            )}
             <label className="text-sm text-slate-600 space-y-1 block">{ft('exp_notes')}
               <textarea value={form.notes} maxLength={500} rows={2} onChange={(e) => set('notes', e.target.value)}
                 className="w-full px-3 py-2 border rounded-md bg-white text-slate-900 text-sm" />
@@ -204,6 +278,11 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
                   {x.notes && <p className="text-xs text-slate-400 mt-0.5 whitespace-pre-line">{x.notes}</p>}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {x.category === 'salary' && (
+                    <Button size="sm" variant="outline" className="h-8 text-xs text-slate-700 bg-white" onClick={() => openReceipt(x)}>
+                      <Printer className="w-3.5 h-3.5 mr-1" />{ft('emp_print_receipt')}
+                    </Button>
+                  )}
                   <span className="font-bold text-red-600">-{money(x.amount)}</span>
                   {isOwner && (
                     <Button size="sm" variant="ghost" className="h-8 w-8 p-0 text-slate-400 hover:text-red-600 hover:bg-red-50" onClick={() => remove(x)}>
@@ -216,6 +295,7 @@ const CashExpenses = ({ restaurant, expenses, employees, methods, schedules = []
           </div>
         )}
       </div>
+      <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };
