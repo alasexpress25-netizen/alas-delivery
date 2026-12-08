@@ -27,6 +27,8 @@ const ACTIONS = [
   'cash_withdrawal',
   'cash_deposit',
   'driver_settlement',
+  'driver_commission_paid',
+  'driver_commission_deferred',
   'employee_deleted',
   'employee_updated',
 ];

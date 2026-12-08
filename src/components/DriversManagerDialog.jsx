@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
-import { formatDriverPayBadge, normalizeDriverPay, parseDecimalInput } from '@/lib/driverPay';
+import { PAYOUT_FREQUENCIES, formatDriverPayBadge, formatPayoutFrequency, normalizeDriverPay, parseDecimalInput } from '@/lib/driverPay';
 
 const LABELS = {
   es: {
@@ -21,6 +21,7 @@ const LABELS = {
     addTitle: 'Agregar repartidor',
     namePh: 'Nombre del repartidor',
     payType: 'Modalidad de pago',
+    freqLabel: 'Cada cuántos días cobra',
     salary: 'A sueldo (sin comisión por pedido)',
     fixed: 'Monto fijo por pedido ($)',
     percent: 'Porcentaje por pedido (%)',
@@ -32,7 +33,7 @@ const LABELS = {
     errGeneric: 'No se pudo completar la acción',
     errAmount: 'Ingresá un valor mayor a cero.',
     errPercent: 'Ingresá un porcentaje válido entre 0.01 y 100.',
-    errMigration: 'Falta ejecutar la migración SQL "driver_compensation.sql" en Supabase para guardar comisión o sueldo.',
+    errMigration: 'Falta ejecutar la migración SQL "driver_commissions_settlements.sql" en Supabase para guardar comisión o frecuencia.',
   },
   pt: {
     title: 'Entregadores',
@@ -46,6 +47,7 @@ const LABELS = {
     addTitle: 'Adicionar entregador',
     namePh: 'Nome do entregador',
     payType: 'Modalidade de pagamento',
+    freqLabel: 'A cada quantos dias recebe',
     salary: 'Salário fixo (sem comissão por pedido)',
     fixed: 'Valor fixo por pedido ($)',
     percent: 'Porcentagem por pedido (%)',
@@ -57,7 +59,7 @@ const LABELS = {
     errGeneric: 'Não foi possível concluir a ação',
     errAmount: 'Informe um valor maior que zero.',
     errPercent: 'Informe uma porcentagem válida entre 0.01 e 100.',
-    errMigration: 'Execute a migração SQL "driver_compensation.sql" no Supabase para salvar comissão ou salário.',
+    errMigration: 'Execute a migração SQL "driver_commissions_settlements.sql" no Supabase para salvar comissão ou frequência.',
   },
   en: {
     title: 'Drivers',
@@ -71,6 +73,7 @@ const LABELS = {
     addTitle: 'Add driver',
     namePh: 'Driver name',
     payType: 'Pay mode',
+    freqLabel: 'Payout cycle',
     salary: 'Salaried (no per-order commission)',
     fixed: 'Fixed amount per order ($)',
     percent: 'Percentage per order (%)',
@@ -82,13 +85,13 @@ const LABELS = {
     errGeneric: 'The action could not be completed',
     errAmount: 'Enter a value greater than zero.',
     errPercent: 'Enter a valid percentage between 0.01 and 100.',
-    errMigration: 'Run the SQL migration "driver_compensation.sql" in Supabase to save driver commission settings.',
+    errMigration: 'Run the SQL migration "driver_commissions_settlements.sql" in Supabase to save commission or payout cycle.',
   },
 };
 
 const isMissingColError = (err) => {
   const msg = String(err?.message || '').toLowerCase();
-  return msg.includes('pay_type') || msg.includes('commission_value');
+  return msg.includes('pay_type') || msg.includes('commission_value') || msg.includes('payout_frequency_days');
 };
 
 const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onChanged }) => {
@@ -104,12 +107,14 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
   const [name, setName] = useState('');
   const [payType, setPayType] = useState('salary');
   const [commVal, setCommVal] = useState('');
+  const [freqDays, setFreqDays] = useState(1);
 
   // Edición inline
   const [editingId, setEditingId] = useState(null);
   const [editName, setEditName] = useState('');
   const [editPayType, setEditPayType] = useState('salary');
   const [editCommVal, setEditCommVal] = useState('');
+  const [editFreqDays, setEditFreqDays] = useState(1);
 
   useEffect(() => {
     if (Array.isArray(initialDrivers)) setDrivers(initialDrivers);
@@ -132,6 +137,7 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
     setName('');
     setPayType('salary');
     setCommVal('');
+    setFreqDays(1);
     setEditingId(null);
     loadDrivers();
   }, [open, loadDrivers]);
@@ -164,9 +170,14 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
     setBusy(true);
     let { error } = await supabase
       .from('delivery_drivers')
-      .insert({ restaurant_id: rid, name: n, pay_type: payType, commission_value: comp.value });
+      .insert({
+        restaurant_id: rid,
+        name: n,
+        pay_type: payType,
+        commission_value: comp.value,
+        payout_frequency_days: Number(freqDays) || 1,
+      });
 
-    // Si aún no corrieron la migración y agregaron un repartidor a sueldo, permitimos crear igual
     if (error && isMissingColError(error) && payType === 'salary') {
       const retry = await supabase.from('delivery_drivers').insert({ restaurant_id: rid, name: n });
       error = retry.error;
@@ -177,6 +188,7 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
     setName('');
     setPayType('salary');
     setCommVal('');
+    setFreqDays(1);
     toast({ title: L.added });
     await loadDrivers();
     onChanged?.();
@@ -188,6 +200,7 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
     setEditName(d.name || '');
     setEditPayType(cfg.mode);
     setEditCommVal(cfg.value > 0 ? String(cfg.value) : '');
+    setEditFreqDays(cfg.freqDays || 1);
   };
 
   const saveEdit = async (d) => {
@@ -199,7 +212,12 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
     setBusy(true);
     let { error } = await supabase
       .from('delivery_drivers')
-      .update({ name: n, pay_type: editPayType, commission_value: comp.value })
+      .update({
+        name: n,
+        pay_type: editPayType,
+        commission_value: comp.value,
+        payout_frequency_days: Number(editFreqDays) || 1,
+      })
       .eq('id', d.id);
 
     if (error && isMissingColError(error) && editPayType === 'salary' && n !== d.name) {
@@ -286,6 +304,20 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
                             />
                           )}
                         </div>
+                        {editPayType !== 'salary' && (
+                          <div>
+                            <label className="text-xs font-semibold text-slate-600 block mb-1">{L.freqLabel}</label>
+                            <select
+                              value={editFreqDays}
+                              onChange={(e) => setEditFreqDays(Number(e.target.value))}
+                              className="w-full h-10 px-3 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
+                            >
+                              {PAYOUT_FREQUENCIES.map((days) => (
+                                <option key={days} value={days}>{formatPayoutFrequency(days, lang)}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                         <div className="flex justify-end gap-2">
                           <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setEditingId(null)}>
                             <X className="w-4 h-4 mr-1" />{L.cancel}
@@ -355,6 +387,21 @@ const DriversManagerDialog = ({ open, onClose, rid, drivers: initialDrivers, onC
                 />
               )}
             </div>
+            {payType !== 'salary' && (
+              <div>
+                <label className="text-xs font-semibold text-slate-600 block mb-1">{L.freqLabel}</label>
+                <select
+                  value={freqDays}
+                  onChange={(e) => setFreqDays(Number(e.target.value))}
+                  aria-label={L.freqLabel}
+                  className="w-full h-11 px-3 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white"
+                >
+                  {PAYOUT_FREQUENCIES.map((days) => (
+                    <option key={days} value={days}>{formatPayoutFrequency(days, lang)}</option>
+                  ))}
+                </select>
+              </div>
+            )}
             <Button
               type="button"
               disabled={busy || !name.trim()}

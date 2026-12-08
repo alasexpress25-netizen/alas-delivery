@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike, ChevronDown, ChevronRight, Printer } from 'lucide-react';
+import { ArrowDownCircle, ArrowUpCircle, Lock, Unlock, Settings, Repeat, Users, X, Check, Minus, Plus, ThumbsUp, History, Power, ArrowLeft, Bike, ChevronDown, ChevronRight, Printer, Wallet, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +14,7 @@ import { pinInputProps } from '@/lib/pinInput';
 import { useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import PrintTicketDialog from '@/components/PrintTicketDialog';
 import DriversManagerDialog from '@/components/DriversManagerDialog';
+import DriverCommissionModal from '@/components/DriverCommissionModal';
 
 const money = (n) => {
   const v = Number(n || 0);
@@ -161,6 +162,13 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const [cashiers, setCashiers] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [unsettled, setUnsettled] = useState([]);
+  const [pendingComm, setPendingComm] = useState({
+    total_amount: 0, total_orders: 0, has_overdue: false, has_carried_over: false,
+    current_shift_deferred: false, drivers: [], orders: [],
+  });
+  const [commPrompt, setCommPrompt] = useState(null); // { mode: 'open_shift' | 'handover' | 'close_shift' | 'manual' }
+  const promptedShiftRef = useRef(null);
+  const skipNextOpenPromptRef = useRef(false);
   const [pinSet, setPinSet] = useState([]);
   const [recentClosings, setRecentClosings] = useState([]);
   const [loadingRecent, setLoadingRecent] = useState(false);
@@ -190,13 +198,14 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
   const load = useCallback(async () => {
     if (!rid) return;
     const range = computeHistoryRange(recentFilterRef.current, getDateRangeForDay, getCurrentDateLocal);
-    const [sum, cs, ps, histRows, drvs, un] = await Promise.all([
+    const [sum, cs, ps, histRows, drvs, un, commRes] = await Promise.all([
       supabase.rpc('cash_shift_summary', { p_restaurant_id: rid }),
       supabase.from('cashiers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
       fetchFilteredShiftHistory(rid, range),
       supabase.from('delivery_drivers').select('*').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cash_unsettled_deliveries', { p_restaurant_id: rid }),
+      supabase.rpc('driver_pending_commissions', { p_restaurant_id: rid }),
     ]);
     if (sum.data?.ok) {
       const hasShift = Boolean(sum.data.shift);
@@ -208,8 +217,30 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     setRecentClosings(histRows);
     setDrivers(drvs.data || []);
     setUnsettled(un.data?.ok && Array.isArray(un.data.orders) ? un.data.orders : []);
+    if (commRes?.data?.ok) {
+      setPendingComm(commRes.data);
+    }
     setLoading(false);
   }, [rid, onShiftStateChange, getDateRangeForDay, getCurrentDateLocal]);
+
+  useEffect(() => {
+    const shiftId = data?.shift?.id;
+    if (!shiftId || dlg || commPrompt) return;
+    if (skipNextOpenPromptRef.current) {
+      promptedShiftRef.current = shiftId;
+      skipNextOpenPromptRef.current = false;
+      return;
+    }
+    if (
+      Number(pendingComm?.total_amount || 0) > 0 &&
+      !pendingComm?.current_shift_deferred &&
+      (pendingComm?.has_carried_over || pendingComm?.has_overdue) &&
+      promptedShiftRef.current !== shiftId
+    ) {
+      promptedShiftRef.current = shiftId;
+      setCommPrompt({ mode: 'open_shift' });
+    }
+  }, [data?.shift?.id, pendingComm, dlg, commPrompt]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (refreshTick > 0) load(); }, [refreshTick, load]);
@@ -283,12 +314,35 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
     if (closedShiftId) printShiftById(closedShiftId);
   }, [load, printShiftById]);
 
+  const requestHandover = () => {
+    setMenu(false);
+    if (Number(pendingComm?.total_amount || 0) > 0) {
+      setCommPrompt({ mode: 'handover' });
+    } else {
+      setDlg('handover');
+    }
+  };
+
+  const requestClose = () => {
+    setMenu(false);
+    if (Number(pendingComm?.total_amount || 0) > 0) {
+      setCommPrompt({ mode: 'close_shift' });
+    } else {
+      setDlg('close');
+    }
+  };
+
+  const handleHandoverDone = useCallback((closedShiftId) => {
+    skipNextOpenPromptRef.current = true;
+    handleShiftClosed(closedShiftId);
+  }, [handleShiftClosed]);
+
   if (loading) return null;
 
   const dlgs = (
     <>
       <HandoverDialog open={dlg === 'handover'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
-        shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={handleShiftClosed} />
+        shift={data?.shift} totals={data?.totals} cashiers={activeCashiers} pinSet={pinSet} onDone={handleHandoverDone} />
       <CloseShiftDialog open={dlg === 'close'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         shift={data?.shift} totals={data?.totals} onDone={handleShiftClosed} />
       <ShiftHistoryDialog open={dlg === 'history'} onClose={() => { setDlg(null); setHistoryShiftId(null); setHistoryInitFilter(null); }}
@@ -298,10 +352,35 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       <CashiersDialog open={dlg === 'cashiers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         cashiers={cashiers} pinSet={pinSet} isOwner={isOwner} onChanged={load} />
       <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
-        drivers={drivers.filter((d) => d.is_active)} unsettled={unsettled} formatDateTime={formatDateTime}
-        onOpenDrivers={() => setDlg('drivers')} onDone={load} />
+        drivers={drivers.filter((d) => d.is_active)} unsettled={unsettled} pendingComm={pendingComm}
+        formatDateTime={formatDateTime} onOpenDrivers={() => setDlg('drivers')} onDone={load} />
       <DriversManagerDialog open={dlg === 'drivers'} onClose={() => setDlg(null)} rid={rid}
         drivers={drivers} onChanged={load} />
+      <DriverCommissionModal
+        open={Boolean(commPrompt)}
+        mode={commPrompt?.mode || 'manual'}
+        onClose={() => setCommPrompt(null)}
+        rid={rid}
+        st={st}
+        toast={toast}
+        pendingComm={pendingComm}
+        cashiers={activeCashiers}
+        pinSet={pinSet}
+        onPaid={async () => {
+          const m = commPrompt?.mode;
+          setCommPrompt(null);
+          await load();
+          if (m === 'handover') setDlg('handover');
+          if (m === 'close_shift') setDlg('close');
+        }}
+        onDeferred={async () => {
+          const m = commPrompt?.mode;
+          setCommPrompt(null);
+          await load();
+          if (m === 'handover') setDlg('handover');
+          if (m === 'close_shift') setDlg('close');
+        }}
+      />
       <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </>
   );
@@ -406,9 +485,9 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
             {menu && (
               <div className="absolute right-0 mt-1 w-56 bg-white rounded-xl shadow-xl border border-slate-200 z-20 overflow-hidden text-slate-800">
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left"
-                  onClick={() => { setMenu(false); setDlg('handover'); }}><Repeat className="w-4 h-4" />{st('handover_btn')}</button>
+                  onClick={requestHandover}><Repeat className="w-4 h-4" />{st('handover_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100 text-red-700 font-medium"
-                  onClick={() => { setMenu(false); setDlg('close'); }}><Power className="w-4 h-4" />{st('close_btn')}</button>
+                  onClick={requestClose}><Power className="w-4 h-4" />{st('close_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
                   onClick={() => { setMenu(false); openHistory(); }}><History className="w-4 h-4" />{st('history_btn')}</button>
                 <button type="button" className="w-full flex items-center gap-2 px-4 py-3 text-sm hover:bg-slate-50 text-left border-t border-slate-100"
@@ -456,6 +535,26 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
           <span className="font-bold tabular-nums">
             {money(unsettled.reduce((a, o) => a + Number(o.total_amount || 0), 0))}
           </span>
+        </button>
+      )}
+
+      {Number(pendingComm?.total_amount || 0) > 0 && (
+        <button
+          type="button"
+          onClick={() => setCommPrompt({ mode: 'manual' })}
+          className={`w-full text-left border rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 text-sm transition-colors ${
+            pendingComm.has_overdue
+              ? 'bg-red-50 hover:bg-red-100 border-red-300 text-red-900'
+              : 'bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-950'
+          }`}
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            {pendingComm.has_overdue
+              ? <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              : <Wallet className="w-4 h-4 text-indigo-600 shrink-0" />}
+            {st(pendingComm.has_overdue ? 'drv_comm_overdue_banner' : 'drv_comm_banner')} ({pendingComm.total_orders} {st('drv_orders_word')})
+          </span>
+          <span className="font-extrabold tabular-nums">{money(pendingComm.total_amount)}</span>
         </button>
       )}
 
@@ -1305,13 +1404,14 @@ const CashiersDialog = ({ open, onClose, rid, st, toast, cashiers, pinSet, isOwn
 };
 
 // ---------- Rendición de repartidores ----------
-const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsettled, formatDateTime, onOpenDrivers, onDone }) => {
+const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsettled, pendingComm, formatDateTime, onOpenDrivers, onDone }) => {
   const [picked, setPicked] = useState('');
   const [customName, setCustomName] = useState('');
   const [selectedIds, setSelectedIds] = useState([]);
   const [manualExpected, setManualExpected] = useState('');
   const [handed, setHanded] = useState('');
   const [handedTouched, setHandedTouched] = useState(false);
+  const [payCommission, setPayCommission] = useState(false);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -1342,9 +1442,25 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
     } else {
       setSelectedIds([]);
     }
+    setHandedTouched(false);
   }, [open, picked, unsettled]);
 
   const effectiveDriver = picked === '__custom__' ? customName.trim() : picked;
+
+  const driverCommInfo = useMemo(() => {
+    if (!effectiveDriver || !Array.isArray(pendingComm?.drivers)) return null;
+    return pendingComm.drivers.find((d) => d.driver_name.toLowerCase() === effectiveDriver.toLowerCase()) || null;
+  }, [effectiveDriver, pendingComm]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (driverCommInfo && Number(driverCommInfo.commission_amount) > 0) {
+      setPayCommission(Number(driverCommInfo.payout_frequency_days || 1) === 1 || Boolean(driverCommInfo.is_overdue));
+    } else {
+      setPayCommission(false);
+    }
+    setHandedTouched(false);
+  }, [open, driverCommInfo]);
 
   const visibleOrders = useMemo(() => {
     if (!picked || picked === '__custom__') return unsettled;
@@ -1360,15 +1476,25 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
     return Math.round(unsettled.filter((o) => set.has(o.id)).reduce((a, o) => a + Number(o.total_amount || 0), 0) * 100) / 100;
   }, [unsettled, selectedIds]);
 
+  const expectedVal = selectedIds.length > 0 ? selectedSum : toNum(manualExpected === '' ? 0 : manualExpected);
+  const commToPay = payCommission && driverCommInfo ? Number(driverCommInfo.commission_amount || 0) : 0;
+  const commDeductedFromCash = Number.isFinite(expectedVal) && expectedVal > 0 ? Math.min(commToPay, expectedVal) : 0;
+  const netExpected = Number.isFinite(expectedVal) ? Math.max(0, Math.round((expectedVal - commToPay) * 100) / 100) : 0;
+
   useEffect(() => {
     if (!open || handedTouched) return;
-    setHanded(selectedIds.length > 0 && selectedSum > 0 ? selectedSum.toFixed(2) : '');
-  }, [open, handedTouched, selectedIds.length, selectedSum]);
+    if (selectedIds.length > 0 && selectedSum > 0) {
+      setHanded(netExpected.toFixed(2));
+    } else {
+      setHanded('');
+    }
+  }, [open, handedTouched, selectedIds.length, selectedSum, netExpected]);
 
-  const expectedVal = selectedIds.length > 0 ? selectedSum : toNum(manualExpected === '' ? 0 : manualExpected);
   const parsedHanded = toNum(handed);
   const hasHanded = String(handed).trim() !== '' && Number.isFinite(parsedHanded) && parsedHanded >= 0;
-  const diff = hasHanded && Number.isFinite(expectedVal) ? Math.round((parsedHanded - expectedVal) * 100) / 100 : null;
+  const diff = hasHanded && Number.isFinite(expectedVal)
+    ? Math.round(((parsedHanded + commDeductedFromCash) - expectedVal) * 100) / 100
+    : null;
 
   const toggleOrder = (id) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -1381,15 +1507,21 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
     }
     if (!hasHanded) return toast({ variant: 'destructive', title: st('err_generic'), description: st('err_invalid_amount') });
 
-    setBusy(true);
-    const { data, error } = await supabase.rpc('cash_driver_settlement', {
+    const grossHanded = Math.round((parsedHanded + commDeductedFromCash) * 100) / 100;
+    const rpcArgs = {
       p_restaurant_id: rid,
       p_driver_name: effectiveDriver,
       p_order_ids: selectedIds,
       p_expected: selectedIds.length > 0 ? null : expectedVal,
-      p_handed: parsedHanded,
+      p_handed: grossHanded,
       p_notes: notes.trim() || null,
-    });
+    };
+    if (payCommission && commToPay > 0) {
+      rpcArgs.p_pay_commission = true;
+      rpcArgs.p_commission_order_ids = driverCommInfo?.order_ids || null;
+    }
+    setBusy(true);
+    const { data, error } = await supabase.rpc('cash_driver_settlement', rpcArgs);
     setBusy(false);
 
     if (error) return toast({ variant: 'destructive', title: st('err_generic'), description: error.message });
@@ -1458,11 +1590,42 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
             )}
           </div>
 
+          {driverCommInfo && Number(driverCommInfo.commission_amount) > 0 && (
+            <label className="flex items-center justify-between gap-3 p-3 rounded-xl border border-indigo-200 bg-indigo-50/70 cursor-pointer">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <input
+                  type="checkbox"
+                  checked={payCommission}
+                  onChange={(e) => { setPayCommission(e.target.checked); setHandedTouched(false); }}
+                  className="w-4 h-4 accent-indigo-600 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-indigo-950">{st('drv_pay_comm_chk')}</p>
+                  <p className="text-xs text-indigo-700">
+                    {st('drv_comm_earned')} ({driverCommInfo.orders_count} {st('drv_orders_word')})
+                  </p>
+                </div>
+              </div>
+              <span className="font-extrabold text-indigo-800 tabular-nums shrink-0">
+                -{money(driverCommInfo.commission_amount)}
+              </span>
+            </label>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             {selectedIds.length > 0 ? (
               <div className="bg-slate-100 rounded-xl p-3">
-                <p className="text-xs text-slate-600">{st('drv_expected')} ({selectedIds.length})</p>
-                <p className="text-2xl font-extrabold text-slate-900 tabular-nums">{money(selectedSum)}</p>
+                <p className="text-xs text-slate-600">
+                  {payCommission && commToPay > 0 ? st('drv_net_hand') : `${st('drv_expected')} (${selectedIds.length})`}
+                </p>
+                <p className="text-2xl font-extrabold text-slate-900 tabular-nums">
+                  {money(payCommission && commToPay > 0 ? netExpected : selectedSum)}
+                </p>
+                {payCommission && commToPay > 0 && (
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {money(selectedSum)} − {money(commToPay)}
+                  </p>
+                )}
               </div>
             ) : (
               <div>
@@ -1477,7 +1640,7 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
                 {Number.isFinite(expectedVal) && expectedVal > 0 && (
                   <button
                     type="button"
-                    onClick={() => { setHandedTouched(true); setHanded(expectedVal.toFixed(2)); }}
+                    onClick={() => { setHandedTouched(true); setHanded((payCommission && commToPay > 0 ? netExpected : expectedVal).toFixed(2)); }}
                     className="text-[11px] font-semibold text-indigo-600 hover:underline"
                   >
                     Exacto
