@@ -13,6 +13,7 @@ import { usePrintT } from '@/lib/printI18n';
 import { pinInputProps } from '@/lib/pinInput';
 import { useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import PrintTicketDialog from '@/components/PrintTicketDialog';
+import DriversManagerDialog from '@/components/DriversManagerDialog';
 
 const money = (n) => {
   const v = Number(n || 0);
@@ -194,7 +195,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       supabase.from('cashiers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cashier_pin_status', { p_restaurant_id: rid }),
       fetchFilteredShiftHistory(rid, range),
-      supabase.from('delivery_drivers').select('id,name,is_active').eq('restaurant_id', rid).order('created_at'),
+      supabase.from('delivery_drivers').select('*').eq('restaurant_id', rid).order('created_at'),
       supabase.rpc('cash_unsettled_deliveries', { p_restaurant_id: rid }),
     ]);
     if (sum.data?.ok) {
@@ -299,7 +300,7 @@ const CashShiftPanel = ({ restaurant, refreshTick = 0, onShiftStateChange }) => 
       <DriverSettlementDialog open={dlg === 'driver_settlement'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
         drivers={drivers.filter((d) => d.is_active)} unsettled={unsettled} formatDateTime={formatDateTime}
         onOpenDrivers={() => setDlg('drivers')} onDone={load} />
-      <DriversDialog open={dlg === 'drivers'} onClose={() => setDlg(null)} rid={rid} st={st} toast={toast}
+      <DriversManagerDialog open={dlg === 'drivers'} onClose={() => setDlg(null)} rid={rid}
         drivers={drivers} onChanged={load} />
       <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
     </>
@@ -1508,60 +1509,6 @@ const DriverSettlementDialog = ({ open, onClose, rid, st, toast, drivers, unsett
             <Button disabled={busy} onClick={submit} className="bg-indigo-700 hover:bg-indigo-800 text-white">
               <Check className="w-4 h-4 mr-1.5" />{st('drv_confirm')}
             </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
-  );
-};
-
-// ---------- Lista de repartidores ----------
-const DriversDialog = ({ open, onClose, rid, st, toast, drivers, onChanged }) => {
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => { if (open) setName(''); }, [open]);
-
-  const errToast = (err) => toast({ variant: 'destructive', title: st('err_generic'), description: err?.message || String(err) });
-
-  const add = async () => {
-    const n = name.trim();
-    if (!n) return;
-    setBusy(true);
-    const { error } = await supabase.from('delivery_drivers').insert({ restaurant_id: rid, name: n });
-    setBusy(false);
-    if (error) return errToast(error);
-    setName('');
-    toast({ title: st('drv_added') });
-    onChanged();
-  };
-
-  const toggle = async (d) => {
-    const { error } = await supabase.from('delivery_drivers').update({ is_active: !d.is_active }).eq('id', d.id);
-    if (error) return errToast(error);
-    onChanged();
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="sm:max-w-md bg-white max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle className="text-slate-900">{st('drv_manage_title')}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          {drivers.length === 0 && <p className="text-sm text-slate-400">{st('drv_none')}</p>}
-          {drivers.map((d) => (
-            <div key={d.id} className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2">
-              <p className={`font-semibold truncate ${d.is_active ? 'text-slate-900' : 'text-slate-400'}`}>
-                {d.name}{!d.is_active ? ` (${st('csh_inactive')})` : ''}
-              </p>
-              <Button size="sm" variant="ghost" className="text-slate-700 shrink-0" onClick={() => toggle(d)}>
-                {d.is_active ? st('csh_deactivate') : st('csh_activate')}
-              </Button>
-            </div>
-          ))}
-          <div className="flex gap-2 pt-1">
-            <Input value={name} maxLength={60} placeholder={st('drv_name_ph')} onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') add(); }} className="bg-white text-slate-900 h-11" />
-            <Button disabled={busy || !name.trim()} onClick={add} className="bg-slate-800 hover:bg-slate-900 text-white h-11">{st('drv_add')}</Button>
           </div>
         </div>
       </DialogContent>

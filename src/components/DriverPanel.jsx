@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck, RefreshCw, AlertTriangle } from 'lucide-react';
+import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck, RefreshCw, AlertTriangle, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
+import DriversManagerDialog from '@/components/DriversManagerDialog';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
+import { calcOrderDriverEarning, normalizeDriverPay } from '@/lib/driverPay';
 
 const ACTIVE_DELIVERY_STATUSES = ['confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery'];
 
@@ -16,10 +18,12 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
   const { toast } = useToast();
   const { t, lang, formatTime } = useSettings();
   const [orders, setOrders] = useState([]);
+  const [deliveredOrders, setDeliveredOrders] = useState([]);
   const [unsettledCashOrders, setUnsettledCashOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [driverName, setDriverName] = useState('');
   const [onlyMyOrders, setOnlyMyOrders] = useState(false);
+  const [showDriversDlg, setShowDriversDlg] = useState(false);
   const [customers, setCustomers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -39,7 +43,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
     try {
       const { data, error } = await supabase
         .from('delivery_drivers')
-        .select('id,name,is_active')
+        .select('*')
         .eq('restaurant_id', restaurant.id)
         .eq('is_active', true)
         .order('name');
@@ -95,24 +99,28 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
           .order('created_at', { ascending: false }),
         supabase
           .from('delivery_orders')
-          .select('id,total_amount,driver_name,payment_method,order_mode,driver_settlement_id')
+          .select('*')
           .eq('restaurant_id', restaurant.id)
           .eq('status', 'delivered')
-          .is('driver_settlement_id', null)
-          .gte('created_at', since),
+          .gte('created_at', since)
+          .order('created_at', { ascending: false }),
       ]);
       if (activeRes.error) throw activeRes.error;
       if (deliveredRes.error) {
-        console.warn('[Driver] Error fetching unsettled deliveries:', deliveredRes.error.message);
+        console.warn('[Driver] Error fetching delivered orders:', deliveredRes.error.message);
       }
 
       // Solo mostrar pedidos de delivery, NO retiro en local (takeaway)
       const deliveryOnly = (activeRes.data || []).filter(o =>
         !o.order_mode?.includes('takeaway')
       );
+      const deliveredDelivery = (deliveredRes.data || [])
+        .filter(o => !o.order_mode?.includes('takeaway'))
+        .sort((a, b) => new Date(b.delivered_at || b.created_at) - new Date(a.delivered_at || a.created_at));
       setOrders(deliveryOnly);
-      setUnsettledCashOrders((deliveredRes.data || []).filter(o =>
-        !o.order_mode?.includes('takeaway') && (o.payment_method || 'cash') === 'cash'
+      setDeliveredOrders(deliveredDelivery);
+      setUnsettledCashOrders(deliveredDelivery.filter(o =>
+        !o.driver_settlement_id && (o.payment_method || 'cash') === 'cash'
       ));
       setFetchError(null);
     } catch (err) {
@@ -267,9 +275,24 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
   };
 
   const cleanDrv = driverName.trim().toLowerCase();
+  const selectedDriver = cleanDrv
+    ? drivers.find(d => (d.name || '').trim().toLowerCase() === cleanDrv) || null
+    : null;
+  const payConfig = normalizeDriverPay(selectedDriver);
+
   const visibleOrders = onlyMyOrders && cleanDrv
     ? orders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
     : orders;
+
+  const myDeliveredOrders = cleanDrv
+    ? deliveredOrders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
+    : [];
+  const myCommissionTotal = Math.round(
+    myDeliveredOrders.reduce((acc, o) => acc + calcOrderDriverEarning(selectedDriver, o.total_amount), 0) * 100
+  ) / 100;
+  const myDeliveredSalesTotal = Math.round(
+    myDeliveredOrders.reduce((acc, o) => acc + Number(o.total_amount || 0), 0) * 100
+  ) / 100;
 
   const myCashOrders = cleanDrv
     ? unsettledCashOrders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
@@ -278,6 +301,66 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
 
   const readyOrders = visibleOrders.filter(o => o.status === 'ready_for_packing');
   const onWayOrders = visibleOrders.filter(o => o.status === 'out_for_delivery');
+
+  const dl = lang === 'pt'
+    ? {
+        driversBtn: 'Entregadores',
+        commissionLbl: 'Comissão',
+        pickDriverHint: 'Escolha seu nome',
+        salaried: 'A salário',
+        deliveredCount: 'entregues',
+        eachOrder: 'c/u',
+        myOrdersLabel: 'Só meus pedidos',
+        noPendingActive: 'Sem entregas pendentes em andamento',
+        myDeliveredTitle: 'Meus pedidos entregues (24h)',
+        noDeliveredYet: 'Você ainda não tem pedidos entregues nas últimas 24h.',
+        deliveredBadge: 'Entregue',
+        settledBadge: 'Acertado',
+        unsettledCashBadge: 'A acertar',
+        orderTotal: 'Total do pedido',
+        earningLbl: 'Ganho',
+        commissionSalary: 'Comissão: A salário',
+        totalDeliveredLbl: 'Total entregue',
+      }
+    : lang === 'en'
+      ? {
+          driversBtn: 'Drivers',
+          commissionLbl: 'Commission',
+          pickDriverHint: 'Pick your name',
+          salaried: 'Salaried',
+          deliveredCount: 'delivered',
+          eachOrder: 'each',
+          myOrdersLabel: 'My orders only',
+          noPendingActive: 'No active pending deliveries',
+          myDeliveredTitle: 'My delivered orders (24h)',
+          noDeliveredYet: 'No delivered orders in the last 24h yet.',
+          deliveredBadge: 'Delivered',
+          settledBadge: 'Settled',
+          unsettledCashBadge: 'To settle',
+          orderTotal: 'Order total',
+          earningLbl: 'Earnings',
+          commissionSalary: 'Commission: Salaried',
+          totalDeliveredLbl: 'Total delivered',
+        }
+      : {
+          driversBtn: 'Repartidores',
+          commissionLbl: 'Comisión',
+          pickDriverHint: 'Elegí tu nombre',
+          salaried: 'A sueldo',
+          deliveredCount: 'entregados',
+          eachOrder: 'c/u',
+          myOrdersLabel: 'Solo mis pedidos',
+          noPendingActive: 'Sin entregas pendientes en curso',
+          myDeliveredTitle: 'Mis pedidos entregados (24h)',
+          noDeliveredYet: 'Todavía no tenés pedidos entregados en las últimas 24h.',
+          deliveredBadge: 'Entregado',
+          settledBadge: 'Rendido',
+          unsettledCashBadge: 'A rendir',
+          orderTotal: 'Total pedido',
+          earningLbl: 'Ganancia',
+          commissionSalary: 'Comisión: A sueldo',
+          totalDeliveredLbl: 'Total entregado',
+        };
 
   const getStatusBadge = (status) => {
     if (status === 'confirmed') {
@@ -331,16 +414,27 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
               <p className="text-xs text-slate-500">{t('driver_desc')}</p>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refreshAll({ manual: true })}
-            disabled={isRefreshing}
-            className="gap-1.5"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{t('refresh') || 'Actualizar'}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowDriversDlg(true)}
+              className="gap-1.5"
+            >
+              <Bike className="w-4 h-4" />
+              <span>{dl.driversBtn}</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refreshAll({ manual: true })}
+              disabled={isRefreshing}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{t('refresh') || 'Actualizar'}</span>
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4">
@@ -419,7 +513,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
               }`}
             >
-              {lang === 'pt' ? 'Só meus pedidos' : lang === 'en' ? 'My orders only' : 'Solo mis pedidos'}
+              {dl.myOrdersLabel} ({visibleOrders.length + myDeliveredOrders.length})
             </button>
           )}
         </div>
@@ -440,7 +534,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-3 gap-3 sm:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white p-4 sm:p-5 rounded-2xl surface-satin border border-amber-200/80">
           <div className="flex items-center gap-2 text-amber-600 mb-1.5">
             <Package className="w-5 h-5 shrink-0" />
@@ -465,6 +559,30 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
           <p className="text-xl sm:text-3xl font-extrabold text-emerald-700 tabular-nums">${myCashTotal.toFixed(2)}</p>
           <p className="text-[11px] text-slate-400">{myCashOrders.length} {lang === 'en' ? 'orders' : 'pedidos'}</p>
         </div>
+        <div className="bg-white p-4 sm:p-5 rounded-2xl surface-satin border border-indigo-200/80">
+          <div className="flex items-center gap-2 text-indigo-600 mb-1.5">
+            <Wallet className="w-5 h-5 shrink-0" />
+            <span className="text-xs sm:text-sm font-semibold truncate">{dl.commissionLbl}</span>
+          </div>
+          {!cleanDrv ? (
+            <>
+              <p className="text-xl sm:text-2xl font-extrabold text-slate-400">—</p>
+              <p className="text-[11px] text-slate-400">{dl.pickDriverHint}</p>
+            </>
+          ) : payConfig.mode === 'salary' ? (
+            <>
+              <p className="text-xl sm:text-2xl font-extrabold text-indigo-700">{dl.salaried}</p>
+              <p className="text-[11px] text-slate-400">{myDeliveredOrders.length} {dl.deliveredCount}</p>
+            </>
+          ) : (
+            <>
+              <p className="text-xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums">${myCommissionTotal.toFixed(2)}</p>
+              <p className="text-[11px] text-slate-500">
+                {myDeliveredOrders.length} {dl.deliveredCount} · {payConfig.mode === 'percent' ? `${payConfig.value}%` : `$${payConfig.value.toFixed(2)} ${dl.eachOrder}`}
+              </p>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Orders */}
@@ -473,11 +591,18 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
           <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
         </div>
       ) : visibleOrders.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
-          <Bike className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-          <h3 className="text-lg font-bold text-slate-900 mb-2">{t('driver_no_orders')}</h3>
-          <p className="text-slate-500 text-sm">{t('driver_no_orders_desc')}</p>
-        </div>
+        onlyMyOrders && cleanDrv && myDeliveredOrders.length > 0 ? (
+          <div className="bg-white/90 border border-slate-200 rounded-2xl px-4 py-3 text-sm text-slate-500 flex items-center gap-2">
+            <Bike className="w-4 h-4 text-slate-400 shrink-0" />
+            <span>{dl.noPendingActive}</span>
+          </div>
+        ) : (
+          <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
+            <Bike className="w-16 h-16 text-slate-300 mx-auto mb-4" />
+            <h3 className="text-lg font-bold text-slate-900 mb-2">{t('driver_no_orders')}</h3>
+            <p className="text-slate-500 text-sm">{t('driver_no_orders_desc')}</p>
+          </div>
+        )
       ) : (
         <div className="grid gap-4">
           {visibleOrders.map(order => {
@@ -602,6 +727,92 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
             );
           })}
         </div>
+      )}
+
+      {/* Pedidos entregados por el conductor y ganancia/comisión */}
+      {cleanDrv && (onlyMyOrders || myDeliveredOrders.length > 0) && (
+        <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-emerald-600" />
+                <span>{dl.myDeliveredTitle}</span>
+                <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">{myDeliveredOrders.length}</span>
+              </h3>
+              {myDeliveredOrders.length > 0 && (
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {dl.totalDeliveredLbl}: <span className="font-semibold text-slate-700 tabular-nums">${myDeliveredSalesTotal.toFixed(2)}</span>
+                </p>
+              )}
+            </div>
+            <span className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-bold ${
+              payConfig.mode === 'salary'
+                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+            }`}>
+              {payConfig.mode === 'salary'
+                ? dl.commissionSalary
+                : `${dl.commissionLbl}: $${myCommissionTotal.toFixed(2)}`}
+            </span>
+          </div>
+
+          {myDeliveredOrders.length === 0 ? (
+            <p className="text-sm text-slate-400 text-center py-4">{dl.noDeliveredYet}</p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {myDeliveredOrders.map((order) => {
+                const customer = getCustomer(order);
+                const earning = calcOrderDriverEarning(selectedDriver, order.total_amount);
+                const isCash = (order.payment_method || 'cash') === 'cash';
+                return (
+                  <div key={order.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-slate-900">#{order.id?.slice(-6)}</span>
+                        <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700">{dl.deliveredBadge}</span>
+                        {getPaymentBadge(order.payment_method)}
+                        {isCash && (
+                          <span className={`px-2 py-0.5 text-[11px] font-semibold rounded-full ${
+                            order.driver_settlement_id ? 'bg-slate-100 text-slate-600' : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {order.driver_settlement_id ? dl.settledBadge : dl.unsettledCashBadge}
+                          </span>
+                        )}
+                        <span className="text-xs text-slate-400">{formatTime(order.delivered_at || order.created_at)}</span>
+                      </div>
+                      <p className="text-sm text-slate-700 truncate">
+                        {customer.name || 'Cliente'}{customer.address ? <span className="text-slate-400"> · {customer.address}</span> : ''}
+                      </p>
+                    </div>
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
+                      <span className="text-xs text-slate-500">
+                        {dl.orderTotal}: <strong className="text-slate-800 tabular-nums">${Number(order.total_amount || 0).toFixed(2)}</strong>
+                      </span>
+                      {payConfig.mode === 'salary' ? (
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">
+                          {dl.commissionSalary}
+                        </span>
+                      ) : (
+                        <span className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                          {dl.earningLbl}{payConfig.mode === 'percent' ? ` (${payConfig.value}%)` : ''}: +${earning.toFixed(2)}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {embedded && (
+        <DriversManagerDialog
+          open={showDriversDlg}
+          onClose={() => setShowDriversDlg(false)}
+          rid={restaurant?.id}
+          onChanged={refreshAll}
+        />
       )}
     </div>
   );

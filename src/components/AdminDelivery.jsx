@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote, MessageCircle, Mic, Printer } from 'lucide-react';
+import { Truck, Package, Clock, Check, X, Phone, MapPin, User, Search, RefreshCw, Copy, ExternalLink, Share2, Navigation, Box, CreditCard, Banknote, MessageCircle, Mic, Printer, Bike } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import PrintTicketDialog from '@/components/PrintTicketDialog';
+import DriversManagerDialog from '@/components/DriversManagerDialog';
 import { usePrintT } from '@/lib/printI18n';
 
 
@@ -29,7 +30,7 @@ import { usePrintT } from '@/lib/printI18n';
 
 const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const { toast } = useToast();
-  const { t, formatTime } = useSettings();
+  const { t, lang, formatTime } = useSettings();
   const pt = usePrintT();
   const [orders, setOrders] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -42,6 +43,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const [botLinks, setBotLinks] = useState({ chat: '', voice: '' });
   const [botCopied, setBotCopied] = useState(null);
   const [drivers, setDrivers] = useState([]);
+  const [showDriversDlg, setShowDriversDlg] = useState(false);
   const [printDoc, setPrintDoc] = useState(null);
   const lastFetchRef = useRef(Date.now());
 
@@ -324,7 +326,7 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
   const fetchDrivers = async () => {
     const { data } = await supabase
       .from('delivery_drivers')
-      .select('id,name,is_active')
+      .select('*')
       .eq('restaurant_id', restaurant.id)
       .eq('is_active', true)
       .order('name');
@@ -755,10 +757,18 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
 
         </div>
 
-        <Button onClick={fetchOrders} variant="outline" disabled={isFetchingOrders}>
-          <RefreshCw className={`w-4 h-4 mr-2 ${isFetchingOrders ? 'animate-spin' : ''}`} />
-          {isFetchingOrders ? t('loading') : t('refresh')}
-        </Button>
+        <div className="flex items-center gap-2">
+          {isAdmin && (
+            <Button onClick={() => setShowDriversDlg(true)} variant="outline" className="gap-2">
+              <Bike className="w-4 h-4" />
+              {lang === 'pt' ? 'Entregadores' : lang === 'en' ? 'Drivers' : 'Repartidores'}
+            </Button>
+          )}
+          <Button onClick={fetchOrders} variant="outline" disabled={isFetchingOrders}>
+            <RefreshCw className={`w-4 h-4 mr-2 ${isFetchingOrders ? 'animate-spin' : ''}`} />
+            {isFetchingOrders ? t('loading') : t('refresh')}
+          </Button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -1082,6 +1092,14 @@ const AdminDelivery = ({ restaurant, isAdmin = true }) => {
         )}
       </div>
       <PrintTicketDialog doc={printDoc} open={Boolean(printDoc)} onClose={() => setPrintDoc(null)} />
+      {isAdmin && (
+        <DriversManagerDialog
+          open={showDriversDlg}
+          onClose={() => setShowDriversDlg(false)}
+          rid={restaurant?.id}
+          onChanged={fetchDrivers}
+        />
+      )}
     </div>
   );
 };
