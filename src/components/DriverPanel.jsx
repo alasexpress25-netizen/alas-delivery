@@ -2,12 +2,14 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck } from 'lucide-react';
+import { Bike, LogOut, MapPin, Phone, CheckCircle, Package, Clock, CreditCard, Banknote, Loader2, PackageCheck, RefreshCw, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useToast } from '@/components/ui/use-toast';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
+
+const ACTIVE_DELIVERY_STATUSES = ['confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery'];
 
 const DriverPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
@@ -17,26 +19,43 @@ const DriverPanel = ({ onLogout, restaurant }) => {
   const [unsettledCashOrders, setUnsettledCashOrders] = useState([]);
   const [drivers, setDrivers] = useState([]);
   const [driverName, setDriverName] = useState('');
+  const [onlyMyOrders, setOnlyMyOrders] = useState(false);
   const [customers, setCustomers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
   const lastFetchRef = useRef(Date.now());
+  const hasLoadedOnceRef = useRef(false);
 
   useEffect(() => {
     if (!restaurant?.id) return;
     try {
       setDriverName(localStorage.getItem(`alas_driver_name_${restaurant.id}`) || '');
     } catch { /* ignore */ }
-    supabase
-      .from('delivery_drivers')
-      .select('id,name,is_active')
-      .eq('restaurant_id', restaurant.id)
-      .eq('is_active', true)
-      .order('name')
-      .then(({ data }) => { if (data) setDrivers(data); });
+  }, [restaurant?.id]);
+
+  const fetchDrivers = useCallback(async () => {
+    if (!restaurant?.id) return;
+    try {
+      const { data, error } = await supabase
+        .from('delivery_drivers')
+        .select('id,name,is_active')
+        .eq('restaurant_id', restaurant.id)
+        .eq('is_active', true)
+        .order('name');
+      if (error) {
+        console.warn('[Driver] Error fetching drivers:', error.message);
+        return;
+      }
+      if (data) setDrivers(data);
+    } catch (err) {
+      console.warn('[Driver] Unexpected error fetching drivers:', err);
+    }
   }, [restaurant?.id]);
 
   const updateDriverName = (val) => {
     setDriverName(val);
+    if (!val?.trim()) setOnlyMyOrders(false);
     if (!restaurant?.id) return;
     try {
       if (val) localStorage.setItem(`alas_driver_name_${restaurant.id}`, val);
@@ -46,7 +65,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
 
   // Fetch customers
   const fetchCustomers = useCallback(async () => {
-    if (!restaurant) return;
+    if (!restaurant?.id) return;
     try {
       const { data, error } = await supabase
         .from('delivery_customers')
@@ -57,22 +76,21 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     } catch (err) {
       console.error('Error fetching customers:', err);
     }
-  }, [restaurant]);
+  }, [restaurant?.id]);
 
-  const hasLoadedOnceRef = useRef(false);
-
-  // Fetch orders (only ready_for_pickup and out_for_delivery from last 24h)
-  const fetchOrders = useCallback(async () => {
-    if (!restaurant) return;
+  // Fetch active delivery orders (confirmed, preparing, ready_for_packing, out_for_delivery) from last 24h
+  const fetchOrders = useCallback(async ({ manual = false } = {}) => {
+    if (!restaurant?.id) return;
     if (!hasLoadedOnceRef.current) setIsLoading(true);
+    if (manual) setIsRefreshing(true);
     try {
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      const [{ data, error }, { data: deliveredData }] = await Promise.all([
+      const [activeRes, deliveredRes] = await Promise.all([
         supabase
           .from('delivery_orders')
           .select('*')
           .eq('restaurant_id', restaurant.id)
-          .in('status', ['ready_for_packing', 'out_for_delivery'])
+          .in('status', ACTIVE_DELIVERY_STATUSES)
           .gte('created_at', since)
           .order('created_at', { ascending: false }),
         supabase
@@ -83,73 +101,94 @@ const DriverPanel = ({ onLogout, restaurant }) => {
           .is('driver_settlement_id', null)
           .gte('created_at', since),
       ]);
-      if (error) throw error;
+      if (activeRes.error) throw activeRes.error;
+      if (deliveredRes.error) {
+        console.warn('[Driver] Error fetching unsettled deliveries:', deliveredRes.error.message);
+      }
+
       // Solo mostrar pedidos de delivery, NO retiro en local (takeaway)
-      const deliveryOnly = (data || []).filter(o =>
+      const deliveryOnly = (activeRes.data || []).filter(o =>
         !o.order_mode?.includes('takeaway')
       );
       setOrders(deliveryOnly);
-      setUnsettledCashOrders((deliveredData || []).filter(o =>
+      setUnsettledCashOrders((deliveredRes.data || []).filter(o =>
         !o.order_mode?.includes('takeaway') && (o.payment_method || 'cash') === 'cash'
       ));
+      setFetchError(null);
     } catch (err) {
       console.error('Error fetching orders:', err);
+      setFetchError(err?.message || 'Error al cargar pedidos de delivery');
     } finally {
       hasLoadedOnceRef.current = true;
       setIsLoading(false);
+      setIsRefreshing(false);
       lastFetchRef.current = Date.now();
     }
-  }, [restaurant]);
+  }, [restaurant?.id]);
 
-  // Si se corta internet o el equipo despierta, recarga los pedidos
-  useReconnectRefresh(fetchOrders);
-
-  // Realtime subscription
-  useEffect(() => {
-    if (!restaurant) return;
+  const refreshAll = useCallback((opts) => {
+    fetchOrders(opts);
     fetchCustomers();
-    fetchOrders();
+    fetchDrivers();
+  }, [fetchOrders, fetchCustomers, fetchDrivers]);
 
-    // Sin filtro server-side para garantizar recepción de eventos RT
-    const channel = supabase
+  // Si se corta internet o el equipo despierta, recarga los pedidos, clientes y repartidores
+  useReconnectRefresh(refreshAll);
+
+  // Realtime subscription (filtrado en el servidor por restaurant_id igual que AdminDelivery y KitchenPanel)
+  useEffect(() => {
+    if (!restaurant?.id) return;
+    refreshAll();
+
+    const ordersChannel = supabase
       .channel(`driver_orders_${restaurant.id}`)
       .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'delivery_orders' },
+        { event: '*', schema: 'public', table: 'delivery_orders', filter: `restaurant_id=eq.${restaurant.id}` },
         (payload) => {
-          // Filtrado client-side por restaurant_id
           const row = payload.new || payload.old;
           if (row && row.restaurant_id !== restaurant.id) return;
-          console.log('[Driver RT] delivery_orders change:', payload.eventType, row?.id?.slice(0,8));
+          console.log('[Driver RT] delivery_orders change:', payload.eventType, row?.id?.slice(0, 8));
           fetchOrders();
+          fetchCustomers();
         }
       )
-      .subscribe(reconnectHandler(() => { fetchOrders(); fetchCustomers(); }, (status) => {
+      .subscribe(reconnectHandler(refreshAll, (status) => {
         console.log('[Driver RT] channel:', status);
       }));
 
-    return () => { supabase.removeChannel(channel); };
-  }, [restaurant, fetchOrders, fetchCustomers]);
+    const driversChannel = supabase
+      .channel(`driver_list_${restaurant.id}`)
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'delivery_drivers', filter: `restaurant_id=eq.${restaurant.id}` },
+        () => { fetchDrivers(); }
+      )
+      .subscribe(reconnectHandler(fetchDrivers));
+
+    return () => {
+      supabase.removeChannel(ordersChannel);
+      supabase.removeChannel(driversChannel);
+    };
+  }, [restaurant?.id, refreshAll, fetchOrders, fetchCustomers, fetchDrivers]);
 
   // Polling de respaldo cada 15s
   useEffect(() => {
-    if (!restaurant) return;
+    if (!restaurant?.id) return;
     const interval = setInterval(() => {
-      console.log('[Driver] Polling refresh...');
       fetchOrders();
     }, 15000);
     return () => clearInterval(interval);
-  }, [restaurant, fetchOrders]);
+  }, [restaurant?.id, fetchOrders]);
 
   // Refetch al volver a primer plano
   useEffect(() => {
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && Date.now() - lastFetchRef.current > 5000) {
-        fetchOrders();
+        refreshAll();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [fetchOrders]);
+  }, [refreshAll]);
 
   // Wake Lock (mantener pantalla encendida para panel de staff)
   useEffect(() => {
@@ -168,8 +207,13 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     };
   }, []);
 
-  const getCustomer = (customerId) => {
-    return customers.find(c => c.id === customerId) || {};
+  const getCustomer = (order) => {
+    const cust = customers.find(c => c.id === order.customer_id) || {};
+    return {
+      name: order._customer_name || cust.name || '',
+      phone: order._customer_phone || cust.phone || '',
+      address: order.delivery_address || cust.address || '',
+    };
   };
 
   const openGoogleMaps = (address) => {
@@ -222,15 +266,25 @@ const DriverPanel = ({ onLogout, restaurant }) => {
   };
 
   const cleanDrv = driverName.trim().toLowerCase();
+  const visibleOrders = onlyMyOrders && cleanDrv
+    ? orders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
+    : orders;
+
   const myCashOrders = cleanDrv
     ? unsettledCashOrders.filter(o => (o.driver_name || '').trim().toLowerCase() === cleanDrv)
     : unsettledCashOrders;
   const myCashTotal = myCashOrders.reduce((a, o) => a + Number(o.total_amount || 0), 0);
 
-  const readyOrders = orders.filter(o => o.status === 'ready_for_packing');
-  const onWayOrders = orders.filter(o => o.status === 'out_for_delivery');
+  const readyOrders = visibleOrders.filter(o => o.status === 'ready_for_packing');
+  const onWayOrders = visibleOrders.filter(o => o.status === 'out_for_delivery');
 
   const getStatusBadge = (status) => {
+    if (status === 'confirmed') {
+      return <span className="px-2 py-1 text-xs font-bold rounded-full bg-slate-100 text-slate-700">{t('status_confirmed') || 'Confirmado'}</span>;
+    }
+    if (status === 'preparing') {
+      return <span className="px-2 py-1 text-xs font-bold rounded-full bg-orange-100 text-orange-700">{t('status_preparing') || 'En Cocina'}</span>;
+    }
     if (status === 'ready_for_packing') {
       return <span className="px-2 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700"><PackageCheck className="w-3 h-3 inline mr-1" />{t('driver_ready_pickup') || 'Listo para Retirar'}</span>;
     }
@@ -277,14 +331,26 @@ const DriverPanel = ({ onLogout, restaurant }) => {
             <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
           </div>
         </div>
-        <Button
-          variant="ghost"
-          onClick={handleLogout}
-          className="justify-start sm:justify-center text-red-600 hover:bg-red-50 w-full sm:w-auto"
-        >
-          <LogOut className="w-5 h-5 mr-2 sm:mr-0" />
-          <span className="sm:hidden">{t('logout')}</span>
-        </Button>
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => refreshAll({ manual: true })}
+            disabled={isRefreshing}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            <span>{t('refresh') || 'Actualizar'}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            onClick={handleLogout}
+            className="justify-start sm:justify-center text-red-600 hover:bg-red-50"
+          >
+            <LogOut className="w-5 h-5 mr-2 sm:mr-0" />
+            <span className="sm:hidden">{t('logout')}</span>
+          </Button>
+        </div>
       </div>
 
       {/* Selector de repartidor */}
@@ -292,9 +358,9 @@ const DriverPanel = ({ onLogout, restaurant }) => {
         <div className="text-sm font-semibold text-slate-700">
           {lang === 'pt' ? 'Quem está entregando?' : lang === 'en' ? 'Who is delivering?' : '¿Quién reparte?'}
         </div>
-        {drivers.length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {drivers.map((d) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {drivers.length > 0 ? (
+            drivers.map((d) => (
               <button
                 key={d.id}
                 type="button"
@@ -307,19 +373,46 @@ const DriverPanel = ({ onLogout, restaurant }) => {
               >
                 {d.name}
               </button>
-            ))}
-          </div>
-        ) : (
-          <input
-            type="text"
-            value={driverName}
-            maxLength={60}
-            onChange={(e) => updateDriverName(e.target.value)}
-            placeholder={lang === 'pt' ? 'Seu nome (opcional)' : lang === 'en' ? 'Your name (optional)' : 'Tu nombre (opcional)'}
-            className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white sm:w-64"
-          />
-        )}
+            ))
+          ) : (
+            <input
+              type="text"
+              value={driverName}
+              maxLength={60}
+              onChange={(e) => updateDriverName(e.target.value)}
+              placeholder={lang === 'pt' ? 'Seu nome (opcional)' : lang === 'en' ? 'Your name (optional)' : 'Tu nombre (opcional)'}
+              className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white sm:w-64"
+            />
+          )}
+          {cleanDrv && (
+            <button
+              type="button"
+              onClick={() => setOnlyMyOrders(v => !v)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                onlyMyOrders
+                  ? 'bg-purple-600 text-white border-purple-600'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {lang === 'pt' ? 'Só meus pedidos' : lang === 'en' ? 'My orders only' : 'Solo mis pedidos'}
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Error banner if Supabase query fails (e.g. RLS permission denied) */}
+      {fetchError && (
+        <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3 text-red-800">
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="flex-1 text-sm">
+            <p className="font-bold">No se pudieron leer los pedidos de delivery</p>
+            <p className="text-xs text-red-700 mt-0.5">{fetchError}</p>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => refreshAll({ manual: true })}>
+            {t('refresh') || 'Reintentar'}
+          </Button>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-3 sm:gap-4">
@@ -354,7 +447,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
         <div className="flex items-center justify-center py-16">
           <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
         </div>
-      ) : orders.length === 0 ? (
+      ) : visibleOrders.length === 0 ? (
         <div className="bg-white rounded-2xl shadow-sm p-12 text-center">
           <Bike className="w-16 h-16 text-slate-300 mx-auto mb-4" />
           <h3 className="text-lg font-bold text-slate-900 mb-2">{t('driver_no_orders')}</h3>
@@ -362,10 +455,10 @@ const DriverPanel = ({ onLogout, restaurant }) => {
         </div>
       ) : (
         <div className="grid gap-4">
-          {orders.map(order => {
-            const customer = getCustomer(order.customer_id);
+          {visibleOrders.map(order => {
+            const customer = getCustomer(order);
             const items = parseItems(order.items);
-            const address = order.delivery_address || customer.address || '';
+            const address = customer.address;
 
             return (
               <div key={order.id} className="bg-white rounded-2xl shadow-sm p-4 sm:p-6 space-y-4">
@@ -376,7 +469,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
                     {getStatusBadge(order.status)}
                     {order.driver_name && (
                       <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-purple-100 text-purple-700">
-                        {order.driver_name}
+                        🏍️ {order.driver_name}
                       </span>
                     )}
                   </div>
@@ -454,7 +547,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
                       {t('call') || 'Llamar'}
                     </Button>
                   )}
-                  {order.status === 'ready_for_packing' ? (
+                  {order.status === 'ready_for_packing' && (
                     <Button
                       size="sm"
                       onClick={() => markAsPickedUp(order)}
@@ -463,7 +556,8 @@ const DriverPanel = ({ onLogout, restaurant }) => {
                       <Package className="w-4 h-4" />
                       {t('driver_pick_up') || 'Recoger Pedido'}
                     </Button>
-                  ) : (
+                  )}
+                  {order.status === 'out_for_delivery' && (
                     <Button
                       size="sm"
                       onClick={() => markAsDelivered(order)}
@@ -472,6 +566,11 @@ const DriverPanel = ({ onLogout, restaurant }) => {
                       <CheckCircle className="w-4 h-4" />
                       {t('delivered') || 'Entregado'}
                     </Button>
+                  )}
+                  {['confirmed', 'preparing'].includes(order.status) && (
+                    <div className="flex-1 min-w-[160px] flex items-center justify-center px-3 py-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">
+                      {order.status === 'preparing' ? '⏳ En preparación en cocina' : '⏳ Esperando procesamiento en Delivery'}
+                    </div>
                   )}
                 </div>
               </div>
