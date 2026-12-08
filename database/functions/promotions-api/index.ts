@@ -373,10 +373,16 @@ Deno.serve(async (req) => {
                 html,
               }),
             });
-            if (resp.ok) emailsSent++;
-            else emailErrors++;
-          } catch {
+            if (resp.ok) {
+              emailsSent++;
+            } else {
+              emailErrors++;
+              const errTxt = await resp.text().catch(() => "resend_failed");
+              console.error("[promotions-api] send_promotion resend error:", resp.status, errTxt);
+            }
+          } catch (err) {
             emailErrors++;
+            console.error("[promotions-api] send_promotion resend exception:", err);
           }
         }
       } else if (smtpUser && smtpPass) {
@@ -390,6 +396,7 @@ Deno.serve(async (req) => {
           greetingTimeout: 10000,
           socketTimeout: 15000,
         });
+        const smtpFrom = Deno.env.get("MAIL_FROM") || { name: rest.name, address: smtpUser };
 
         for (const r of recipients) {
           const em = String(r.email).trim().toLowerCase();
@@ -403,14 +410,15 @@ Deno.serve(async (req) => {
           });
           try {
             await transport.sendMail({
-              from: mailFrom,
+              from: smtpFrom,
               to: em,
               subject: `${rest.name}: ${subject}`,
               html,
             });
             emailsSent++;
-          } catch {
+          } catch (err) {
             emailErrors++;
+            console.error("[promotions-api] send_promotion smtp error:", err);
           }
         }
       }
@@ -481,7 +489,10 @@ Deno.serve(async (req) => {
     if (!restaurantId) return json({ ok: false, error: "restaurant_not_found" }, 400);
 
     const auth = await verifyManager(sb, url, anonKey, req.headers.get("Authorization") ?? "", restaurantId);
-    if (!auth.ok) return json({ ok: false, error: auth.error }, auth.status);
+    if (!auth.ok) {
+      console.error("[promotions-api] send_salary_receipt auth failed:", auth.error);
+      return json({ ok: false, error: auth.error }, auth.status);
+    }
 
     const receipt = (typeof body.receipt === "object" && body.receipt !== null ? body.receipt : {}) as Record<string, unknown>;
     const employeeId = typeof body.employeeId === "string" ? body.employeeId.trim() : "";
@@ -576,10 +587,12 @@ Deno.serve(async (req) => {
     const emailConfigured = Boolean(resendKey || (smtpUser && smtpPass));
 
     if (!emailConfigured) {
+      console.warn("[promotions-api] send_salary_receipt: faltan secretos RESEND_API_KEY o SMTP_USER/SMTP_PASS");
       return json({ ok: true, emailSent: false, emailConfigured: false, to: toEmail });
     }
 
-    const mailFrom = Deno.env.get("MAIL_FROM") || (smtpUser ? `${rest.name} <${smtpUser}>` : `${rest.name} <onboarding@resend.dev>`);
+    const safeName = rest.name.replace(/["<>]/g, "").trim() || "Alas Delivery";
+    const mailFrom = Deno.env.get("MAIL_FROM") || (resendKey ? `${safeName} <onboarding@resend.dev>` : { name: safeName, address: smtpUser! });
     try {
       if (resendKey) {
         const resp = await fetch("https://api.resend.com/emails", {
@@ -589,7 +602,8 @@ Deno.serve(async (req) => {
         });
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => "resend_failed");
-          return json({ ok: false, error: errTxt, emailConfigured: true }, 500);
+          console.error("[promotions-api] send_salary_receipt resend error:", resp.status, errTxt);
+          return json({ ok: false, error: errTxt, emailConfigured: true, provider: "resend" }, 500);
         }
       } else if (smtpUser && smtpPass) {
         const port = Number(Deno.env.get("SMTP_PORT") || 465);
@@ -604,9 +618,12 @@ Deno.serve(async (req) => {
         });
         await transport.sendMail({ from: mailFrom, to: toEmail, subject, html });
       }
+      console.info("[promotions-api] send_salary_receipt ok ->", toEmail);
       return json({ ok: true, emailSent: true, emailConfigured: true, to: toEmail });
     } catch (e) {
-      return json({ ok: false, error: String((e as Error)?.message || e), emailConfigured: true }, 500);
+      const msg = String((e as Error)?.message || e);
+      console.error("[promotions-api] send_salary_receipt smtp exception:", msg);
+      return json({ ok: false, error: msg, emailConfigured: true, provider: "smtp" }, 500);
     }
   }
 

@@ -9,7 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/use-toast';
-import { supabase } from '@/lib/customSupabaseClient';
+import { supabase, supabaseUrl, supabaseAnonKey } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { usePrintT } from '@/lib/printI18n';
 import { getSavedPrintWidth, savePrintWidth, printThermalDocument, buildSalaryReceiptMailtoUrl, fmtMoney, fmtDmy } from '@/lib/printThermal';
@@ -77,12 +77,12 @@ const PrintTicketDialog = ({ doc, open, onClose }) => {
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData?.session?.access_token;
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co';
 
       const resp = await fetch(`${supabaseUrl}/functions/v1/promotions-api`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
@@ -116,11 +116,15 @@ const PrintTicketDialog = ({ doc, open, onClose }) => {
       if (resp.ok && result.ok && result.emailConfigured === false) {
         toast({ description: pt('email_not_configured_hint') });
       } else {
-        toast({ variant: 'destructive', title: pt('email_not_configured_hint'), description: result.error || undefined });
+        toast({
+          variant: 'destructive',
+          title: pt('email_not_configured_hint'),
+          description: result.error || result.message || `HTTP ${resp.status}`,
+        });
       }
-    } catch {
+    } catch (err) {
       setShowMailtoFallback(true);
-      toast({ description: pt('email_not_configured_hint') });
+      toast({ variant: 'destructive', title: pt('email_not_configured_hint'), description: err?.message || undefined });
     } finally {
       setSendingEmail(false);
     }

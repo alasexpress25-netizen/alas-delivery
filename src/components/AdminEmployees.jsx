@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/use-toast';
-import { supabase } from '@/lib/customSupabaseClient';
+import { supabase, supabaseUrl, supabaseAnonKey } from '@/lib/customSupabaseClient';
 import { useSettings } from '@/contexts/SettingsContext';
 import { useFinT } from '@/lib/financeI18n';
 import { useReconnectRefresh } from '@/hooks/useReconnectRefresh';
@@ -301,15 +301,15 @@ const AdminEmployees = ({ restaurant }) => {
 
   const sendSalaryReceiptEmailDirect = async (doc) => {
     const targetEmail = String(doc?.employeeEmail || '').trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) return false;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) return { ok: false, error: 'Email inválido' };
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const accessToken = sessionData?.session?.access_token;
-      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://fpiocfqsroszjgesleat.supabase.co';
       const resp = await fetch(`${supabaseUrl}/functions/v1/promotions-api`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
           ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
         },
         body: JSON.stringify({
@@ -335,9 +335,14 @@ const AdminEmployees = ({ restaurant }) => {
         }),
       });
       const res = await resp.json().catch(() => ({}));
-      return Boolean(resp.ok && res.ok && res.emailSent);
-    } catch {
-      return false;
+      if (resp.ok && res.ok && res.emailSent) return { ok: true };
+      return {
+        ok: false,
+        emailConfigured: res.emailConfigured !== false,
+        error: res.error || res.message || `HTTP ${resp.status}`,
+      };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'network_error' };
     }
   };
 
@@ -474,9 +479,9 @@ const AdminEmployees = ({ restaurant }) => {
       lang,
     });
 
-    let emailed = false;
+    let emailResult = null;
     if (sendEmail && emp.email) {
-      emailed = await sendSalaryReceiptEmailDirect(doc);
+      emailResult = await sendSalaryReceiptEmailDirect(doc);
     }
 
     setSaving(false);
@@ -484,10 +489,13 @@ const AdminEmployees = ({ restaurant }) => {
     emitFixedChanged();
     await load();
 
-    if (emailed) {
+    if (emailResult?.ok) {
       toast({ title: ft('fx_pay_saved'), description: `Email enviado a ${emp.email}` });
     } else {
-      toast({ title: ft('fx_pay_saved') });
+      toast({
+        title: ft('fx_pay_saved'),
+        description: emailResult ? `No se pudo enviar el email (${emailResult.error})` : undefined,
+      });
       setPrintDoc(doc);
     }
   };
