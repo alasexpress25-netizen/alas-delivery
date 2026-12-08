@@ -335,14 +335,16 @@ const AdminPanel = ({ onLogout, restaurant }) => {
               <DialogContent className="max-w-2xl">
                  <DialogHeader><DialogTitle>{t('help_support')}</DialogTitle></DialogHeader>
                   <div className="text-center p-4 space-y-3">
-                      <p className="text-slate-600">Contactanos para soporte técnico.</p>
+                      <p className="text-slate-600">
+                        {({ pt: 'Entre em contato conosco para suporte técnico.', en: 'Contact us for technical support.' })[lang] || 'Contactanos para soporte técnico.'}
+                      </p>
                       <a
                         href="https://alastecno.com"
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors font-medium"
                       >
-                        Visitar alastecno.com
+                        {({ pt: 'Visitar alastecno.com', en: 'Visit alastecno.com' })[lang] || 'Visitar alastecno.com'}
                       </a>
                   </div>
               </DialogContent>

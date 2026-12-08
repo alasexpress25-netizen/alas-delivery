@@ -6,9 +6,46 @@ import { Save, Percent, CreditCard, DollarSign, Smartphone, ArrowLeftRight, Rota
 import { useSettings } from '@/contexts/SettingsContext';
 import { PAYMENT_KINDS, paymentKindName } from '@/lib/paymentKinds';
 
+const DISC_TXT = {
+  es: {
+    confirmRemove: (name) => `¿Quitar "${name}" de la lista de cobro?`,
+    addMethodTitle: 'Agregar medio de pago',
+    methodTypeLabel: 'Tipo de medio de pago',
+    chooseType: 'Elegí un tipo…',
+    allTypesAdded: 'Ya agregaste todos los tipos',
+    adjustmentLabel: 'Ajuste (%)',
+    adjustmentHint: 'Usá valores positivos (ej. +10) para recargo/sobretaxa, negativos (ej. -10) para descuento, o 0 sin ajuste.',
+    chooseKindFallback: 'Elegir tipo de pago…',
+    removeTitle: 'Quitar',
+  },
+  pt: {
+    confirmRemove: (name) => `Remover "${name}" da lista de pagamento?`,
+    addMethodTitle: 'Adicionar meio de pagamento',
+    methodTypeLabel: 'Tipo de meio de pagamento',
+    chooseType: 'Escolha um tipo…',
+    allTypesAdded: 'Você já adicionou todos os tipos',
+    adjustmentLabel: 'Ajuste (%)',
+    adjustmentHint: 'Use valores positivos (ex. +10) para sobretaxa/acréscimo, negativos (ex. -10) para desconto, ou 0 sem ajuste.',
+    chooseKindFallback: 'Escolher tipo de pagamento…',
+    removeTitle: 'Remover',
+  },
+  en: {
+    confirmRemove: (name) => `Remove "${name}" from the payment list?`,
+    addMethodTitle: 'Add payment method',
+    methodTypeLabel: 'Payment method type',
+    chooseType: 'Choose a type…',
+    allTypesAdded: 'All types already added',
+    adjustmentLabel: 'Adjustment (%)',
+    adjustmentHint: 'Use positive values (e.g. +10) for a surcharge, negative (e.g. -10) for a discount, or 0 for no adjustment.',
+    chooseKindFallback: 'Choose payment type…',
+    removeTitle: 'Remove',
+  },
+};
+
 const AdminDiscounts = ({ restaurant }) => {
   const { toast } = useToast();
   const { t, lang } = useSettings();
+  const dt = DISC_TXT[lang] || DISC_TXT.es;
   const [methods, setMethods] = useState([]);
   const [loading, setLoading] = useState(false);
   const [newKind, setNewKind] = useState('');
@@ -176,7 +213,7 @@ const AdminDiscounts = ({ restaurant }) => {
   };
 
   const handleDeactivate = async (method) => {
-    if (!window.confirm(`¿Quitar "${method.name}" de la lista de cobro?`)) return;
+    if (!window.confirm(dt.confirmRemove(method.name))) return;
     setLoading(true);
     try {
       const { error } = await supabase
@@ -230,24 +267,24 @@ const AdminDiscounts = ({ restaurant }) => {
 
       {/* Add new payment method / surcharge / discount item */}
       <form onSubmit={handleAddItem} className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 sm:p-5">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">Agregar medio de pago</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">{dt.addMethodTitle}</p>
         <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-end">
           <div className="flex-1 space-y-1">
-            <label className="text-xs font-semibold text-slate-600 block">Tipo de medio de pago</label>
+            <label className="text-xs font-semibold text-slate-600 block">{dt.methodTypeLabel}</label>
             <select
               value={newKind}
               onChange={(e) => setNewKind(e.target.value)}
               className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
               required
             >
-              <option value="">{availableKinds.length ? 'Elegí un tipo…' : 'Ya agregaste todos los tipos'}</option>
+              <option value="">{availableKinds.length ? dt.chooseType : dt.allTypesAdded}</option>
               {availableKinds.map(k => (
                 <option key={k.kind} value={k.kind}>{paymentKindName(k.kind, lang)}</option>
               ))}
             </select>
           </div>
           <div className="sm:w-36 space-y-1">
-            <label className="text-xs font-semibold text-slate-600 block">Ajuste (%)</label>
+            <label className="text-xs font-semibold text-slate-600 block">{dt.adjustmentLabel}</label>
             <div className="flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-white shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus-within:border-orange-500 focus-within:ring-4 focus-within:ring-orange-500/15">
               <span className="text-xs font-bold text-slate-400 mr-1.5">%</span>
               <input
@@ -264,7 +301,7 @@ const AdminDiscounts = ({ restaurant }) => {
             <Plus className="w-4 h-4 mr-1.5" /> {t('add') || 'Agregar'}
           </Button>
         </div>
-        <p className="text-[11px] text-slate-400 mt-2">Usá valores positivos (ej. +10) para recargo/sobretaxa, negativos (ej. -10) para descuento, o 0 sin ajuste.</p>
+        <p className="text-[11px] text-slate-400 mt-2">{dt.adjustmentHint}</p>
       </form>
 
       <div className="space-y-3">
@@ -293,7 +330,7 @@ const AdminDiscounts = ({ restaurant }) => {
                             onChange={(e) => handleChangeKind(method, e.target.value)}
                             className="mt-1 h-7 px-2 rounded-lg border border-amber-300 bg-amber-50 text-[11px] text-amber-800 outline-none"
                           >
-                            <option value="">Elegir tipo de pago…</option>
+                            <option value="">{dt.chooseKindFallback}</option>
                             {PAYMENT_KINDS.map(k => (
                               <option key={k.kind} value={k.kind}>{paymentKindName(k.kind, lang)}</option>
                             ))}
@@ -332,7 +369,7 @@ const AdminDiscounts = ({ restaurant }) => {
                         disabled={loading || methods.length <= 1}
                         onClick={() => handleDeactivate(method)}
                         className="text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                        title="Quitar"
+                        title={dt.removeTitle}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>

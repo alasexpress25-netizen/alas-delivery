@@ -12,9 +12,88 @@ import { useSettings } from '@/contexts/SettingsContext';
 import { useAuth } from '@/contexts/SupabaseAuthContext';
 import ChangeAccountEmailDialog from '@/components/ChangeAccountEmailDialog';
 
+const DASH_TXT = {
+  es: {
+    savedTitle: 'Configuración actualizada',
+    savedDesc: 'Los datos del restaurante se guardaron correctamente.',
+    saveError: 'Error al guardar',
+    sectionTitle: 'Configuración General del Negocio',
+    sectionDesc: 'Gestioná la información pública y de seguridad de tu negocio',
+    editBtn: 'Editar Configuración',
+    cancelBtn: 'Cancelar',
+    saveBtn: 'Guardar',
+    modulesTitle: 'Módulos',
+    contactTitle: 'Datos de Contacto',
+    businessName: 'Nombre del Negocio',
+    emailLabel: 'Email (Acceso y Mercado Pago)',
+    phoneLabel: 'Teléfono',
+    addressLabel: 'Dirección del Local',
+    addressPh: 'Av. Ejemplo 123, Ciudad',
+    paymentsTitle: 'Pagos y Seguridad',
+    pixLabel: 'Clave Pix',
+    pixKeyPh: 'CPF, CNPJ, email, teléfono o clave aleatoria',
+    pixHolderPh: 'Titular del Pix',
+    aliasLabel: 'Alias de Transferencia',
+    aliasPh: 'MI.ALIAS.MP',
+    noteTitle: 'Nota:',
+    noteBody: 'Los cambios impactan inmediatamente en la base de datos y en la tienda online. El PIN de Acceso Maestro permite el ingreso a todas las áreas administrativas.',
+  },
+  pt: {
+    savedTitle: 'Configuração atualizada',
+    savedDesc: 'Os dados do negócio foram salvos corretamente.',
+    saveError: 'Erro ao salvar',
+    sectionTitle: 'Configuração Geral do Negócio',
+    sectionDesc: 'Gerencie as informações públicas e de segurança do seu negócio',
+    editBtn: 'Editar Configuração',
+    cancelBtn: 'Cancelar',
+    saveBtn: 'Salvar',
+    modulesTitle: 'Módulos',
+    contactTitle: 'Dados de Contato',
+    businessName: 'Nome do Negócio',
+    emailLabel: 'E-mail (Acesso e Mercado Pago)',
+    phoneLabel: 'Telefone',
+    addressLabel: 'Endereço do Local',
+    addressPh: 'Av. Exemplo 123, Cidade',
+    paymentsTitle: 'Pagamentos e Segurança',
+    pixLabel: 'Chave Pix',
+    pixKeyPh: 'CPF, CNPJ, e-mail, telefone ou chave aleatória',
+    pixHolderPh: 'Titular do Pix',
+    aliasLabel: 'Alias de Transferência',
+    aliasPh: 'MEU.ALIAS.MP',
+    noteTitle: 'Nota:',
+    noteBody: 'As alterações entram em vigor imediatamente no banco de dados e na loja online. O PIN de Acesso Mestre permite entrar em todas as áreas administrativas.',
+  },
+  en: {
+    savedTitle: 'Settings updated',
+    savedDesc: 'Business details were saved successfully.',
+    saveError: 'Error saving',
+    sectionTitle: 'General Business Settings',
+    sectionDesc: 'Manage your business public info and security',
+    editBtn: 'Edit Settings',
+    cancelBtn: 'Cancel',
+    saveBtn: 'Save',
+    modulesTitle: 'Modules',
+    contactTitle: 'Contact Details',
+    businessName: 'Business Name',
+    emailLabel: 'Email (Login & Mercado Pago)',
+    phoneLabel: 'Phone',
+    addressLabel: 'Business Address',
+    addressPh: '123 Example Ave, City',
+    paymentsTitle: 'Payments & Security',
+    pixLabel: 'Pix Key',
+    pixKeyPh: 'CPF, CNPJ, email, phone or random key',
+    pixHolderPh: 'Pix Account Holder',
+    aliasLabel: 'Transfer Alias',
+    aliasPh: 'MY.ALIAS.MP',
+    noteTitle: 'Note:',
+    noteBody: 'Changes take effect immediately in the database and online store. The Master Access PIN grants access to all administrative areas.',
+  },
+};
+
 const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitlements, onEntitlementsReload, onGoSubscribe }) => {
   const { toast } = useToast();
-  const { t, formatTime } = useSettings();
+  const { t, lang, formatTime } = useSettings();
+  const dt = DASH_TXT[lang] || DASH_TXT.es;
   const { refreshRestaurant, user } = useAuth();
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [deliveryCounts, setDeliveryCounts] = useState({
@@ -131,15 +210,15 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
       await refreshRestaurant();
 
       toast({
-        title: "Configuración actualizada",
-        description: "Los datos del restaurante se guardaron correctamente.",
+        title: dt.savedTitle,
+        description: dt.savedDesc,
       });
       setIsEditMode(false);
     } catch (error) {
       console.error('Error saving settings:', error);
       toast({
         variant: "destructive",
-        title: "Error al guardar",
+        title: dt.saveError,
         description: error.message
       });
     } finally {
@@ -207,8 +286,8 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                     <ShieldCheck className="w-6 h-6 text-sky-600" />
                 </div>
                 <div>
-                    <h3 className="text-lg font-bold text-slate-900">Configuración General del Negocio</h3>
-                    <p className="text-sm text-slate-500">Gestioná la información pública y de seguridad de tu negocio</p>
+                    <h3 className="text-lg font-bold text-slate-900">{dt.sectionTitle}</h3>
+                    <p className="text-sm text-slate-500">{dt.sectionDesc}</p>
                 </div>
             </div>
             {!isEditing ? (
@@ -217,7 +296,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                     variant="outline"
                     className="text-slate-700"
                 >
-                    <Pencil className="w-4 h-4 mr-2" /> Editar Configuración
+                    <Pencil className="w-4 h-4 mr-2" /> {dt.editBtn}
                 </Button>
             ) : (
                 <div className="flex gap-2">
@@ -226,7 +305,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                         variant="ghost"
                         className="text-slate-500"
                     >
-                        Cancelar
+                        {dt.cancelBtn}
                     </Button>
                     <Button
                         onClick={handleSaveSettings}
@@ -234,25 +313,25 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                         className="btn-3d-dark border-0 text-white min-w-[120px]"
                     >
                         {isSaving ? <RefreshCw className="w-4 h-4 animate-spin mr-2" /> : <Save className="w-4 h-4 mr-2" />}
-                        Guardar
+                        {dt.saveBtn}
                     </Button>
                 </div>
             )}
         </div>
 
         <div className="p-8">
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">Módulos</h4>
+            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em] mb-4">{dt.modulesTitle}</h4>
             <AdminModules restaurant={restaurant} entitlements={entitlements} onReload={onEntitlementsReload} onGoSubscribe={onGoSubscribe} />
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
                 {/* DATOS DE CONTACTO */}
                 <div className="space-y-6">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Datos de Contacto</h4>
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">{dt.contactTitle}</h4>
 
                     <div className="space-y-4">
                         <LogoUploader restaurant={restaurant} />
                         {/* Nombre */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Nombre del Negocio</label>
+                            <label className="text-xs font-semibold text-slate-500 uppercase">{dt.businessName}</label>
                             <div className="relative group">
                                 <Utensils className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                 <input
@@ -273,7 +352,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                         {/* Email (sincronizado con cuenta de acceso y Mercado Pago) */}
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
-                                <label className="text-xs font-semibold text-slate-500 uppercase">Email (Acceso y Mercado Pago)</label>
+                                <label className="text-xs font-semibold text-slate-500 uppercase">{dt.emailLabel}</label>
                                 {!user?.app_metadata?.staff && (
                                     <button
                                         type="button"
@@ -300,7 +379,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
 
                         {/* Teléfono */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Teléfono</label>
+                            <label className="text-xs font-semibold text-slate-500 uppercase">{dt.phoneLabel}</label>
                             <div className="relative group">
                                 <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                 <input
@@ -316,7 +395,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
 
                         {/* Dirección */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Dirección del Local</label>
+                            <label className="text-xs font-semibold text-slate-500 uppercase">{dt.addressLabel}</label>
                             <div className="relative group">
                                 <MapPin className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
                                 <input
@@ -325,7 +404,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                                     readOnly={!isEditing}
                                     onChange={(e) => setSettings(prev => ({...prev, address: e.target.value}))}
                                     className={`w-full pl-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
-                                    placeholder="Av. Ejemplo 123, Ciudad"
+                                    placeholder={dt.addressPh}
                                 />
                             </div>
                         </div>
@@ -334,19 +413,19 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
 
                 {/* PAGOS Y SEGURIDAD */}
                 <div className="space-y-6">
-                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">Pagos y Seguridad</h4>
+                    <h4 className="text-xs font-bold text-slate-400 uppercase tracking-[0.2em]">{dt.paymentsTitle}</h4>
 
                     <div className="space-y-4">
                         {/* Pix */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Chave Pix</label>
+                            <label className="text-xs font-semibold text-slate-500 uppercase">{dt.pixLabel}</label>
                             <input
                                 type="text"
                                 value={settings.pix_key}
                                 readOnly={!isEditing}
                                 onChange={(e) => setSettings(prev => ({...prev, pix_key: e.target.value}))}
                                 className={`w-full px-4 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
-                                placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+                                placeholder={dt.pixKeyPh}
                             />
                             <input
                                 type="text"
@@ -354,12 +433,12 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                                 readOnly={!isEditing}
                                 onChange={(e) => setSettings(prev => ({...prev, pix_holder: e.target.value}))}
                                 className={`w-full px-4 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
-                                placeholder="Titular do Pix"
+                                placeholder={dt.pixHolderPh}
                             />
                         </div>
                         {/* Alias */}
                         <div className="space-y-1.5">
-                            <label className="text-xs font-semibold text-slate-500 uppercase">Alias de Transferencia</label>
+                            <label className="text-xs font-semibold text-slate-500 uppercase">{dt.aliasLabel}</label>
                             <div className="relative group">
                                 <RefreshCw className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                                 <input
@@ -368,7 +447,7 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                                     readOnly={!isEditing}
                                     onChange={(e) => setSettings(prev => ({...prev, transfer_alias: e.target.value}))}
                                     className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-sm transition-all border ${isEditing ? 'bg-white border-blue-200 focus:ring-2 focus:ring-blue-100 outline-none' : 'bg-slate-50 border-transparent cursor-default'}`}
-                                    placeholder="MI.ALIAS.MP"
+                                    placeholder={dt.aliasPh}
                                 />
                                 {!isEditing && (
                                     <button onClick={() => setShowAlias(!showAlias)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-slate-500 p-1">
@@ -388,9 +467,8 @@ const AdminDashboard = ({ notifications, restaurant, onNotificationRead, entitle
                                     <Bell className="w-4 h-4 text-blue-500" />
                                 </div>
                                 <p className="text-xs leading-relaxed text-blue-700">
-                                    <strong className="block mb-1">Nota:</strong>
-                                    Los cambios impactan inmediatamente en la base de datos y en la tienda online.
-                                    El Pin de Acceso Maestro permite el ingreso a todas las áreas administrativas.
+                                    <strong className="block mb-1">{dt.noteTitle}</strong>
+                                    {dt.noteBody}
                                 </p>
                             </div>
                         </div>
