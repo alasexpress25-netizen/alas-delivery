@@ -5,7 +5,7 @@ import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefre
 import DeviceReminder from '@/components/DeviceReminder';
 import AiKeySettings from '@/components/AiKeySettings';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle, CalendarClock, ChefHat, History, Gift } from 'lucide-react';
+import { Bell, UtensilsCrossed, LogOut, DollarSign, LayoutDashboard, Archive, Percent, Globe, Clock, Check, Menu, X, HelpCircle, ShieldCheck, Truck, ShoppingCart, FileText, QrCode, Shield, Armchair, Users, Package, Bot, Briefcase, Calculator, AlertTriangle, CalendarClock, ChefHat, History, Gift, Bike } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { supabase } from '@/lib/customSupabaseClient';
@@ -33,6 +33,7 @@ import AdminStaff from './AdminStaff';
 import AdminEmployees from './AdminEmployees';
 import AdminAccounting from './AdminAccounting';
 import KitchenPanel from './KitchenPanel';
+import DriverPanel from './DriverPanel';
 import AdminActivityLog from './AdminActivityLog';
 import { useActivityT } from '@/lib/activityI18n';
 import { useFinT } from '@/lib/financeI18n';
@@ -85,7 +86,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
 
   // Si el dueño apaga un módulo mientras está en su pestaña, vuelve al inicio
   useEffect(() => {
-    if ((activeTab === 'delivery' && !deliveryOn) || (activeTab === 'inventario' && !inventoryModule)
+    if (((activeTab === 'delivery' || activeTab === 'conductor') && !deliveryOn) || (activeTab === 'inventario' && !inventoryModule)
         || ((activeTab === 'mesas' || activeTab === 'personal') && !salonModule)) setActiveTab('dashboard');
   }, [activeTab, deliveryOn, inventoryModule, salonModule]);
 
@@ -485,6 +486,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
             <TabTrigger value="caja" icon={Archive} label={t('tab_cashbox')} badge={dueAlerts.length} />
             <TabTrigger value="contabilidad" icon={Calculator} label={({ pt: 'Contabilidade', en: 'Accounting' })[lang] || 'Contabilidad'} />
             {deliveryOn && <TabTrigger value="delivery" icon={Truck} label={t('tab_delivery')} />}
+            {deliveryOn && <TabTrigger value="conductor" icon={Bike} label={t('driver_role')} />}
             {salonModule && <TabTrigger value="mesas" icon={Armchair} label={st('tables')} />}
             {salonActive && <TabTrigger value="personal" icon={Users} label={st('staff')} />}
             <TabTrigger value="cocina" icon={ChefHat} label={t('kitchen')} />
@@ -567,6 +569,7 @@ const AdminPanel = ({ onLogout, restaurant }) => {
         <TabsContent value="caja"><AdminCashbox restaurant={restaurant} hasInventory={inventoryModule} openExpensesTick={openExpensesTick} /></TabsContent>
         <TabsContent value="contabilidad"><AdminAccounting restaurant={restaurant} onOpenExpenses={() => { setActiveTab('caja'); setOpenExpensesTick((n) => n + 1); }} /></TabsContent>
         {deliveryOn && <TabsContent value="delivery"><StoreHours restaurantId={restaurant?.id} /><AdminDelivery restaurant={restaurant} /></TabsContent>}
+        {deliveryOn && <TabsContent value="conductor"><DriverPanel restaurant={restaurant} embedded /></TabsContent>}
         <TabsContent value="menu"><div className="bg-slate-100 p-2 sm:p-4 rounded-xl"><MenuAdmin restaurant={restaurant} onGoSubscribe={() => setActiveTab('subscription')} /></div></TabsContent>
         <TabsContent value="promociones"><AdminPromotions restaurant={restaurant} /></TabsContent>
         <TabsContent value="descuentos">

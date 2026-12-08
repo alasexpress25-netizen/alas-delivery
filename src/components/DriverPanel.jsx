@@ -11,7 +11,7 @@ import { useSettings } from '@/contexts/SettingsContext';
 
 const ACTIVE_DELIVERY_STATUSES = ['confirmed', 'preparing', 'ready_for_packing', 'out_for_delivery'];
 
-const DriverPanel = ({ onLogout, restaurant }) => {
+const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
   const { toast } = useToast();
   const { t, lang, formatTime } = useSettings();
@@ -190,8 +190,9 @@ const DriverPanel = ({ onLogout, restaurant }) => {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, [refreshAll]);
 
-  // Wake Lock (mantener pantalla encendida para panel de staff)
+  // Wake Lock (mantener pantalla encendida para panel de staff; AdminPanel ya lo gestiona si está embebido)
   useEffect(() => {
+    if (embedded) return undefined;
     let wakeLock = null;
     const requestWakeLock = async () => {
       try {
@@ -205,7 +206,7 @@ const DriverPanel = ({ onLogout, restaurant }) => {
       document.removeEventListener('visibilitychange', handleVis);
       if (wakeLock) wakeLock.release().catch(() => {});
     };
-  }, []);
+  }, [embedded]);
 
   const getCustomer = (order) => {
     const cust = customers.find(c => c.id === order.customer_id) || {};
@@ -316,22 +317,20 @@ const DriverPanel = ({ onLogout, restaurant }) => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-20 md:pb-10">
-      <StaffPushBar role="driver" restaurantId={restaurant?.id} />
+    <div className={embedded ? 'space-y-6' : 'max-w-7xl mx-auto space-y-6 pb-20 md:pb-10'}>
+      {!embedded && <StaffPushBar role="driver" restaurantId={restaurant?.id} />}
       {/* Header */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4">
-        <div className="flex items-center gap-4">
-          <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-16 sm:h-16" textClass="text-2xl" />
-          <div>
-            <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900">{t('driver_panel')}</h1>
-            <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
+      {embedded ? (
+        <div className="flex flex-wrap justify-between items-center bg-white border border-white/80 p-4 rounded-2xl surface-satin gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center">
+              <Bike className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{t('driver_panel')}</h2>
+              <p className="text-xs text-slate-500">{t('driver_desc')}</p>
+            </div>
           </div>
-          <div className="flex flex-col items-center pl-3 border-l border-slate-200">
-            <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-100" />
-            <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           <Button
             variant="outline"
             size="sm"
@@ -342,16 +341,42 @@ const DriverPanel = ({ onLogout, restaurant }) => {
             <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
             <span>{t('refresh') || 'Actualizar'}</span>
           </Button>
-          <Button
-            variant="ghost"
-            onClick={handleLogout}
-            className="justify-start sm:justify-center text-red-600 hover:bg-red-50"
-          >
-            <LogOut className="w-5 h-5 mr-2 sm:mr-0" />
-            <span className="sm:hidden">{t('logout')}</span>
-          </Button>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-white border border-white/80 p-4 sm:p-6 rounded-3xl surface-satin gap-4">
+          <div className="flex items-center gap-4">
+            <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14 sm:w-16 sm:h-16" textClass="text-2xl" />
+            <div>
+              <h1 className="text-xl sm:text-3xl font-extrabold text-slate-900">{t('driver_panel')}</h1>
+              <p className="text-slate-500 text-xs sm:text-sm">{restaurant?.name}</p>
+            </div>
+            <div className="flex flex-col items-center pl-3 border-l border-slate-200">
+              <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-100" />
+              <span className="text-[8px] font-bold text-orange-600 uppercase tracking-widest mt-0.5">Alas Delivery</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refreshAll({ manual: true })}
+              disabled={isRefreshing}
+              className="gap-1.5"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>{t('refresh') || 'Actualizar'}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={handleLogout}
+              className="justify-start sm:justify-center text-red-600 hover:bg-red-50"
+            >
+              <LogOut className="w-5 h-5 mr-2 sm:mr-0" />
+              <span className="sm:hidden">{t('logout')}</span>
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Selector de repartidor */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
