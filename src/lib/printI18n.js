@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useSettings } from '@/contexts/SettingsContext';
 
 const DICT = {
@@ -242,6 +243,11 @@ const DICT = {
 
 export function usePrintT() {
   const { lang } = useSettings();
-  const dict = DICT[lang] || DICT.es;
-  return (key, fallback) => dict[key] ?? DICT.es[key] ?? fallback ?? key;
+  return useCallback(
+    (key, fallback) => {
+      const dict = DICT[lang] || DICT.es;
+      return dict[key] ?? DICT.es[key] ?? fallback ?? key;
+    },
+    [lang]
+  );
 }

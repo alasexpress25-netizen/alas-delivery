@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ShieldCheck, Lock, RefreshCw, Download, AlertTriangle, AlertCircle, Info,
   Calendar, ArrowRight, User, Filter, Loader2
@@ -108,6 +108,8 @@ const SEV_STYLE = {
 
 const AdminActivityLog = ({ restaurant }) => {
   const at = useActivityT();
+  const atRef = useRef(at);
+  atRef.current = at;
   const { toast } = useToast();
   const { user } = useAuth();
   const { getCurrentDateLocal, getDateRangeForDay, formatDateTime } = useSettings();
@@ -171,7 +173,13 @@ const AdminActivityLog = ({ restaurant }) => {
         p_limit: 250,
       });
       if (error) {
-        if (error.code === '42883' || error.code === '42P01' || /activity_log_list/i.test(error.message || '')) {
+        if (
+          error.code === '42883' ||
+          error.code === '42P01' ||
+          error.code === 'PGRST202' ||
+          error.status === 404 ||
+          /activity_log_list|could not find the function/i.test(error.message || '')
+        ) {
           setMissingSql(true);
           setRows([]);
           return;
@@ -180,7 +188,7 @@ const AdminActivityLog = ({ restaurant }) => {
       }
       if (!data?.ok) {
         if (data?.code === 'forbidden') {
-          toast({ variant: 'destructive', title: at('forbidden') });
+          toast({ variant: 'destructive', title: atRef.current('forbidden') });
           return;
         }
         throw new Error(data?.code || 'error');
@@ -194,7 +202,7 @@ const AdminActivityLog = ({ restaurant }) => {
     } finally {
       setLoading(false);
     }
-  }, [rid, isOwner, resolveDateRange, categoryFilter, actionFilter, actorFilter, severityFilter, toast, at]);
+  }, [rid, isOwner, resolveDateRange, categoryFilter, actionFilter, actorFilter, severityFilter, toast]);
 
   useEffect(() => {
     load();
@@ -203,13 +211,13 @@ const AdminActivityLog = ({ restaurant }) => {
   useReconnectRefresh(load);
 
   useEffect(() => {
-    if (!rid || !isOwner) return undefined;
+    if (!rid || !isOwner || missingSql) return undefined;
     const ch = supabase
       .channel(`activity_logs_${rid}`)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity_logs', filter: `restaurant_id=eq.${rid}` }, () => load())
       .subscribe(reconnectHandler(load));
     return () => { supabase.removeChannel(ch); };
-  }, [rid, isOwner, load]);
+  }, [rid, isOwner, missingSql, load]);
 
   const exportCsv = () => {
     if (!rows.length) return;

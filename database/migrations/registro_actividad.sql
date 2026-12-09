@@ -56,6 +56,8 @@ revoke all on public.activity_logs from public, anon, authenticated;
 grant select on public.activity_logs to authenticated;
 
 -- 3) Protección de inmutabilidad en la base: bloquea UPDATE y DELETE (excepto cascade si se elimina el local)
+create schema if not exists private;
+
 create or replace function private.prevent_activity_log_mutation()
 returns trigger
 language plpgsql
@@ -261,12 +263,18 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_delivery_cancel on public.delivery_orders;
-create trigger trg_audit_delivery_cancel
-  after update of status on public.delivery_orders
-  for each row
-  when (new.status = 'cancelled' and old.status is distinct from 'cancelled')
-  execute function private.trg_audit_delivery_cancel();
+do $$ begin
+  if to_regclass('public.delivery_orders') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_delivery_cancel on public.delivery_orders;
+      create trigger trg_audit_delivery_cancel
+        after update of status on public.delivery_orders
+        for each row
+        when (new.status = 'cancelled' and old.status is distinct from 'cancelled')
+        execute function private.trg_audit_delivery_cancel();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.2) Cancelación de pedidos de salón / QR / mostrador
 create or replace function private.trg_audit_order_cancel()
@@ -325,15 +333,21 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_order_cancel on public.orders;
-create trigger trg_audit_order_cancel
-  after update of status, kitchen_status on public.orders
-  for each row
-  when (
-    (new.status = 'cancelled' or new.kitchen_status = 'cancelled')
-    and not (old.status = 'cancelled' or old.kitchen_status = 'cancelled')
-  )
-  execute function private.trg_audit_order_cancel();
+do $$ begin
+  if to_regclass('public.orders') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_order_cancel on public.orders;
+      create trigger trg_audit_order_cancel
+        after update of status, kitchen_status on public.orders
+        for each row
+        when (
+          (new.status = 'cancelled' or new.kitchen_status = 'cancelled')
+          and not (old.status = 'cancelled' or old.kitchen_status = 'cancelled')
+        )
+        execute function private.trg_audit_order_cancel();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.3) Cambios de estado de cobro, cortesías y descuentos en pagos
 create or replace function private.trg_audit_payment_events()
@@ -426,10 +440,16 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_payment_events on public.payments;
-create trigger trg_audit_payment_events
-  after insert or update of status on public.payments
-  for each row execute function private.trg_audit_payment_events();
+do $$ begin
+  if to_regclass('public.payments') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_payment_events on public.payments;
+      create trigger trg_audit_payment_events
+        after insert or update of status on public.payments
+        for each row execute function private.trg_audit_payment_events();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.4) Cambios en configuración de medios de pago / descuentos / recargos
 create or replace function private.trg_audit_payment_method()
@@ -474,10 +494,16 @@ begin
   return coalesce(new, old);
 end $$;
 
-drop trigger if exists trg_audit_payment_method on public.payment_methods;
-create trigger trg_audit_payment_method
-  after insert or update or delete on public.payment_methods
-  for each row execute function private.trg_audit_payment_method();
+do $$ begin
+  if to_regclass('public.payment_methods') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_payment_method on public.payment_methods;
+      create trigger trg_audit_payment_method
+        after insert or update or delete on public.payment_methods
+        for each row execute function private.trg_audit_payment_method();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.5) Borrado de gastos, ingresos y vencimientos de gastos fijos
 create or replace function private.trg_audit_expense_deleted()
@@ -512,10 +538,16 @@ begin
   return old;
 end $$;
 
-drop trigger if exists trg_audit_expense_deleted on public.cash_expenses;
-create trigger trg_audit_expense_deleted
-  after delete on public.cash_expenses
-  for each row execute function private.trg_audit_expense_deleted();
+do $$ begin
+  if to_regclass('public.cash_expenses') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_expense_deleted on public.cash_expenses;
+      create trigger trg_audit_expense_deleted
+        after delete on public.cash_expenses
+        for each row execute function private.trg_audit_expense_deleted();
+    $trg$;
+  end if;
+end $$;
 
 create or replace function private.trg_audit_income_deleted()
 returns trigger
@@ -548,10 +580,16 @@ begin
   return old;
 end $$;
 
-drop trigger if exists trg_audit_income_deleted on public.cash_incomes;
-create trigger trg_audit_income_deleted
-  after delete on public.cash_incomes
-  for each row execute function private.trg_audit_income_deleted();
+do $$ begin
+  if to_regclass('public.cash_incomes') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_income_deleted on public.cash_incomes;
+      create trigger trg_audit_income_deleted
+        after delete on public.cash_incomes
+        for each row execute function private.trg_audit_income_deleted();
+    $trg$;
+  end if;
+end $$;
 
 create or replace function private.trg_audit_fixed_schedule_deleted()
 returns trigger
@@ -584,10 +622,16 @@ begin
   return old;
 end $$;
 
-drop trigger if exists trg_audit_fixed_schedule_deleted on public.fixed_expense_schedules;
-create trigger trg_audit_fixed_schedule_deleted
-  after delete on public.fixed_expense_schedules
-  for each row execute function private.trg_audit_fixed_schedule_deleted();
+do $$ begin
+  if to_regclass('public.fixed_expense_schedules') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_fixed_schedule_deleted on public.fixed_expense_schedules;
+      create trigger trg_audit_fixed_schedule_deleted
+        after delete on public.fixed_expense_schedules
+        for each row execute function private.trg_audit_fixed_schedule_deleted();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.6) Caja: apertura, cierre definitivo, cambio de turno, retiros/ingresos y rendición de repartidor
 -- Usamos CONSTRAINT TRIGGER DEFERRABLE INITIALLY DEFERRED en cash_shifts para distinguir cierre vs cambio de turno
@@ -659,17 +703,23 @@ begin
   return null;
 end $$;
 
-drop trigger if exists trg_audit_cash_shift_opened on public.cash_shifts;
-create constraint trigger trg_audit_cash_shift_opened
-  after insert on public.cash_shifts
-  deferrable initially deferred
-  for each row execute function private.trg_audit_cash_shift_deferred();
+do $$ begin
+  if to_regclass('public.cash_shifts') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_cash_shift_opened on public.cash_shifts;
+      create constraint trigger trg_audit_cash_shift_opened
+        after insert on public.cash_shifts
+        deferrable initially deferred
+        for each row execute function private.trg_audit_cash_shift_deferred();
 
-drop trigger if exists trg_audit_cash_shift_closed on public.cash_shifts;
-create constraint trigger trg_audit_cash_shift_closed
-  after update of closed_at on public.cash_shifts
-  deferrable initially deferred
-  for each row execute function private.trg_audit_cash_shift_deferred();
+      drop trigger if exists trg_audit_cash_shift_closed on public.cash_shifts;
+      create constraint trigger trg_audit_cash_shift_closed
+        after update of closed_at on public.cash_shifts
+        deferrable initially deferred
+        for each row execute function private.trg_audit_cash_shift_deferred();
+    $trg$;
+  end if;
+end $$;
 
 create or replace function private.trg_audit_cash_handover()
 returns trigger
@@ -710,10 +760,16 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_cash_handover on public.cash_handovers;
-create trigger trg_audit_cash_handover
-  after insert on public.cash_handovers
-  for each row execute function private.trg_audit_cash_handover();
+do $$ begin
+  if to_regclass('public.cash_handovers') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_cash_handover on public.cash_handovers;
+      create trigger trg_audit_cash_handover
+        after insert on public.cash_handovers
+        for each row execute function private.trg_audit_cash_handover();
+    $trg$;
+  end if;
+end $$;
 
 create or replace function private.trg_audit_cash_movement()
 returns trigger
@@ -744,10 +800,16 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_cash_movement on public.cash_movements;
-create trigger trg_audit_cash_movement
-  after insert on public.cash_movements
-  for each row execute function private.trg_audit_cash_movement();
+do $$ begin
+  if to_regclass('public.cash_movements') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_cash_movement on public.cash_movements;
+      create trigger trg_audit_cash_movement
+        after insert on public.cash_movements
+        for each row execute function private.trg_audit_cash_movement();
+    $trg$;
+  end if;
+end $$;
 
 create or replace function private.trg_audit_driver_settlement()
 returns trigger
@@ -783,10 +845,16 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_driver_settlement on public.cash_driver_settlements;
-create trigger trg_audit_driver_settlement
-  after insert on public.cash_driver_settlements
-  for each row execute function private.trg_audit_driver_settlement();
+do $$ begin
+  if to_regclass('public.cash_driver_settlements') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_driver_settlement on public.cash_driver_settlements;
+      create trigger trg_audit_driver_settlement
+        after insert on public.cash_driver_settlements
+        for each row execute function private.trg_audit_driver_settlement();
+    $trg$;
+  end if;
+end $$;
 
 -- 5.7) Empleados: eliminación o cambio de sueldo/estado
 create or replace function private.trg_audit_employee_changes()
@@ -849,10 +917,16 @@ begin
   return new;
 end $$;
 
-drop trigger if exists trg_audit_employee_changes on public.employees;
-create trigger trg_audit_employee_changes
-  after update or delete on public.employees
-  for each row execute function private.trg_audit_employee_changes();
+do $$ begin
+  if to_regclass('public.employees') is not null then
+    execute $trg$
+      drop trigger if exists trg_audit_employee_changes on public.employees;
+      create trigger trg_audit_employee_changes
+        after update or delete on public.employees
+        for each row execute function private.trg_audit_employee_changes();
+    $trg$;
+  end if;
+end $$;
 
 -- =====================================================================
 -- 6) RPC segura de consulta para dueño/admin
@@ -931,3 +1005,5 @@ end $$;
 
 revoke all on function public.activity_log_list(uuid, timestamptz, timestamptz, text, text, text, text, int) from public, anon;
 grant execute on function public.activity_log_list(uuid, timestamptz, timestamptz, text, text, text, text, int) to authenticated;
+
+notify pgrst, 'reload schema';
