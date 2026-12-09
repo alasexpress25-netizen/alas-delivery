@@ -8,9 +8,43 @@ import { usePrintT } from '@/lib/printI18n';
 import { usePromotionsT } from '@/lib/promotionsI18n';
 import PrintTicketDialog from '@/components/PrintTicketDialog';
 
+const QS_TXT = {
+  es: {
+    customerPlaceholder: 'Nombre del Cliente (Opcional)',
+    uncategorized: 'Sin categoría',
+    counterFallback: 'Mostrador',
+    quickSaleFallback: 'Venta Rápida',
+    notifReadyBar: 'Pedido Listo (Bar) Mostrador',
+    notifNewOrder: 'Nueva orden Mostrador',
+    viewProducts: 'Ver productos',
+    viewCart: 'Ver carrito',
+  },
+  pt: {
+    customerPlaceholder: 'Nome do Cliente (Opcional)',
+    uncategorized: 'Sem categoria',
+    counterFallback: 'Balcão',
+    quickSaleFallback: 'Venda Rápida',
+    notifReadyBar: 'Pedido Pronto (Bar) Balcão',
+    notifNewOrder: 'Novo pedido Balcão',
+    viewProducts: 'Ver produtos',
+    viewCart: 'Ver carrinho',
+  },
+  en: {
+    customerPlaceholder: 'Customer Name (Optional)',
+    uncategorized: 'Uncategorized',
+    counterFallback: 'Counter',
+    quickSaleFallback: 'Quick Sale',
+    notifReadyBar: 'Order Ready (Bar) Counter',
+    notifNewOrder: 'New Counter Order',
+    viewProducts: 'View products',
+    viewCart: 'View cart',
+  },
+};
+
 const AdminQuickSale = ({ restaurant }) => {
   const { toast } = useToast();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
+  const qs = QS_TXT[lang] || QS_TXT.es;
   const pt = usePrintT();
   const prt = usePromotionsT();
   const [menuItems, setMenuItems] = useState([]);
@@ -310,7 +344,7 @@ const AdminQuickSale = ({ restaurant }) => {
           final_amount: finalAmount,
           payment_method_id: selectedPaymentMethod,
           payment_method_name: method?.name || 'Unknown',
-          customer_name: customerName || clubCustomer?.name || 'Mostrador',
+          customer_name: customerName || clubCustomer?.name || qs.counterFallback,
           sale_type: 'counter',
           ...(promoResult?.customer_id ? { customer_id: promoResult.customer_id } : {}),
           ...(promoResult?.customer_email ? { customer_email: promoResult.customer_email } : {}),
@@ -325,7 +359,7 @@ const AdminQuickSale = ({ restaurant }) => {
         .insert({
           restaurant_id: restaurant.id,
           table_number: 'MOSTRADOR',
-          group_name: customerName || clubCustomer?.name || 'Venta Rápida',
+          group_name: customerName || clubCustomer?.name || qs.quickSaleFallback,
           amount: Math.max(0, subtotal - couponDiscount),
           final_amount: finalAmount,
           method_id: selectedPaymentMethod,
@@ -361,7 +395,7 @@ const AdminQuickSale = ({ restaurant }) => {
           total_amount: menuItemsTotal,
           status: requiresKitchen ? 'pending' : 'delivered',
           kitchen_status: initialStatus,
-          group_name: customerName || clubCustomer?.name || 'Mostrador',
+          group_name: customerName || clubCustomer?.name || qs.counterFallback,
           source: 'quick_sale',
           ...(promoResult?.customer_id ? { customer_id: promoResult.customer_id } : {}),
           ...(promoResult?.customer_email ? { customer_email: promoResult.customer_email } : {}),
@@ -376,10 +410,10 @@ const AdminQuickSale = ({ restaurant }) => {
         table_number: 'MOSTRADOR',
         type: initialStatus === 'ready' ? 'notif_order_ready' : 'new_order',
         message: initialStatus === 'ready' 
-          ? `Pedido Listo (Bar) Mostrador - ${customerName || clubCustomer?.name || 'Mostrador'}` 
-          : `Nueva orden Mostrador - ${customerName || clubCustomer?.name || 'Mostrador'}`,
+          ? `${qs.notifReadyBar} - ${customerName || clubCustomer?.name || qs.counterFallback}` 
+          : `${qs.notifNewOrder} - ${customerName || clubCustomer?.name || qs.counterFallback}`,
         status: 'sent',
-        group_name: customerName || clubCustomer?.name || 'Mostrador'
+        group_name: customerName || clubCustomer?.name || qs.counterFallback
       });
 
       if (notifError) throw notifError;
@@ -433,7 +467,7 @@ const AdminQuickSale = ({ restaurant }) => {
   const getGroupedMenuItems = (items) => {
     const grouped = {};
     items.forEach(item => {
-      const subcategory = item.subcategory || item.category || 'Sin categoría';
+      const subcategory = item.subcategory || item.category || qs.uncategorized;
       if (!grouped[subcategory]) {
         grouped[subcategory] = [];
       }
@@ -513,7 +547,7 @@ const AdminQuickSale = ({ restaurant }) => {
       <div className="mb-3 space-y-2">
         <input
           type="text"
-          placeholder="Nombre del Cliente (Opcional)"
+          placeholder={qs.customerPlaceholder}
           value={customerName}
           onChange={(e) => setCustomerName(e.target.value)}
           className="w-full px-4 py-2 bg-slate-800 border border-slate-700 rounded-lg text-white placeholder:text-slate-500"
@@ -874,7 +908,7 @@ const AdminQuickSale = ({ restaurant }) => {
           <div className="grid grid-cols-2 max-w-lg mx-auto">
             <button
               onClick={() => setMobileView('products')}
-              aria-label={t('switch_to_products') || 'Ver productos'}
+              aria-label={t('switch_to_products') || qs.viewProducts}
               className={`flex flex-col items-center gap-1 py-3 transition-colors ${
                 mobileView === 'products' 
                   ? 'text-orange-600 bg-orange-50' 
@@ -886,7 +920,7 @@ const AdminQuickSale = ({ restaurant }) => {
             </button>
             <button
               onClick={() => setMobileView('cart')}
-              aria-label={t('switch_to_cart') || 'Ver carrito'}
+              aria-label={t('switch_to_cart') || qs.viewCart}
               className={`flex flex-col items-center gap-1 py-3 transition-colors relative ${
                 mobileView === 'cart' 
                   ? 'text-orange-600 bg-orange-50' 

@@ -15,6 +15,81 @@ import RestaurantLogo from '@/components/RestaurantLogo';
 // se usa un campo de texto enmascarado para que no ofrezca autorrelleno; si no, queda type=password.
 const OWNER_MASK_OK = typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('-webkit-text-security', 'disc');
 
+const LOGIN_TXT = {
+  es: {
+    ownerTitle: 'Acceso del propietario',
+    ownerPassPh: 'Contraseña',
+    cancel: 'Cancelar',
+    enter: 'Entrar',
+    ownerLocked: (m) => `Demasiados intentos. Probá de nuevo en ${m || 15} minutos.`,
+    ownerInvalid: 'Contraseña incorrecta.',
+    ownerFail: 'No se pudo entrar. Probá de nuevo.',
+    pinLocked: 'Demasiados intentos. Espera 15 minutos e intenta de nuevo.',
+    pinNotSet: 'El administrador todavía no configuró el PIN de este perfil.',
+    pickWaiter: 'Elegí tu nombre.',
+    pinFormat: 'Define un PIN de 4 a 8 dígitos.',
+    ownerPinCreated: 'PIN de administrador creado',
+    selectWaiterOpt: '-- Elegí tu nombre --',
+    noWaiters: 'No hay mozos disponibles',
+    waiterTitle: 'Mozo',
+    descAdmin: 'Administración',
+    descCashier: 'Caja / Mostrador',
+    descKitchen: 'Cocina',
+    descDelivery: 'Repartidores',
+    descWaiter: 'Salón',
+    descDriver: 'Conductor',
+    bizPh: 'La Pizzería de Juan',
+  },
+  pt: {
+    ownerTitle: 'Acesso do proprietário',
+    ownerPassPh: 'Senha',
+    cancel: 'Cancelar',
+    enter: 'Entrar',
+    ownerLocked: (m) => `Muitas tentativas. Tente novamente em ${m || 15} minutos.`,
+    ownerInvalid: 'Senha incorreta.',
+    ownerFail: 'Não foi possível entrar. Tente novamente.',
+    pinLocked: 'Muitas tentativas. Aguarde 15 minutos e tente novamente.',
+    pinNotSet: 'O administrador ainda não configurou o PIN deste perfil.',
+    pickWaiter: 'Escolha seu nome.',
+    pinFormat: 'Defina um PIN de 4 a 8 dígitos.',
+    ownerPinCreated: 'PIN de administrador criado',
+    selectWaiterOpt: '-- Escolha seu nome --',
+    noWaiters: 'Não há garçons disponíveis',
+    waiterTitle: 'Garçom',
+    descAdmin: 'Administração',
+    descCashier: 'Caixa / Balcão',
+    descKitchen: 'Cozinha',
+    descDelivery: 'Entregadores',
+    descWaiter: 'Salão',
+    descDriver: 'Entregador',
+    bizPh: 'Pizzaria do João',
+  },
+  en: {
+    ownerTitle: 'Owner access',
+    ownerPassPh: 'Password',
+    cancel: 'Cancel',
+    enter: 'Sign in',
+    ownerLocked: (m) => `Too many attempts. Try again in ${m || 15} minutes.`,
+    ownerInvalid: 'Incorrect password.',
+    ownerFail: 'Could not sign in. Please try again.',
+    pinLocked: 'Too many attempts. Wait 15 minutes and try again.',
+    pinNotSet: 'The admin has not set a PIN for this profile yet.',
+    pickWaiter: 'Pick your name.',
+    pinFormat: 'Set a 4 to 8 digit PIN.',
+    ownerPinCreated: 'Admin PIN created',
+    selectWaiterOpt: '-- Pick your name --',
+    noWaiters: 'No waiters available',
+    waiterTitle: 'Waiter',
+    descAdmin: 'Administration',
+    descCashier: 'Cashier / Counter',
+    descKitchen: 'Kitchen',
+    descDelivery: 'Dispatch',
+    descWaiter: 'Dining Room',
+    descDriver: 'Driver',
+    bizPh: "John's Pizzeria",
+  },
+};
+
 const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAccess }) => {
   const {
     restaurant,
@@ -30,6 +105,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   } = useAuth();
   const { toast } = useToast();
   const { t, setLang, lang } = useSettings();
+  const lt = LOGIN_TXT[lang] || LOGIN_TXT.es;
   
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
@@ -66,9 +142,9 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     try {
       const res = await ownerLogin(ownerPass);
       if (res.ok) { setOwnerPass(''); setOwnerOpen(false); onOwnerAccess?.(res.token); return; }
-      if (res.error === 'locked') setOwnerMsg(`Demasiados intentos. Probá de nuevo en ${res.minutes || 15} minutos.`);
-      else if (res.error === 'invalid') setOwnerMsg('Contraseña incorrecta.');
-      else setOwnerMsg('No se pudo entrar. Probá de nuevo.');
+      if (res.error === 'locked') setOwnerMsg(lt.ownerLocked(res.minutes));
+      else if (res.error === 'invalid') setOwnerMsg(lt.ownerInvalid);
+      else setOwnerMsg(lt.ownerFail);
     } finally {
       setOwnerBusy(false); setOwnerPass('');
     }
@@ -250,8 +326,8 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
   }, [roleMode, restaurant]);
 
   const pinError = (reason) => {
-    if (reason === 'locked') return 'Demasiados intentos. Espera 15 minutos e intenta de nuevo.';
-    if (reason === 'not_set') return 'El administrador todavía no configuró el PIN de este perfil.';
+    if (reason === 'locked') return lt.pinLocked;
+    if (reason === 'not_set') return lt.pinNotSet;
     return t('pin_incorrect');
   };
 
@@ -261,7 +337,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
     const enteredPin = String(pin || '').trim();
     if (!enteredPin) return;
     if (roleMode === 'waiter' && !waiterId) {
-      toast({ variant: 'destructive', title: t('error'), description: 'Elegí tu nombre.' });
+      toast({ variant: 'destructive', title: t('error'), description: lt.pickWaiter });
       return;
     }
 
@@ -276,11 +352,11 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
         } else if (data?.reason === 'not_set') {
           // Primer uso: el PIN ingresado queda como PIN de administrador
           if (!/^[0-9]{4,8}$/.test(enteredPin)) {
-            toast({ variant: 'destructive', title: t('error'), description: 'Define un PIN de 4 a 8 dígitos.' });
+            toast({ variant: 'destructive', title: t('error'), description: lt.pinFormat });
           } else {
             const { error: setErr } = await supabase.rpc('set_staff_pin', { p_role: 'owner', p_pin: enteredPin });
             if (setErr) throw setErr;
-            toast({ title: 'PIN de administrador creado' });
+            toast({ title: lt.ownerPinCreated });
             onRoleSelect({ role: 'owner', name: t('admin') });
           }
         } else {
@@ -319,7 +395,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
           case 'cashier': return t('cashier');
           case 'delivery': return t('delivery_role');
           case 'driver': return t('driver_role');
-          case 'waiter': return 'Mozo';
+          case 'waiter': return lt.waiterTitle;
           default: return role;
       }
   };
@@ -626,7 +702,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                                   <input 
                                     value={restName} onChange={(e) => setRestName(e.target.value)} 
                                     className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none transition-all" 
-                                    placeholder="La Pizzería de Juan" required 
+                                    placeholder={lt.bizPh} required 
                                   />
                               </div>
                           )}
@@ -681,19 +757,19 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
               {ownerOpen && (
                 <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4" onClick={() => setOwnerOpen(false)}>
                   <form onSubmit={handleOwnerLogin} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm bg-white rounded-3xl p-6 space-y-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_28px_60px_-15px_rgba(0,0,0,0.6)]">
-                    <h3 className="text-lg font-bold text-slate-900">Acceso del propietario</h3>
+                    <h3 className="text-lg font-bold text-slate-900">{lt.ownerTitle}</h3>
                     <input
                       type={OWNER_MASK_OK ? 'text' : 'password'}
                       name="owner-access-code" autoFocus autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
                       data-lpignore="true" data-1p-ignore="true" data-form-type="other"
                       style={OWNER_MASK_OK ? { WebkitTextSecurity: 'disc' } : undefined}
                       value={ownerPass} onChange={(e) => setOwnerPass(e.target.value)}
-                      placeholder="Contraseña" className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none" />
+                      placeholder={lt.ownerPassPh} className="w-full px-4 py-2.5 border border-slate-200 bg-slate-50/70 rounded-xl text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none" />
                     {ownerMsg && <p className="text-sm text-red-600">{ownerMsg}</p>}
                     <div className="flex gap-2.5">
-                      <Button type="button" variant="outline" className="flex-1 text-slate-700" onClick={() => setOwnerOpen(false)}>Cancelar</Button>
+                      <Button type="button" variant="outline" className="flex-1 text-slate-700" onClick={() => setOwnerOpen(false)}>{lt.cancel}</Button>
                       <Button type="submit" disabled={ownerBusy || !ownerPass} className="flex-1 btn-3d-primary border-0 text-white">
-                        {ownerBusy ? <span className="animate-spin">⏳</span> : 'Entrar'}
+                        {ownerBusy ? <span className="animate-spin">⏳</span> : lt.enter}
                       </Button>
                     </div>
                   </form>
@@ -723,21 +799,21 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
             <RoleCard 
                 icon={<User className="w-7 h-7 text-orange-600" />} 
                 title={t('admin')} 
-                desc="Administración" 
+                desc={lt.descAdmin} 
                 color="bg-gradient-to-b from-orange-50 to-orange-100 border border-orange-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fed7aa]" 
                 onClick={() => setRoleMode('owner')} 
             />
             <RoleCard 
                 icon={<Wallet className="w-7 h-7 text-cyan-600" />} 
                 title={t('cashier')} 
-                desc="Caja / Mostrador" 
+                desc={lt.descCashier} 
                 color="bg-gradient-to-b from-cyan-50 to-cyan-100 border border-cyan-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#a5f3fc]" 
                 onClick={() => setRoleMode('cashier')} 
             />
             <RoleCard 
                 icon={<Flame className="w-7 h-7 text-red-600" />} 
                 title={t('kitchen')} 
-                desc="Cocina" 
+                desc={lt.descKitchen} 
                 color="bg-gradient-to-b from-red-50 to-red-100 border border-red-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fecaca]" 
                 onClick={() => setRoleMode('kitchen')} 
             />
@@ -745,7 +821,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
             <RoleCard 
                 icon={<Truck className="w-7 h-7 text-green-600" />} 
                 title={t('delivery_role')} 
-                desc="Repartidores" 
+                desc={lt.descDelivery} 
                 color="bg-gradient-to-b from-green-50 to-green-100 border border-green-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#bbf7d0]" 
                 onClick={() => setRoleMode('delivery')} 
             />
@@ -753,8 +829,8 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
             {restaurant?.salon_enabled !== false && (
             <RoleCard 
                 icon={<UtensilsCrossed className="w-7 h-7 text-amber-600" />} 
-                title="Mozo" 
-                desc="Salón" 
+                title={lt.waiterTitle} 
+                desc={lt.descWaiter} 
                 color="bg-gradient-to-b from-amber-50 to-amber-100 border border-amber-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#fde68a]" 
                 onClick={() => setRoleMode('waiter')} 
             />
@@ -763,7 +839,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
             <RoleCard 
                 icon={<Bike className="w-7 h-7 text-emerald-600" />} 
                 title={t('driver_role')} 
-                desc="Conductor" 
+                desc={lt.descDriver} 
                 color="bg-gradient-to-b from-emerald-50 to-emerald-100 border border-emerald-200/80 shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_4px_0_#a7f3d0]" 
                 onClick={() => setRoleMode('driver')} 
             />
@@ -798,7 +874,7 @@ const Login = ({ onRoleSelect, initialRole = null, staffOnly = false, onOwnerAcc
                  onChange={(e) => setWaiterId(e.target.value)}
                  className="w-full p-3 border border-slate-200 rounded-xl text-slate-900 bg-slate-50/70 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
                >
-                 <option value="">{waiters.length ? '-- Elegí tu nombre --' : 'No hay mozos disponibles'}</option>
+                 <option value="">{waiters.length ? lt.selectWaiterOpt : lt.noWaiters}</option>
                  {waiters.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                </select>
              )}

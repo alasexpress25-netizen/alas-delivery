@@ -125,7 +125,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
       setFetchError(null);
     } catch (err) {
       console.error('Error fetching orders:', err);
-      setFetchError(err?.message || 'Error al cargar pedidos de delivery');
+      setFetchError(err?.message || (lang === 'pt' ? 'Erro ao carregar pedidos de entrega' : lang === 'en' ? 'Failed to load delivery orders' : 'Error al cargar pedidos de delivery'));
     } finally {
       hasLoadedOnceRef.current = true;
       setIsLoading(false);
@@ -321,6 +321,13 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
         earningLbl: 'Ganho',
         commissionSalary: 'Comissão: A salário',
         totalDeliveredLbl: 'Total entregue',
+        readErrTitle: 'Não foi possível ler os pedidos de entrega',
+        preparingInKitchen: '🍳 Preparando na cozinha...',
+        waitingDeliveryProc: '⏳ Aguardando processamento do delivery',
+        payCash: 'Dinheiro',
+        payCard: 'Cartão',
+        payTransfer: 'Transferência / Pix',
+        customerFallback: 'Cliente',
       }
     : lang === 'en'
       ? {
@@ -341,6 +348,13 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
           earningLbl: 'Earnings',
           commissionSalary: 'Commission: Salaried',
           totalDeliveredLbl: 'Total delivered',
+          readErrTitle: 'Could not load delivery orders',
+          preparingInKitchen: '🍳 Preparing in kitchen...',
+          waitingDeliveryProc: '⏳ Waiting for delivery processing',
+          payCash: 'Cash',
+          payCard: 'Card',
+          payTransfer: 'Transfer',
+          customerFallback: 'Customer',
         }
       : {
           driversBtn: 'Repartidores',
@@ -360,6 +374,13 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
           earningLbl: 'Ganancia',
           commissionSalary: 'Comisión: A sueldo',
           totalDeliveredLbl: 'Total entregado',
+          readErrTitle: 'No se pudieron leer los pedidos de delivery',
+          preparingInKitchen: '🍳 Preparándose en cocina...',
+          waitingDeliveryProc: '⏳ Esperando que Delivery procese',
+          payCash: 'Efectivo',
+          payCard: 'Tarjeta',
+          payTransfer: 'Transferencia',
+          customerFallback: 'Cliente',
         };
 
   const getStatusBadge = (status) => {
@@ -385,10 +406,16 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
       transfer: <CreditCard className="w-3 h-3" />,
       mercadopago: <CreditCard className="w-3 h-3" />,
     };
+    const labels = {
+      cash: dl.payCash,
+      card: dl.payCard,
+      transfer: dl.payTransfer,
+      mercadopago: 'Mercado Pago',
+    };
     return (
       <span className="px-2 py-1 text-xs font-medium rounded-full bg-slate-100 text-slate-600 flex items-center gap-1">
         {icons[method] || <CreditCard className="w-3 h-3" />}
-        {method || 'N/A'}
+        {labels[method] || method || 'N/A'}
       </span>
     );
   };
@@ -524,7 +551,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
         <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex items-start gap-3 text-red-800">
           <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
           <div className="flex-1 text-sm">
-            <p className="font-bold">No se pudieron leer los pedidos de delivery</p>
+            <p className="font-bold">{dl.readErrTitle}</p>
             <p className="text-xs text-red-700 mt-0.5">{fetchError}</p>
           </div>
           <Button size="sm" variant="outline" onClick={() => refreshAll({ manual: true })}>
@@ -632,7 +659,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
                 {/* Customer Info */}
                 <div className="bg-slate-50 rounded-xl p-3 space-y-2">
                   <div className="flex items-center gap-2 text-slate-700">
-                    <span className="font-medium text-sm">{customer.name || 'Cliente'}</span>
+                    <span className="font-medium text-sm">{customer.name || dl.customerFallback}</span>
                   </div>
                   {customer.phone && (
                     <a href={`tel:${customer.phone}`} className="flex items-center gap-2 text-blue-600 text-sm hover:underline">
@@ -719,7 +746,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
                   )}
                   {['confirmed', 'preparing'].includes(order.status) && (
                     <div className="flex-1 min-w-[160px] flex items-center justify-center px-3 py-2 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold">
-                      {order.status === 'preparing' ? '⏳ En preparación en cocina' : '⏳ Esperando procesamiento en Delivery'}
+                      {order.status === 'preparing' ? dl.preparingInKitchen : dl.waitingDeliveryProc}
                     </div>
                   )}
                 </div>
@@ -781,7 +808,7 @@ const DriverPanel = ({ onLogout, restaurant, embedded = false }) => {
                         <span className="text-xs text-slate-400">{formatTime(order.delivered_at || order.created_at)}</span>
                       </div>
                       <p className="text-sm text-slate-700 truncate">
-                        {customer.name || 'Cliente'}{customer.address ? <span className="text-slate-400"> · {customer.address}</span> : ''}
+                        {customer.name || dl.customerFallback}{customer.address ? <span className="text-slate-400"> · {customer.address}</span> : ''}
                       </p>
                     </div>
                     <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">

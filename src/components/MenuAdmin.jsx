@@ -103,11 +103,138 @@ const shrinkToLimit = async (file, maxBytes) => {
   return null;
 };
 
+const MENU_TXT = {
+  es: {
+    uploadErrTitle: 'Error al subir imagen',
+    productAlt: 'Producto',
+    uploading: 'Subiendo...',
+    addPhoto: 'Agregar foto',
+    clickOrDrag: 'Click o arrastrar',
+    loadErr: 'No se pudo cargar el menú',
+    fillRequired: 'Completá todos los campos requeridos',
+    itemUpdated: 'Item actualizado',
+    uncategorized: 'Sin categoría',
+    dishes: 'platos',
+    withPhoto: 'con foto',
+    categories: 'categorías',
+    withoutPhoto: 'sin foto',
+    addNewTitle: 'Agregar nuevo plato o bebida',
+    photoOptional: 'Foto (opcional)',
+    namePh: 'Ej: Hamburguesa Completa',
+    subcatPh: 'Ej: Bebidas, Masas',
+    descStoreLbl: 'Descripción (para tienda)',
+    descPh: 'Ej: Con jamón, queso, huevo y papas fritas',
+    searchPh: 'Buscar en el menú...',
+    all: 'Todas',
+    deliveryActive: 'Delivery activo',
+    noDelivery: 'Sin delivery',
+    counterActive: 'Mostrador',
+    noCounter: 'Sin mostrador',
+    editTitle: 'Editar Item del Menú',
+    productPhoto: 'Foto del producto',
+    descLbl: 'Descripción',
+    descHint: 'Se muestra en la tienda online y menú QR',
+    descEditPh: 'Ej: Milanesa de ternera con jamón, queso, salsa y papas fritas',
+    subcatEditPh: 'Ej: Bebidas, Masas, Postres',
+    deliveryToggleLbl: 'Delivery 🚗',
+    counterToggleLbl: 'Mostrador 🏪',
+    showOpt: '✓ Mostrar',
+    hideOpt: '✗ Ocultar',
+    prepTimeLbl: '⏱️ Tiempo de preparación (min)',
+    prepTimePh: 'ej: 30',
+    prepTimeHint: 'Tiempo estimado para preparar este plato (opcional)',
+    saving: 'Guardando...',
+  },
+  pt: {
+    uploadErrTitle: 'Erro ao enviar imagem',
+    productAlt: 'Produto',
+    uploading: 'Enviando...',
+    addPhoto: 'Adicionar foto',
+    clickOrDrag: 'Clique ou arraste',
+    loadErr: 'Não foi possível carregar o cardápio',
+    fillRequired: 'Preencha todos os campos obrigatórios',
+    itemUpdated: 'Item atualizado',
+    uncategorized: 'Sem categoria',
+    dishes: 'pratos',
+    withPhoto: 'com foto',
+    categories: 'categorias',
+    withoutPhoto: 'sem foto',
+    addNewTitle: 'Adicionar novo prato ou bebida',
+    photoOptional: 'Foto (opcional)',
+    namePh: 'Ex: Hambúrguer Completo',
+    subcatPh: 'Ex: Bebidas, Massas',
+    descStoreLbl: 'Descrição (para a loja)',
+    descPh: 'Ex: Com presunto, queijo, ovo e batata frita',
+    searchPh: 'Buscar no cardápio...',
+    all: 'Todas',
+    deliveryActive: 'Delivery ativo',
+    noDelivery: 'Sem delivery',
+    counterActive: 'Balcão',
+    noCounter: 'Sem balcão',
+    editTitle: 'Editar Item do Cardápio',
+    productPhoto: 'Foto do produto',
+    descLbl: 'Descrição',
+    descHint: 'Exibido na loja online e cardápio QR',
+    descEditPh: 'Ex: Bife à parmegiana com presunto, queijo, molho e batata frita',
+    subcatEditPh: 'Ex: Bebidas, Massas, Sobremesas',
+    deliveryToggleLbl: 'Delivery 🚗',
+    counterToggleLbl: 'Balcão 🏪',
+    showOpt: '✓ Mostrar',
+    hideOpt: '✗ Ocultar',
+    prepTimeLbl: '⏱️ Tempo de preparo (min)',
+    prepTimePh: 'ex: 30',
+    prepTimeHint: 'Tempo estimado para preparar este prato (opcional)',
+    saving: 'Salvando...',
+  },
+  en: {
+    uploadErrTitle: 'Error uploading image',
+    productAlt: 'Product',
+    uploading: 'Uploading...',
+    addPhoto: 'Add photo',
+    clickOrDrag: 'Click or drag',
+    loadErr: 'Could not load menu',
+    fillRequired: 'Fill in all required fields',
+    itemUpdated: 'Item updated',
+    uncategorized: 'Uncategorized',
+    dishes: 'items',
+    withPhoto: 'with photo',
+    categories: 'categories',
+    withoutPhoto: 'no photo',
+    addNewTitle: 'Add new dish or drink',
+    photoOptional: 'Photo (optional)',
+    namePh: 'e.g. Cheeseburger Deluxe',
+    subcatPh: 'e.g. Drinks, Pasta',
+    descStoreLbl: 'Description (for store)',
+    descPh: 'e.g. With ham, cheese, egg and fries',
+    searchPh: 'Search menu...',
+    all: 'All',
+    deliveryActive: 'Delivery on',
+    noDelivery: 'No delivery',
+    counterActive: 'Counter',
+    noCounter: 'No counter',
+    editTitle: 'Edit Menu Item',
+    productPhoto: 'Product photo',
+    descLbl: 'Description',
+    descHint: 'Shown in the online store and QR menu',
+    descEditPh: 'e.g. Crispy breaded steak with ham, cheese, sauce and fries',
+    subcatEditPh: 'e.g. Drinks, Pasta, Desserts',
+    deliveryToggleLbl: 'Delivery 🚗',
+    counterToggleLbl: 'Counter 🏪',
+    showOpt: '✓ Show',
+    hideOpt: '✗ Hide',
+    prepTimeLbl: '⏱️ Prep time (min)',
+    prepTimePh: 'e.g. 30',
+    prepTimeHint: 'Estimated time to prepare this dish (optional)',
+    saving: 'Saving...',
+  },
+};
+
 // ─── Image Upload Component ───
 const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: parentLoading, locked, onLocked, lang }) => {
   const fileRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const mt = MENU_TXT[lang] || MENU_TXT.es;
 
   const { toast } = useToast();
   const handleFile = async (file) => {
@@ -121,7 +248,7 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
       console.error('Upload error:', err);
       toast({
         variant: "destructive",
-        title: "Error al subir imagen",
+        title: mt.uploadErrTitle,
         description: err instanceof UploadError ? err.message : (UPLOAD_ERR_TXT[lang] || UPLOAD_ERR_TXT.es).generic,
       });
     }
@@ -138,7 +265,7 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
   if (imageUrl) {
     return (
       <div className="relative group w-full aspect-[4/3] rounded-lg overflow-hidden bg-slate-100">
-        <img src={imageUrl} alt="Producto" className="w-full h-full object-cover" />
+        <img src={imageUrl} alt={mt.productAlt} className="w-full h-full object-cover" />
         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
           <button
             type="button"
@@ -175,13 +302,13 @@ const ImageUploader = ({ imageUrl, onUpload, onRemove, restaurantId, loading: pa
       {uploading ? (
         <div className="text-center">
           <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          <p className="text-xs text-slate-500">Subiendo...</p>
+          <p className="text-xs text-slate-500">{mt.uploading}</p>
         </div>
       ) : (
         <>
           <ImagePlus className="w-8 h-8 text-slate-400 mb-1" />
-          <p className="text-xs text-slate-500">Agregar foto</p>
-          <p className="text-[10px] text-slate-400">Click o arrastrar</p>
+          <p className="text-xs text-slate-500">{mt.addPhoto}</p>
+          <p className="text-[10px] text-slate-400">{mt.clickOrDrag}</p>
         </>
       )}
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleFile(e.target.files[0])} />
@@ -199,6 +326,7 @@ const PHOTO_LOCK_TXT = {
 const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
   const { toast } = useToast();
   const { t, lang } = useSettings();
+  const mt = MENU_TXT[lang] || MENU_TXT.es;
   // Fotos solo con suscripción paga. El bloqueo real está en las políticas de Storage;
   // aquí solo se avisa. Si falla la consulta no se bloquea en pantalla (el servidor decide).
   const [photosLocked, setPhotosLocked] = useState(false);
@@ -253,7 +381,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
       .order('name');
     
     if (error) {
-      toast({ variant: "destructive", title: t('error'), description: "No se pudo cargar el menú" });
+      toast({ variant: "destructive", title: t('error'), description: mt.loadErr });
     } else {
       setMenuItems(data || []);
     }
@@ -337,7 +465,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
 
   const handleSaveEdit = async () => {
     if (!isFormValid()) {
-      toast({ variant: "destructive", title: t('error'), description: 'Completá todos los campos requeridos' });
+      toast({ variant: "destructive", title: t('error'), description: mt.fillRequired });
       return;
     }
 
@@ -366,7 +494,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
 
       if (error) throw error;
 
-      toast({ title: t('item_updated') || 'Item actualizado' });
+      toast({ title: t('item_updated') || mt.itemUpdated });
       setIsEditDialogOpen(false);
       setEditingItem(null);
       fetchMenuItems();
@@ -384,7 +512,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
 
   // Group items by subcategory
   const groupedItems = menuItems.reduce((acc, item) => {
-    const cat = item.subcategory || 'Sin categoría';
+    const cat = item.subcategory || mt.uncategorized;
     if (!acc[cat]) acc[cat] = [];
     acc[cat].push(item);
     return acc;
@@ -419,10 +547,10 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
             <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">{t('menu_items')}</h3>
             {totalItems > 0 && (
               <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                {totalItems} platos · {itemsWithPhotos} con foto · {categories.length} categorías
+                {totalItems} {mt.dishes} · {itemsWithPhotos} {mt.withPhoto} · {categories.length} {mt.categories}
                 {itemsWithPhotos < totalItems && (
                   <span className="text-amber-600 font-medium ml-1">
-                    · {totalItems - itemsWithPhotos} sin foto
+                    · {totalItems - itemsWithPhotos} {mt.withoutPhoto}
                   </span>
                 )}
               </p>
@@ -433,11 +561,11 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
 
       {/* ─── Add New Item Form ─── */}
       <form onSubmit={handleAddString} className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 sm:p-6">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">Agregar nuevo plato o bebida</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-4">{mt.addNewTitle}</p>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
           {/* Image */}
           <div className="md:col-span-3">
-            <Label className="text-xs font-semibold text-slate-600 mb-2 block">Foto (opcional)</Label>
+            <Label className="text-xs font-semibold text-slate-600 mb-2 block">{mt.photoOptional}</Label>
             <ImageUploader
               imageUrl={newItemImageUrl}
               onUpload={(url) => setNewItemImageUrl(url)}
@@ -462,7 +590,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                   value={newItemName}
                   onChange={(e) => setNewItemName(e.target.value)}
                   className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
-                  placeholder="Ej: Hamburguesa Completa"
+                  placeholder={mt.namePh}
                 />
               </div>
               <div className="space-y-1">
@@ -482,7 +610,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                   value={newItemSubcategory}
                   onChange={(e) => setNewItemSubcategory(e.target.value)}
                   className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
-                  placeholder="Ej: Bebidas, Masas"
+                  placeholder={mt.subcatPh}
                 />
               </div>
               <div className="space-y-1">
@@ -497,12 +625,12 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                 </select>
               </div>
               <div className="md:col-span-2 space-y-1">
-                <Label className="text-xs font-semibold text-slate-600">Descripción (para tienda)</Label>
+                <Label className="text-xs font-semibold text-slate-600">{mt.descStoreLbl}</Label>
                 <input
                   value={newItemDescription}
                   onChange={(e) => setNewItemDescription(e.target.value)}
                   className="w-full h-10 px-3.5 border border-slate-200 bg-white rounded-xl text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
-                  placeholder="Ej: Con jamón, queso, huevo y papas fritas"
+                  placeholder={mt.descPh}
                 />
               </div>
             </div>
@@ -524,7 +652,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
               type="text"
               value={menuSearch}
               onChange={(e) => setMenuSearch(e.target.value)}
-              placeholder="Buscar en el menú..."
+              placeholder={mt.searchPh}
               className="w-full h-10 pl-10 pr-8 rounded-xl border border-slate-200 bg-slate-50/70 text-sm text-slate-900 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)] focus:bg-white focus:border-orange-500 focus:ring-4 focus:ring-orange-500/15 outline-none"
             />
             {menuSearch && (
@@ -539,7 +667,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
               onClick={() => setSelectedCategory('ALL')}
               className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${selectedCategory === 'ALL' ? 'bg-slate-900 text-white shadow-[0_2px_0_#020617]' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}
             >
-              Todas ({totalItems})
+              {mt.all} ({totalItems})
             </button>
             {categories.map((cat) => (
               <button
@@ -594,11 +722,11 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                         <p className="text-xs text-slate-500 line-clamp-2 mt-0.5">{item.description}</p>
                       )}
                       <p className="text-[11px] text-slate-400 mt-1.5 truncate">
-                        {item.assigned_to || 'N/A'}
+                        {(item.assigned_to || '').toLowerCase() === 'cocina' ? t('kitchen') : (item.assigned_to || '').toLowerCase() === 'mozos' ? t('waiters') : (item.assigned_to || 'N/A')}
                         {' · '}
-                        {item.show_in_delivery !== false ? 'Delivery activo' : 'Sin delivery'}
+                        {item.show_in_delivery !== false ? mt.deliveryActive : mt.noDelivery}
                         {' · '}
-                        {item.show_in_counter !== false ? 'Mostrador' : 'Sin mostrador'}
+                        {item.show_in_counter !== false ? mt.counterActive : mt.noCounter}
                       </p>
                     </div>
                     {/* Actions */}
@@ -622,12 +750,12 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
       <Dialog open={isEditDialogOpen} onOpenChange={(open) => { if (!open) handleCancelEdit(); else setIsEditDialogOpen(open); }}>
         <DialogContent className="bg-white sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-xl font-semibold">{t('edit_menu_item') || 'Editar Item del Menú'}</DialogTitle>
+            <DialogTitle className="text-xl font-semibold">{t('edit_menu_item') || mt.editTitle}</DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-4">
             {/* Image */}
             <div className="space-y-2">
-              <Label className="text-sm font-semibold text-slate-700">Foto del producto</Label>
+              <Label className="text-sm font-semibold text-slate-700">{mt.productPhoto}</Label>
               <ImageUploader
                 imageUrl={editImageUrl}
                 onUpload={(url) => setEditImageUrl(url)}
@@ -646,18 +774,18 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Ej: Hamburguesa Completa"
+                placeholder={mt.namePh}
               />
             </div>
             {/* Description */}
             <div className="space-y-2">
-              <Label className="text-sm font-semibold text-slate-700">Descripción</Label>
-              <p className="text-xs text-slate-500">Se muestra en la tienda online y menú QR</p>
+              <Label className="text-sm font-semibold text-slate-700">{mt.descLbl}</Label>
+              <p className="text-xs text-slate-500">{mt.descHint}</p>
               <textarea
                 value={editDescription}
                 onChange={(e) => setEditDescription(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Ej: Milanesa de ternera con jamón, queso, salsa y papas fritas"
+                placeholder={mt.descEditPh}
                 rows={2}
               />
             </div>
@@ -680,7 +808,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
                 value={editSubcategory}
                 onChange={(e) => setEditSubcategory(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Ej: Bebidas, Masas, Postres"
+                placeholder={mt.subcatEditPh}
               />
             </div>
             {/* Assigned To */}
@@ -698,41 +826,41 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
             {/* Visibility toggles */}
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2">
-                <Label className="text-sm font-semibold text-slate-700">Delivery 🚗</Label>
+                <Label className="text-sm font-semibold text-slate-700">{mt.deliveryToggleLbl}</Label>
                 <select
                   value={editShowInDelivery ? 'si' : 'no'}
                   onChange={(e) => setEditShowInDelivery(e.target.value === 'si')}
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 >
-                  <option value="si">✓ Mostrar</option>
-                  <option value="no">✗ Ocultar</option>
+                  <option value="si">{mt.showOpt}</option>
+                  <option value="no">{mt.hideOpt}</option>
                 </select>
               </div>
               <div className="space-y-2">
-                <Label className="text-sm font-semibold text-slate-700">Mostrador 🏪</Label>
+                <Label className="text-sm font-semibold text-slate-700">{mt.counterToggleLbl}</Label>
                 <select
                   value={editShowInCounter ? 'si' : 'no'}
                   onChange={(e) => setEditShowInCounter(e.target.value === 'si')}
                   className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
                 >
-                  <option value="si">✓ Mostrar</option>
-                  <option value="no">✗ Ocultar</option>
+                  <option value="si">{mt.showOpt}</option>
+                  <option value="no">{mt.hideOpt}</option>
                 </select>
               </div>
             </div>
             {/* Prep time for delivery (Tarea 5) */}
             <div className="space-y-2">
-              <Label className="text-sm font-semibold text-slate-700">⏱️ Tiempo de preparación (min)</Label>
+              <Label className="text-sm font-semibold text-slate-700">{mt.prepTimeLbl}</Label>
               <input
                 type="number"
                 min="0"
                 max="120"
-                placeholder="ej: 30"
+                placeholder={mt.prepTimePh}
                 value={editPrepTime}
                 onChange={(e) => setEditPrepTime(e.target.value)}
                 className="w-full px-4 py-2 border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
-              <p className="text-xs text-slate-400">Tiempo estimado para preparar este plato (opcional)</p>
+              <p className="text-xs text-slate-400">{mt.prepTimeHint}</p>
             </div>
           </div>
           <DialogFooter className="gap-2">
@@ -744,7 +872,7 @@ const MenuAdmin = ({ restaurant, onGoSubscribe }) => {
               disabled={loading || !isFormValid()}
               className="btn-3d-primary border-0 text-white font-semibold"
             >
-              {loading ? 'Guardando...' : (t('save') || 'Guardar')}
+              {loading ? mt.saving : (t('save') || 'Guardar')}
             </Button>
           </DialogFooter>
         </DialogContent>

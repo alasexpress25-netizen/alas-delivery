@@ -25,6 +25,16 @@ const KITCHEN_EXTRA_I18N = {
     refresh: 'Actualizar',
     preparing_toast: 'Preparando',
     est_time: 'Tiempo estimado',
+    takeaway_badge: '🏪 Retiro',
+    late_badge: 'ATRASADO',
+    packing_title: 'Pedido en Embalaje',
+    packing_desc: 'Cocina terminó su parte. El pedido está listo para ser embalado.',
+    client_notified_title: '🔔 Cliente notificado',
+    client_notified_desc: 'Se envió la notificación al cliente.',
+    cancelled_toast: '❌ Pedido cancelado',
+    do_not_prepare: 'no lo prepares',
+    do_not_prepare_cap: 'No lo prepares',
+    table_lbl: 'Mesa',
   },
   pt: {
     cancelled_tab: 'Cancelados',
@@ -35,6 +45,16 @@ const KITCHEN_EXTRA_I18N = {
     refresh: 'Atualizar',
     preparing_toast: 'Preparando',
     est_time: 'Tempo estimado',
+    takeaway_badge: '🏪 Retirada',
+    late_badge: 'ATRASADO',
+    packing_title: 'Pedido na Embalagem',
+    packing_desc: 'A cozinha terminou sua parte. O pedido está pronto para embalar.',
+    client_notified_title: '🔔 Cliente notificado',
+    client_notified_desc: 'Notificação enviada ao cliente.',
+    cancelled_toast: '❌ Pedido cancelado',
+    do_not_prepare: 'não prepare',
+    do_not_prepare_cap: 'Não prepare',
+    table_lbl: 'Mesa',
   },
   en: {
     cancelled_tab: 'Cancelled',
@@ -45,6 +65,16 @@ const KITCHEN_EXTRA_I18N = {
     refresh: 'Refresh',
     preparing_toast: 'Preparing',
     est_time: 'Estimated time',
+    takeaway_badge: '🏪 Pickup',
+    late_badge: 'LATE',
+    packing_title: 'Order in Packing',
+    packing_desc: 'Kitchen finished. The order is ready to be packed.',
+    client_notified_title: '🔔 Customer notified',
+    client_notified_desc: 'Notification sent to customer.',
+    cancelled_toast: '❌ Order cancelled',
+    do_not_prepare: 'do not prepare',
+    do_not_prepare_cap: 'Do not prepare',
+    table_lbl: 'Table',
   },
 };
 
@@ -146,8 +176,8 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
           if (fresh.length > 0) {
             try { new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3').play().catch(() => {}); } catch (e) {}
             fresh.forEach(o => toast({
-              title: `❌ Pedido cancelado #${o.table_number}`,
-              description: o.group_name ? `${o.group_name} — no lo prepares` : 'No lo prepares',
+              title: `${kt.cancelled_toast} #${o.table_number}`,
+              description: o.group_name ? `${o.group_name} — ${kt.do_not_prepare}` : kt.do_not_prepare_cap,
               className: 'bg-red-600 text-white border-none',
             }));
           }
@@ -159,7 +189,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
     } catch (e) {
       console.error("Error fetching kitchen orders:", e);
     }
-  }, [restaurant, getBusinessDayStart, toast]);
+  }, [restaurant, getBusinessDayStart, toast, kt.cancelled_toast, kt.do_not_prepare, kt.do_not_prepare_cap]);
 
   const playNotificationSound = () => {
     try {
@@ -193,7 +223,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
             announceNewOrder(orderNum);
             toast({
               title: t('new_order_alert'),
-              description: `Table ${payload.new.table_number}`,
+              description: `${kt.table_lbl} ${payload.new.table_number}`,
               className: "bg-orange-500 text-white border-none"
             });
           }
@@ -306,7 +336,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
             if (deliveryError) {
               console.error('Error al actualizar estado del delivery:', deliveryError);
             } else {
-              toast({ title: "Pedido en Embalaje", description: "Cocina terminó su parte. El pedido está listo para ser embalado." });
+              toast({ title: kt.packing_title, description: kt.packing_desc });
             }
 
             // 3. Notify client via API (Tarea 4)
@@ -327,7 +357,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
         .update({ preparing_started_at: null })
         .eq('id', order.delivery_id || order.id);
       if (error) throw error;
-      toast({ title: "🔔 Cliente notificado", description: "Se envió la notificación al cliente." });
+      toast({ title: kt.client_notified_title, description: kt.client_notified_desc });
     } catch (e) {
       console.warn('Error notifying client:', e);
     }
@@ -366,7 +396,7 @@ const KitchenPanel = ({ onLogout, restaurant, embedded = false }) => {
             preparing_started_at: startedAt,
             estimated_ready_at: readyAt,
           } : o));
-          toast({ title: "🔥 Preparando", description: `Tiempo estimado: ${estimatedMinutes} min` });
+          toast({ title: `🔥 ${kt.preparing_toast}`, description: `${kt.est_time}: ${estimatedMinutes} min` });
           return;
         }
         console.warn('Error actualizando delivery:', dErr);
@@ -590,8 +620,8 @@ const OrderCard = ({ order, onUpdateStatus, onStartPreparing, onPrint, pt, t, kt
           <h3 className="text-2xl font-bold text-white flex items-center gap-2">
             #{order.table_number}
             {isDelivery && !isTakeaway && <span className="bg-blue-600 text-white text-xs px-2 py-0.5 rounded">🛵 Delivery</span>}
-            {isDelivery && isTakeaway && <span className="bg-amber-600 text-white text-xs px-2 py-0.5 rounded">🏪 Retiro</span>}
-            {isLate && !readonly && <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded animate-pulse">LATE</span>}
+            {isDelivery && isTakeaway && <span className="bg-amber-600 text-white text-xs px-2 py-0.5 rounded">{kt.takeaway_badge}</span>}
+            {isLate && !readonly && <span className="bg-red-500 text-white text-xs px-2 py-0.5 rounded animate-pulse">{kt.late_badge}</span>}
           </h3>
           <p className="text-xs text-slate-400 font-mono mt-1">{formatTime ? formatTime(order.created_at) : formatTimeLocal(order.created_at)} ({elapsedMinutes}m)</p>
           {order.customer_name && (

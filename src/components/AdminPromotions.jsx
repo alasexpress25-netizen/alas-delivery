@@ -221,7 +221,15 @@ const AdminPromotions = ({ restaurant }) => {
     const code = couponForm.code.trim().toUpperCase().replace(/\s+/g, '');
     const value = Number(couponForm.discount_value);
     if (code.length < 2 || !Number.isFinite(value) || value <= 0) {
-      toast({ variant: 'destructive', title: t('error'), description: 'Completá código y valor de descuento válidos.' });
+      toast({
+        variant: 'destructive',
+        title: t('error'),
+        description: lang === 'pt'
+          ? 'Preencha um código e valor de desconto válidos.'
+          : lang === 'en'
+            ? 'Enter a valid code and discount value.'
+            : 'Completá código y valor de descuento válidos.',
+      });
       return;
     }
 
@@ -309,7 +317,15 @@ const AdminPromotions = ({ restaurant }) => {
     e.preventDefault();
     if (!restaurant?.id) return;
     if (!campaignForm.subject.trim() || !campaignForm.body.trim()) {
-      toast({ variant: 'destructive', title: t('error'), description: 'Completá asunto y mensaje.' });
+      toast({
+        variant: 'destructive',
+        title: t('error'),
+        description: lang === 'pt'
+          ? 'Preencha assunto e mensagem.'
+          : lang === 'en'
+            ? 'Enter subject and message.'
+            : 'Completá asunto y mensaje.',
+      });
       return;
     }
 

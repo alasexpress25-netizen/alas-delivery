@@ -23,9 +23,16 @@ import TabBadge from '@/components/ui/TabBadge';
 import { useCashierBadges } from '@/hooks/useCashierBadges';
 import { useAppBadge } from '@/lib/appBadge';
 
+const CASHIER_TXT = {
+  es: { counter: 'Mostrador', orderFallback: 'Pedido', pinLocked: 'Demasiados intentos. Espera 15 minutos.' },
+  pt: { counter: 'Balcão', orderFallback: 'Pedido', pinLocked: 'Muitas tentativas. Aguarde 15 minutos.' },
+  en: { counter: 'Counter', orderFallback: 'Order', pinLocked: 'Too many attempts. Wait 15 minutes.' },
+};
+
 const CashierPanel = ({ onLogout, restaurant }) => {
   const handleLogout = async () => { await logoutPush(); onLogout?.(); };
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
+  const cTxt = CASHIER_TXT[lang] || CASHIER_TXT.es;
   const { toast } = useToast();
   const ct = useCashierT();
   const iv = useInvT();
@@ -182,7 +189,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
       toast({
         variant: "destructive",
         title: t('error'),
-        description: wrong ? t('current_pin_incorrect') : locked ? 'Demasiados intentos. Espera 15 minutos.' : (error.message || t('pin_update_failed')),
+        description: wrong ? t('current_pin_incorrect') : locked ? cTxt.pinLocked : (error.message || t('pin_update_failed')),
       });
       return;
     }
@@ -210,7 +217,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
               <RestaurantLogo logoUrl={restaurant?.logo_url} name={restaurant?.name} className="w-14 h-14" textClass="text-2xl" />
               <div>
                 <h1 className="text-xl font-extrabold text-slate-900">{restaurant?.name}</h1>
-                <p className="text-sm text-slate-500">{t('cashier')} — Mostrador</p>
+                <p className="text-sm text-slate-500">{t('cashier')} — {cTxt.counter}</p>
               </div>
               <div className="flex flex-col items-center pl-3 border-l border-slate-200">
                 <img src={`${import.meta.env.BASE_URL}icons/icon-192x192.png`} alt="Alas Delivery" className="w-7 h-7 rounded-full object-cover border border-slate-100" />
@@ -257,7 +264,7 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                             {(notif.type === 'alert' || notif.type === 'cash_difference') && <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />}
                             <div className="min-w-0">
                               <p className="font-medium text-slate-900 text-sm">{notif.message}</p>
-                              <p className="text-xs text-slate-400">{notif.group_name || 'Pedido'}</p>
+                              <p className="text-xs text-slate-400">{notif.group_name || cTxt.orderFallback}</p>
                             </div>
                           </div>
                           <Button size="sm" variant="ghost" onClick={() => handleMarkAsRead(notif.id)}>

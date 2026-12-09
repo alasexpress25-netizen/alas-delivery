@@ -22,10 +22,50 @@ const TYPE_ICONS = {
   cliente: UserCircle,
 };
 
+const QR_TXT = {
+  es: {
+    qrClienteTitle: 'QR Cliente',
+    qrDisabled: '🔴 QR deshabilitado',
+    qrEnabled: '🟢 QR habilitado',
+    qrDeleted: '🗑️ QR eliminado',
+    linkCopied: '✅ Link copiado',
+    disable: 'Deshabilitar',
+    enable: 'Habilitar',
+    del: 'Eliminar',
+    clienteLbl: 'Cliente',
+    clienteDesc: 'Acceso directo a la tienda para clientes del local',
+  },
+  pt: {
+    qrClienteTitle: 'QR Cliente',
+    qrDisabled: '🔴 QR desativado',
+    qrEnabled: '🟢 QR ativado',
+    qrDeleted: '🗑️ QR excluído',
+    linkCopied: '✅ Link copiado',
+    disable: 'Desativar',
+    enable: 'Ativar',
+    del: 'Excluir',
+    clienteLbl: 'Cliente',
+    clienteDesc: 'Acesso direto à loja para clientes do local',
+  },
+  en: {
+    qrClienteTitle: 'Customer QR',
+    qrDisabled: '🔴 QR disabled',
+    qrEnabled: '🟢 QR enabled',
+    qrDeleted: '🗑️ QR deleted',
+    linkCopied: '✅ Link copied',
+    disable: 'Disable',
+    enable: 'Enable',
+    del: 'Delete',
+    clienteLbl: 'Customer',
+    clienteDesc: 'Direct store access for in-store customers',
+  },
+};
+
 // salonActive: el local tiene el módulo salón Y el dueño lo encendió. Sin eso no se muestran QR de mesas ni de mozos.
 const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => {
   const { toast } = useToast();
-  const { t } = useSettings();
+  const { t, lang } = useSettings();
+  const qt = QR_TXT[lang] || QR_TXT.es;
   const st = useSalonT();
   const [qrCodes, setQrCodes] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -48,8 +88,8 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
         restaurant_id: restaurant.id,
         type: 'cliente',
         role_key: null,
-        label: t('qr_role_cliente') || 'Cliente',
-        description: t('cliente_qr_desc') || 'Acceso directo a la tienda para clientes del local',
+        label: t('qr_role_cliente') || qt.clienteLbl,
+        description: t('cliente_qr_desc') || qt.clienteDesc,
         enabled: true,
       });
 
@@ -101,8 +141,8 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
               restaurant_id: restaurant.id,
               type: 'cliente',
               role_key: null,
-              label: t('qr_role_cliente') || 'Cliente',
-              description: t('cliente_qr_desc') || 'Acceso directo a la tienda para clientes del local',
+              label: t('qr_role_cliente') || qt.clienteLbl,
+              description: t('cliente_qr_desc') || qt.clienteDesc,
               enabled: true,
             })
             .select()
@@ -182,7 +222,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
       if (error) throw error;
 
       setQrCodes(prev => prev.map(q => q.id === qr.id ? { ...q, enabled: !q.enabled } : q));
-      toast({ title: qr.enabled ? '🔴 QR deshabilitado' : '🟢 QR habilitado' });
+      toast({ title: qr.enabled ? qt.qrDisabled : qt.qrEnabled });
     } catch (err) {
       toast({ variant: 'destructive', title: t('error'), description: err.message });
     }
@@ -201,7 +241,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
       if (error) throw error;
 
       setQrCodes(prev => prev.filter(q => q.id !== qr.id));
-      toast({ title: '🗑️ QR eliminado' });
+      toast({ title: qt.qrDeleted });
     } catch (err) {
       toast({ variant: 'destructive', title: t('error'), description: err.message });
     }
@@ -224,7 +264,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
         document.body.removeChild(textArea);
       }
       setCopiedId(qr.id);
-      toast({ title: '✅ Link copiado' });
+      toast({ title: qt.linkCopied });
       setTimeout(() => setCopiedId(null), 2000);
     } catch (err) {
       toast({ variant: 'destructive', title: t('error') });
@@ -325,6 +365,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
                 onDelete={null}
                 truncateUrl={truncateUrl}
                 t={t}
+                qt={qt}
               />
             ))}
           </div>
@@ -334,7 +375,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
       {/* ── Cliente QR Codes ── */}
       {clienteQrs.length > 0 && (
         <div className="space-y-4">
-          <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">QR Cliente</h3>
+          <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wider">{qt.qrClienteTitle}</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {clienteQrs.map(qr => (
               <QrCard
@@ -351,6 +392,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
                 onDelete={handleDelete}
                 truncateUrl={truncateUrl}
                 t={t}
+                qt={qt}
               />
             ))}
           </div>
@@ -378,6 +420,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
                 onDelete={null}
                 truncateUrl={truncateUrl}
                 t={t}
+                qt={qt}
               />
             ))}
           </div>
@@ -389,7 +432,7 @@ const AdminQR = ({ restaurant, salonActive = false, deliveryActive = true }) => 
 };
 
 // ── Reusable QR Card Component ──
-const QrCard = ({ qr, visuals, url, qrImageUrl, copiedId, onCopy, onOpen, onDownload, onToggle, onDelete, truncateUrl, t }) => {
+const QrCard = ({ qr, visuals, url, qrImageUrl, copiedId, onCopy, onOpen, onDownload, onToggle, onDelete, truncateUrl, t, qt }) => {
   const Icon = visuals.icon;
 
   return (
@@ -407,7 +450,7 @@ const QrCard = ({ qr, visuals, url, qrImageUrl, copiedId, onCopy, onOpen, onDown
         </div>
         <div className="flex items-center gap-1">
           {/* Toggle enabled/disabled */}
-          <button onClick={() => onToggle(qr)} className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors" title={qr.enabled ? 'Deshabilitar' : 'Habilitar'}>
+          <button onClick={() => onToggle(qr)} className="p-1.5 rounded-lg hover:bg-slate-100 transition-colors" title={qr.enabled ? qt.disable : qt.enable}>
             {qr.enabled
               ? <ToggleRight className="w-6 h-6 text-green-600" />
               : <ToggleLeft className="w-6 h-6 text-slate-400" />
@@ -415,7 +458,7 @@ const QrCard = ({ qr, visuals, url, qrImageUrl, copiedId, onCopy, onOpen, onDown
           </button>
           {/* Delete (only for non-role QRs) */}
           {onDelete && (
-            <button onClick={() => onDelete(qr)} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors text-slate-400 hover:text-red-500" title="Eliminar">
+            <button onClick={() => onDelete(qr)} className="p-1.5 rounded-lg hover:bg-red-50 transition-colors text-slate-400 hover:text-red-500" title={qt.del}>
               <Trash2 className="w-4 h-4" />
             </button>
           )}
