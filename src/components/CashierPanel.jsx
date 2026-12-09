@@ -1,17 +1,15 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import SoldOutButton from '@/components/SoldOutButton';
 import { reconnectHandler, useReconnectRefresh } from '@/hooks/useReconnectRefresh';
-import { pinInputProps } from '@/lib/pinInput';
 import StaffPushBar from '@/components/StaffPushBar';
 import { logoutPush } from '@/lib/onesignal';
-import { Wallet, LogOut, DollarSign, Bell, Check, Settings, FileText, Armchair, Package, AlertTriangle } from 'lucide-react';
+import { Wallet, LogOut, DollarSign, Bell, Check, Armchair, Package, AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import RestaurantLogo from '@/components/RestaurantLogo';
 import { useSettings } from '@/contexts/SettingsContext';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { supabase } from '@/lib/customSupabaseClient';
 import { useToast } from '@/components/ui/use-toast';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import AdminQuickSale from './AdminQuickSale';
 import AdminCashbox from './AdminCashbox';
 import CashierTables from './CashierTables';
@@ -24,9 +22,9 @@ import { useCashierBadges } from '@/hooks/useCashierBadges';
 import { useAppBadge } from '@/lib/appBadge';
 
 const CASHIER_TXT = {
-  es: { counter: 'Mostrador', orderFallback: 'Pedido', pinLocked: 'Demasiados intentos. Espera 15 minutos.' },
-  pt: { counter: 'Balcão', orderFallback: 'Pedido', pinLocked: 'Muitas tentativas. Aguarde 15 minutos.' },
-  en: { counter: 'Counter', orderFallback: 'Order', pinLocked: 'Too many attempts. Wait 15 minutes.' },
+  es: { counter: 'Mostrador', orderFallback: 'Pedido' },
+  pt: { counter: 'Balcão', orderFallback: 'Pedido' },
+  en: { counter: 'Counter', orderFallback: 'Order' },
 };
 
 const CashierPanel = ({ onLogout, restaurant }) => {
@@ -40,12 +38,6 @@ const CashierPanel = ({ onLogout, restaurant }) => {
   const [activeTab, setActiveTab] = useState('quick_sale');
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
-  
-  // PIN Change Dialog States
-  const [showPinDialog, setShowPinDialog] = useState(false);
-  const [currentPin, setCurrentPin] = useState('');
-  const [newPin, setNewPin] = useState('');
-  const [confirmPin, setConfirmPin] = useState('');
   const lastFetchRef = useRef(Date.now());
 
   useEffect(() => {
@@ -165,46 +157,6 @@ const CashierPanel = ({ onLogout, restaurant }) => {
     }
   };
 
-  // Handle PIN change
-  const handlePinChange = async () => {
-    if (!/^\d{4,8}$/.test(newPin)) {
-      toast({ variant: "destructive", title: t('error'), description: t('pin_must_be_4_digits') });
-      return;
-    }
-
-    if (newPin !== confirmPin) {
-      toast({ variant: "destructive", title: t('error'), description: t('pins_do_not_match') });
-      return;
-    }
-
-    // La verificacion del PIN actual y el cambio se hacen en el servidor (el PIN esta hasheado)
-    const { error } = await supabase.rpc('staff_change_own_pin', {
-      p_current: String(currentPin || '').trim(),
-      p_new: newPin,
-    });
-
-    if (error) {
-      const wrong = /pin_wrong/.test(error.message);
-      const locked = /pin_locked/.test(error.message);
-      toast({
-        variant: "destructive",
-        title: t('error'),
-        description: wrong ? t('current_pin_incorrect') : locked ? cTxt.pinLocked : (error.message || t('pin_update_failed')),
-      });
-      return;
-    }
-
-    toast({ title: t('success'), description: t('pin_updated_successfully') });
-    closePinDialog();
-  };
-
-  const closePinDialog = () => {
-    setShowPinDialog(false);
-    setCurrentPin('');
-    setNewPin('');
-    setConfirmPin('');
-  };
-
   return (
     <div className="min-h-screen bg-slate-50">
       <SoldOutButton restaurantId={restaurant?.id} />
@@ -238,15 +190,6 @@ const CashierPanel = ({ onLogout, restaurant }) => {
                     {notifications.length}
                   </span>
                 )}
-              </Button>
-              
-              <Button 
-                variant="ghost" 
-                size="icon"
-                onClick={() => setShowPinDialog(true)}
-                title={t('settings')}
-              >
-                <Settings className="w-5 h-5" />
               </Button>
               
               {showNotifications && (
@@ -344,50 +287,6 @@ const CashierPanel = ({ onLogout, restaurant }) => {
           </TabsContent>
         </Tabs>
       </div>
-
-      {/* PIN Change Dialog */}
-      <Dialog open={showPinDialog} onOpenChange={setShowPinDialog}>
-        <DialogContent className="sm:max-w-md bg-white">
-          <DialogHeader>
-            <DialogTitle className="text-slate-900">{t('change_cashier_pin')}</DialogTitle>
-          </DialogHeader>
-          
-          <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('current_pin')}</label>
-              <input 
-                {...pinInputProps('cashier-pin')} placeholder="••••"
-                value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, ''))}
-                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
-                maxLength={4}
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('new_pin')}</label>
-              <input 
-                {...pinInputProps('cashier-pin')} placeholder="••••"
-                value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ''))}
-                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
-                maxLength={4}
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-slate-900 mb-1 block">{t('confirm_new_pin')}</label>
-              <input 
-                {...pinInputProps('cashier-pin')} placeholder="••••"
-                value={confirmPin} onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
-                className="w-full p-3 border border-slate-300 rounded-lg text-center text-xl tracking-widest text-slate-900 bg-white focus:ring-2 focus:ring-cyan-500 outline-none"
-                maxLength={4}
-              />
-            </div>
-          </div>
-          
-          <DialogFooter>
-            <Button variant="outline" onClick={closePinDialog} className="text-slate-900">{t('cancel')}</Button>
-            <Button onClick={handlePinChange} className="bg-cyan-600 hover:bg-cyan-700 text-white">{t('save')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };
